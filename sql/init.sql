@@ -2,6 +2,9 @@
 -- 默认账号：admin / admin123（超级管理员）、test / admin123（普通用户，只有查看权限，数据权限为本部门及以下）
 -- 工作流引擎的 ACT_ 开头的表由 Flowable 启动时自动创建，不在本脚本中
 
+-- 导入时按 UTF-8 读取脚本：Docker 镜像中的 mysql 客户端没有语言环境时默认 latin1，中文会被存成乱码或超出列长度
+SET NAMES utf8mb4;
+
 DROP TABLE IF EXISTS ai_report;
 DROP TABLE IF EXISTS ai_cleanse_suggestion;
 DROP TABLE IF EXISTS ai_cleanse_task;
