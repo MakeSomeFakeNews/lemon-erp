@@ -79,7 +79,7 @@ public class SysDataResetService {
         }
         SysUser self = userMapper.selectById(user.userId());
         if (self == null || !passwordEncoder.matches(req.password(), self.getPassword())) {
-            throw new BizException("system.error.currentPasswordIncorrect");
+            throw new BizException("system.error.dataResetPasswordIncorrect");
         }
         Long tenantId = TenantContext.require();
         long start = System.currentTimeMillis();
