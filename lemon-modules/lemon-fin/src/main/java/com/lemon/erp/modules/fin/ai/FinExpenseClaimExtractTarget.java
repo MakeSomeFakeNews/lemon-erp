@@ -29,7 +29,7 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class FinExpenseClaimExtractTarget implements AiExtractTarget {
 
-    /** 报销可选的费用科目范围（与前端报销页面的 EXPENSE_PREFIX 一致） */
+    /** 报销可选的费用科目范围（与前端报销页面的 EXPENSE_PREFIX 一致，按企业会计准则书写，小企业会计准则下换算） */
     static final List<String> EXPENSE_PREFIXES = List.of("5101", "6601", "6602", "6603");
     /** 报销明细的行数上限（与 ClaimRequest 一致） */
     private static final int MAX_ITEMS = 100;
@@ -138,8 +138,9 @@ public class FinExpenseClaimExtractTarget implements AiExtractTarget {
 
     /** 启用的末级费用科目 */
     private List<FinAccount> expenseAccounts() {
+        List<String> prefixes = EXPENSE_PREFIXES.stream().map(accountService.presetCodes()).toList();
         return accountService.leafOptions().stream()
-                .filter(a -> FinAccountService.inScope(a.getCode(), EXPENSE_PREFIXES))
+                .filter(a -> FinAccountService.inScope(a.getCode(), prefixes))
                 .toList();
     }
 

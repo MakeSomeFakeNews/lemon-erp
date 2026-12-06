@@ -275,9 +275,9 @@ export default {
   },
   template: {
     title: '打印模板',
-    common: '通用设置',
     labels: '标签',
-    companyTip: '显示在各单据的标题上方；为空时使用默认名称',
+    companyFrom: '单据抬头的公司名称取自',
+    companyLink: '企业信息',
     resetWithJrxml: '恢复默认版式会同时删除上传的 JRXML，确定？',
     resetConfirm: '确定恢复默认版式？',
     basic: '基本设置',

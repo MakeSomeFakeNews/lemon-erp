@@ -31,6 +31,7 @@ import java.util.Objects;
  * <ul>
  *   <li>业务单价 = 行不含税金额（本位币，已含促销、返利、整单优惠的分摊）/ 数量</li>
  *   <li>采购入库的成本单价 = (行不含税金额 + 分摊的采购运费) / 数量；采购退货的成本单价 = 业务单价（退货按退货金额冲减库存成本，运费不退）</li>
+ *   <li>小规模纳税人（taxInCost）的采购入库 / 退货：进项税额不能抵扣，成本按含税金额（行价税合计 + 分摊的运费）</li>
  *   <li>销售出库按当前均价出库；销售退货按该订单原销售出库的实际成本入库，没有时按当前均价</li>
  * </ul>
  */
@@ -44,17 +45,19 @@ public class ScmStockCosts {
     private final StockCostService costService;
 
     /**
-     * @param items 与 req.items() 一一对应（按顺序）
+     * @param items     与 req.items() 一一对应（按顺序）
+     * @param taxInCost 采购的进项税额计入成本（小规模纳税人）
      */
-    public StockDocRequest enrich(TradeKind kind, ScmOrder order, List<ScmTradeDocItem> items, StockDocRequest req) {
+    public StockDocRequest enrich(TradeKind kind, ScmOrder order, List<ScmTradeDocItem> items, boolean taxInCost, StockDocRequest req) {
         Map<Long, BigDecimal> returnCosts = kind == TradeKind.SALES_RETURN ? originalOutCosts(order.getId()) : Map.of();
         List<StockDocItemRequest> enriched = new ArrayList<>(items.size());
         for (int i = 0; i < items.size(); i++) {
             ScmTradeDocItem item = items.get(i);
             BigDecimal bizPrice = netPrice(item);
+            BigDecimal costPrice = taxInCost ? grossPrice(item) : bizPrice;
             BigDecimal cost = switch (kind) {
-                case PURCHASE_IN -> withFreight(item, bizPrice);
-                case PURCHASE_RETURN -> bizPrice;
+                case PURCHASE_IN -> withFreight(item, costPrice, taxInCost);
+                case PURCHASE_RETURN -> costPrice;
                 case SALES_RETURN -> returnCosts.get(item.getMaterialId());
                 case SALES_OUT -> null;
             };
@@ -72,13 +75,26 @@ public class ScmStockCosts {
         return item.getAmount().subtract(tax).divide(item.getQty(), MovingAverage.PRICE_SCALE, RoundingMode.HALF_UP);
     }
 
-    /** 采购入库的成本单价：业务单价加上分摊的运费 / 数量 */
-    static BigDecimal withFreight(ScmTradeDocItem item, BigDecimal bizPrice) {
-        BigDecimal freight = item.getFreightShare();
-        if (bizPrice == null || freight == null || freight.signum() == 0) {
-            return bizPrice;
+    /** 行含税单价（本位币）= 价税合计 / 数量（小规模纳税人的采购成本） */
+    static BigDecimal grossPrice(ScmTradeDocItem item) {
+        if (item.getQty() == null || item.getQty().signum() == 0 || item.getAmount() == null) {
+            return null;
         }
-        BigDecimal tax = item.getTaxAmount() == null ? BigDecimal.ZERO : item.getTaxAmount();
+        return item.getAmount().divide(item.getQty(), MovingAverage.PRICE_SCALE, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * 采购入库的成本单价：(行不含税金额 + 分摊的运费) / 数量；小规模纳税人按行价税合计
+     *
+     * @param price     不含税单价，或小规模纳税人的含税单价（没有运费时直接返回）
+     * @param taxInCost 进项税额计入成本
+     */
+    static BigDecimal withFreight(ScmTradeDocItem item, BigDecimal price, boolean taxInCost) {
+        BigDecimal freight = item.getFreightShare();
+        if (price == null || freight == null || freight.signum() == 0) {
+            return price;
+        }
+        BigDecimal tax = taxInCost || item.getTaxAmount() == null ? BigDecimal.ZERO : item.getTaxAmount();
         return item.getAmount().subtract(tax).add(freight).divide(item.getQty(), MovingAverage.PRICE_SCALE, RoundingMode.HALF_UP);
     }
 

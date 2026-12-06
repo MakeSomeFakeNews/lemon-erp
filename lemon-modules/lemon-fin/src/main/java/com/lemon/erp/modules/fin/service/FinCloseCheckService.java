@@ -95,7 +95,9 @@ public class FinCloseCheckService {
         boolean depreciated = depreciationMapper.exists(Wrappers.<FinDepreciation>lambdaQuery().eq(FinDepreciation::getPeriod, period));
         items.add(!hasAssets || depreciated ? ok("fin.label.depreciation") : warn("fin.label.depreciation", Messages.get("fin.text.depreciationHasNotAccruedPeriod")));
 
-        boolean output = entryMapper.sumBalanceUpTo(accountRules.accountId(AccountRole.OUTPUT_VAT), period).signum() < 0;
+        // 有销项税额余额（一般纳税人）或本期有小规模纳税人的应交增值税时需要结转 / 计提附加税费
+        boolean output = entryMapper.sumBalanceUpTo(accountRules.accountId(AccountRole.OUTPUT_VAT), period).signum() < 0
+                || taxService.smallVat(period).signum() > 0;
         items.add(!output || taxService.transferred(period) ? ok("fin.label.vatTransfer") : warn("fin.label.vatTransfer", Messages.get("fin.text.outputVatHasNotTransferredSurtaxes")));
 
         long unmatched = statementMapper.selectCount(Wrappers.<FinBankStatement>lambdaQuery().between(FinBankStatement::getTxnDate, begin, end)

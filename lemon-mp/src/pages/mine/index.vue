@@ -2,7 +2,7 @@
   <view class="mine">
     <!-- 个人卡片 -->
     <view class="mine__hero">
-      <view v-if="userState.tenantName" class="mine__tenant">{{ userState.tenantName }}</view>
+      <view v-if="userState.companyName || userState.tenantName" class="mine__tenant">{{ userState.companyName || userState.tenantName }}</view>
       <view class="mine__profile">
         <image v-if="avatar" class="mine__avatar" :src="avatar" mode="aspectFill" />
         <view v-else class="mine__avatar mine__avatar--text">{{ displayName.slice(0, 1) }}</view>

@@ -47,7 +47,7 @@ public class SysPrintTemplateService {
     /** all() 中标记上传了 JRXML 的模板 */
     public static final String JRXML_FLAG = "jrxml";
 
-    /** 通用设置（公司名称等），只有一份 */
+    /** 原通用设置（公司名称），已迁移到企业信息（sys_company，升级脚本删除了这里的记录），保留标识，不能再保存 */
     public static final String COMMON_KEY = "_common";
 
     /** 标签模板（前端生成 HTML 打印），只有一份 */
@@ -89,6 +89,9 @@ public class SysPrintTemplateService {
     /** 保存配置：formatId 为空时保存默认格式（没有时新建标准格式） */
     public void save(String key, Long formatId, Map<String, Object> config) {
         checkKey(key);
+        if (COMMON_KEY.equals(key)) {
+            throw new BizException("system.error.invalidTemplateKey");
+        }
         Map<String, Object> clean = new LinkedHashMap<>(config);
         clean.remove(JRXML_FLAG);
         String json = objectMapper.writeValueAsString(clean);

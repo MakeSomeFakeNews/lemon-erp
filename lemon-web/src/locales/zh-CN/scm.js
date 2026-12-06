@@ -535,6 +535,8 @@ export default {
     deleteDraftConfirm: '删除草稿 {no}？',
     postedBy: '审核',
     direct: '直接开单',
+    taxInCost: '进项税计入成本',
+    taxInCostTip: '审核时企业为小规模纳税人：进项税额不能抵扣，入库成本、成本核算和应付凭证按含税金额',
     selectPartner: '请选择{partner}',
     salesman: '业务员',
     salesmanDefault: '默认客户负责人或本人',

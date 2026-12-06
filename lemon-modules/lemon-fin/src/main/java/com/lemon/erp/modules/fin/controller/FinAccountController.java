@@ -17,8 +17,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 import com.lemon.erp.modules.fin.dto.AccountRequest;
 import com.lemon.erp.modules.fin.entity.FinAccount;
 import com.lemon.erp.modules.fin.service.FinAccountService;
@@ -56,6 +58,21 @@ public class FinAccountController {
     @GetMapping("/scopes")
     public R<Map<String, String>> scopes() {
         return R.ok(accountService.scopeCodes());
+    }
+
+    /**
+     * 登录即可访问：页面中写的预置科目编码前缀（按企业会计准则，如费用科目 5101、6602）在当前会计制度下的编码，
+     * 前端科目选择限定范围时使用（小企业会计准则下 6602 → 5602）
+     *
+     * @param codes 编码，逗号分隔
+     * @return 原编码 → 当前制度下的编码
+     */
+    @GetMapping("/preset-codes")
+    public R<Map<String, String>> presetCodes(@RequestParam List<String> codes) {
+        UnaryOperator<String> preset = accountService.presetCodes();
+        Map<String, String> result = new LinkedHashMap<>();
+        codes.stream().limit(50).forEach(c -> result.put(c, preset.apply(c)));
+        return R.ok(result);
     }
 
     @PostMapping

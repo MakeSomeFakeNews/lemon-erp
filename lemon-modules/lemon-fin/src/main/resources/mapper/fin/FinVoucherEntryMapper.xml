@@ -56,6 +56,14 @@
         ) t
     </select>
 
+    <!-- 某期间来源于指定业务的凭证在科目上的贷方净额（贷 - 借）：小规模纳税人按本期销售的应交增值税计提附加税费（只取应收单生成的凭证，不含缴纳税款） -->
+    <select id="sumPeriodCreditBySource" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(e.credit - e.debit), 0)
+        FROM fin_voucher_entry e
+        JOIN fin_voucher v ON v.id = e.voucher_id
+        WHERE e.account_id = #{accountId} AND v.period = #{period} AND v.source_type = #{source}
+    </select>
+
     <select id="sumByAccountPeriod" resultType="com.lemon.erp.modules.fin.dto.AccountSum">
         SELECT e.account_id, v.period, SUM(e.debit) AS debit, SUM(e.credit) AS credit
         FROM fin_voucher_entry e

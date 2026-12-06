@@ -4,7 +4,8 @@ import java.util.Map;
 
 /**
  * 自动凭证科目：业务单据生成凭证时各用途使用的科目。
- * 默认取 init.sql 预置科目的编码，可在「凭证科目设置」中改为其他末级科目；带维度的用途可以再按物料分类 / 职位类别 / 收发类别分别指定。
+ * 默认取 init.sql 预置科目的编码（按企业会计准则书写，小企业会计准则下按 {@link AccountCodes} 换算），可在「凭证科目设置」中改为其他末级科目；
+ * 带维度的用途可以再按物料分类 / 职位类别 / 收发类别分别指定。
  * 科目范围用途（{@link #scope()}，库存现金、银行存款、其他货币资金，即「指定科目」）设置的是一个科目及其全部下级，可以是上级科目，
  * 用于限定资金账户的入账科目、识别货币资金（现金流量表、资金计划）等
  */
@@ -76,6 +77,11 @@ public enum AccountRole {
     INPUT_VAT("fin.label.taxes", "fin.label.inputVat", "222101"),
     OUTPUT_VAT("fin.label.taxes", "fin.label.outputVat", "222102"),
     UNPAID_VAT("fin.label.taxes", "fin.label.unpaidVat", "222104"),
+    /**
+     * 小规模纳税人的应交增值税（企业信息中为小规模纳税人时）：销售时 贷 该科目（按征收率计算的税额），不再区分进项、销项；
+     * 采购的进项税额不能抵扣，计入存货、固定资产或费用
+     */
+    SMALL_VAT("fin.label.taxes", "fin.label.smallScaleVat", "222108"),
     CITY_TAX("fin.label.taxes", "fin.label.urbanConstructionTaxPayable", "222105"),
     EDU_SURCHARGE("fin.label.taxes", "fin.label.educationSurchargePayable", "222106"),
     LOCAL_EDU_SURCHARGE("fin.label.taxes", "fin.label.localEducationSurchargePayable", "222107"),

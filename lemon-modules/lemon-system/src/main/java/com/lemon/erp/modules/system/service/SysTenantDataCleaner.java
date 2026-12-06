@@ -37,7 +37,7 @@ import java.util.Set;
  * 账套初始化：系统模块（最后执行）。
  * <ul>
  *   <li>保留：角色与授权、内部用户账号及其第三方 / 小程序绑定和个人设置、业务字典、业务参数、打印模板、自定义字段定义、
- *       第三方集成配置（菜单、系统字典、参数设置、编码规则是平台共享或由其他模块保留）</li>
+ *       第三方集成配置、企业信息（菜单、系统字典、参数设置、编码规则是平台共享或由其他模块保留）</li>
  *   <li>业务数据：站内消息、通知公告；附件、变更历史、自定义字段值中属于业务单据的（附件同时删除文件）</li>
  *   <li>清除基础资料时：根部门以外的部门（用户改到根部门，角色的自定义数据权限去掉这些部门）、部门与第三方平台的对应、
  *       供应商 / 经销商门户账号（随客户、供应商一起删除，连同角色关联和绑定），以及全部附件、变更历史、自定义字段值</li>
@@ -69,7 +69,7 @@ public class SysTenantDataCleaner implements TenantDataCleaner {
                 TenantTable.business("sys_message", "sys_notice", "sys_notice_target", "sys_notice_recipient"),
                 TenantTable.master("sys_im_dept"),
                 TenantTable.keep("sys_role", "sys_dict_data", "sys_biz_rule", "sys_print_template", "sys_custom_field",
-                        "sys_im_config"),
+                        "sys_im_config", "sys_company"),
                 TenantTable.custom("sys_dept", "sys_user", "sys_im_user", "sys_miniapp_user", "sys_user_setting",
                         "sys_attachment", "sys_change_log", "sys_custom_value"));
     }

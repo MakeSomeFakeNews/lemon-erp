@@ -8,6 +8,7 @@ import com.lemon.erp.modules.fin.model.AccountRole;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
+import com.lemon.erp.framework.company.CompanyProfileProvider;
 import com.lemon.erp.common.i18n.Messages;
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.framework.security.SecurityUtils;
@@ -69,6 +70,7 @@ public class FinAssetService {
     private final FinPeriodService periodService;
     private final FinBillService billService;
     private final com.lemon.erp.modules.fin.mapper.FinBillMapper billMapper;
+    private final CompanyProfileProvider companyProfile;
 
     public PageResult<FinAsset> page(long current, long size, String keyword, String category, AssetStatus status, Long deptId) {
         Page<FinAsset> page = Page.of(current, size);
@@ -91,6 +93,11 @@ public class FinAssetService {
         accountService.requireLeaves(List.of(req.expenseAccountId()));
         FinAsset asset = new FinAsset();
         fill(asset, req);
+        // 小规模纳税人（企业信息）：进项税额不能抵扣，计入固定资产原值，按含税原值计提折旧
+        boolean small = companyProfile.smallScale() && Decimals.nz(req.taxAmount()).signum() > 0;
+        BigDecimal originalValue = small ? req.originalValue().add(req.taxAmount()) : req.originalValue();
+        BigDecimal tax = small ? BigDecimal.ZERO : Decimals.nz(req.taxAmount());
+        asset.setOriginalValue(originalValue);
         // 系统上线前已使用的资产：录入期初已计提月数和累计折旧，之后从下一个月继续计提
         int months = req.openingMonths() == null ? 0 : req.openingMonths();
         BigDecimal accumulated = Decimals.nz(req.openingAccumulated());
@@ -112,24 +119,22 @@ public class FinAssetService {
             throw new BizException("fin.error.assetCodeAlreadyExists");
         }
         if (req.supplierId() != null) {
-            // 采购新增：生成应付单（借 固定资产、进项税额 / 贷 应付账款），在应付管理中生成凭证、付款
-            BigDecimal tax = Decimals.nz(req.taxAmount());
+            // 采购新增：生成应付单（借 固定资产、进项税额 / 贷 应付账款），在应付管理中生成凭证、付款；小规模纳税人税额已计入原值
             FinBill bill = billService.createFromSource(BillKind.AP, req.supplierId(), BillSource.ASSET, asset.getId(), asset.getCode(), req.useDate(),
-                    req.originalValue().add(tax), tax, "购入固定资产 " + asset.getName(), null); // i18n-ignore
+                    originalValue.add(tax), tax, "购入固定资产 " + asset.getName(), null); // i18n-ignore
             billMapper.update(Wrappers.<FinBill>lambdaUpdate()
                     .set(FinBill::getExpenseAccountId, accountRules.accountId(AccountRole.FIXED_ASSET))
                     .set(FinBill::getDeptId, asset.getDeptId()).eq(FinBill::getId, bill.getId()));
         } else if (req.payAccountId() != null) {
             // 直接付款购入：生成购置凭证（未审核）借 固定资产、进项税额 / 贷 库存现金或银行存款，现金流量表归入投资活动
             Long payAccount = accountService.requireCashAccount(req.payAccountId()).getId();
-            BigDecimal tax = Decimals.nz(req.taxAmount());
             String summary = "购入固定资产 " + asset.getCode() + " " + asset.getName(); // i18n-ignore 凭证摘要存库
             List<VoucherLine> lines = new ArrayList<>();
-            lines.add(VoucherLine.debit(summary, accountRules.accountId(AccountRole.FIXED_ASSET), asset.getDeptId(), req.originalValue()));
+            lines.add(VoucherLine.debit(summary, accountRules.accountId(AccountRole.FIXED_ASSET), asset.getDeptId(), originalValue));
             if (tax.signum() > 0) {
                 lines.add(VoucherLine.debit(summary, accountRules.accountId(AccountRole.INPUT_VAT), null, tax));
             }
-            lines.add(VoucherLine.credit(summary, payAccount, null, req.originalValue().add(tax)));
+            lines.add(VoucherLine.credit(summary, payAccount, null, originalValue.add(tax)));
             voucherService.createGenerated(req.useDate(), VoucherSource.ASSET, asset.getCode(), lines);
         }
     }

@@ -96,6 +96,12 @@ public class FinBill extends BaseEntity {
 
     private String remark;
 
+    /**
+     * 生成时企业为小规模纳税人（企业信息）：凭证中进项税额计入存货 / 资产 / 费用，销项税额记应交增值税（小规模纳税人）。
+     * 记录在单据上，修改纳税人类型只影响之后生成的单据
+     */
+    private Boolean smallScale;
+
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Long createBy;
 

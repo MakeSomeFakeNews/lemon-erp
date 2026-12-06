@@ -275,9 +275,9 @@ export default {
   },
   template: {
     title: 'Print Templates',
-    common: 'General',
     labels: 'Labels',
-    companyTip: 'Shown above the title of each document; the default name is used when empty',
+    companyFrom: 'The company name in document headers comes from',
+    companyLink: 'Company Info',
     resetWithJrxml: 'Restoring the default layout also deletes the uploaded JRXML. Continue?',
     resetConfirm: 'Restore the default layout?',
     basic: 'Basic Settings',

@@ -85,7 +85,7 @@ public class FinAccountRuleService {
         }
         if (rule == null) {
             String preset = dims.stream().filter(d -> role.dimensionDefaults().containsKey(d)).findFirst().orElse(null);
-            return accountService.leafByCode(role.defaultCode(preset));
+            return accountService.leafByCode(accountService.presetCode(role.defaultCode(preset)));
         }
         try {
             return accountService.requireLeaves(List.of(rule.getAccountId())).get(rule.getAccountId());
@@ -106,8 +106,11 @@ public class FinAccountRuleService {
             Map<String, Long> items = new LinkedHashMap<>();
             rules.stream().filter(r -> !NO_DIM.equals(r.getDimValue())).forEach(r -> items.put(r.getDimValue(), r.getAccountId()));
             // 分组、用途名称返回给页面显示，按请求语言翻译
+            // 预置科目按当前会计制度换算
+            Map<String, String> dimDefaults = new LinkedHashMap<>();
+            role.dimensionDefaults().forEach((dim, code) -> dimDefaults.put(dim, accountService.presetCode(code)));
             views.add(new RoleView(role.name(), Messages.get(role.groupKey()), Messages.get(role.labelKey()), role.dimension().name(), role.dimension().dictType(),
-                    role.defaultCode(), role.dimensionDefaults(), role.fallback() == null ? null : role.fallback().name(), role.scope(), accountId, items));
+                    accountService.presetCode(role.defaultCode()), dimDefaults, role.fallback() == null ? null : role.fallback().name(), role.scope(), accountId, items));
         }
         return views;
     }

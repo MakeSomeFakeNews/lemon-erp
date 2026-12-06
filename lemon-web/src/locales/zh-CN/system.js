@@ -226,6 +226,36 @@ export default {
     off: '关闭',
     empty: '（空）'
   },
+  company: {
+    title: '企业信息',
+    subtitle: '打印抬头、发票的开票方等统一使用这里的信息',
+    basic: '基本信息与开票信息',
+    name: '企业名称',
+    namePh: '营业执照上的全称',
+    nameHint: '单据打印的抬头、发票的开票方名称；未填写时使用租户名称',
+    taxNo: '纳税人识别号',
+    taxNoHint: '统一社会信用代码（18 位）；导入发票时据此判断销项 / 进项',
+    taxNoInvalid: '纳税人识别号应为 15 ~ 20 位数字或字母',
+    legalPerson: '法定代表人',
+    phone: '电话',
+    address: '注册地址',
+    bankName: '开户行',
+    bankAccount: '银行账号',
+    taxAccounting: '税务与会计',
+    taxpayerType: '纳税人类型',
+    taxpayer: { GENERAL: '一般纳税人', SMALL: '小规模纳税人' },
+    taxpayerHint: {
+      GENERAL: '进项税额单独记「应交税费—应交增值税（进项税额）」，月末与销项税额相抵后结转未交增值税',
+      SMALL: '进项税额不能抵扣，计入存货、固定资产或费用；销项税额记「应交税费—应交增值税（小规模纳税人）」，月末不结转，按本期应纳税额计提附加税费'
+    },
+    smallRateHint: '业务参数中的默认税率为 {rate}%，小规模纳税人一般按征收率 3%（或减按 1%）开票，可在「业务参数」中修改默认税率',
+    accountingStandard: '会计制度',
+    standard: { ENTERPRISE: '企业会计准则', SMALL_BUSINESS: '小企业会计准则' },
+    standardHint: '决定会计科目表和自动凭证使用的科目；只能在录入科目期初、凭证和业务单据之前切换，切换时按所选制度重新初始化科目表',
+    confirmTitle: '确认保存',
+    standardConfirm: '切换为「{name}」将按该制度重新初始化会计科目表：原科目替换为预置科目，凭证科目设置恢复默认，资金账户、收支类别的科目按编码对应。确定继续吗？',
+    taxpayerConfirm: '改为「{name}」只影响之后审核的出入库单和生成的应收应付单，已有单据、凭证和库存成本不变（建议在月初、结账后修改）。确定继续吗？'
+  },
   bizRule: {
     title: '业务参数',
     subtitle: '各模块的业务控制规则，只对当前企业（租户）生效；修改后立即生效',

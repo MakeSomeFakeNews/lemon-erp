@@ -3,6 +3,7 @@ package com.lemon.erp.modules.scm.service;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
+import com.lemon.erp.framework.company.CompanyProfileProvider;
 import com.lemon.erp.common.i18n.Messages;
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.common.util.Decimals;
@@ -92,6 +93,7 @@ public class ScmTradeDocService {
     private final ScmStockCosts stockCosts;
     private final DirectGifts directGifts;
     private final ScmSupplierService supplierService;
+    private final CompanyProfileProvider companyProfile;
 
     @DataPermission(table = "scm_trade_doc", deptColumn = "dept_id", userColumn = "create_by")
     public PageResult<ScmTradeDoc> page(TradeKind kind, long current, long size, TradeDocQuery query) {
@@ -298,8 +300,10 @@ public class ScmTradeDocService {
             }
         }
 
+        // 小规模纳税人：采购的进项税额不能抵扣，入库成本按含税金额
+        boolean taxInCost = kind.getOrderKind() == OrderKind.PURCHASE && companyProfile.smallScale();
         // 实时库存成本：带上成本单价、业务单价（不含税）和往来单位
-        StockDocRequest stockReq = stockCosts.enrich(kind, order, items, new StockDocRequest(kind.getStockBizType().name(),
+        StockDocRequest stockReq = stockCosts.enrich(kind, order, items, taxInCost, new StockDocRequest(kind.getStockBizType().name(),
                 req.warehouseId(), null, req.bizDate(), req.remark(),
                 items.stream().map(ScmTradeDocService::toStockItem).toList()));
         if (kind == TradeKind.PURCHASE_RETURN) {
@@ -335,6 +339,7 @@ public class ScmTradeDocService {
         doc.setWmsDocNo(stockDoc.getDocNo());
         doc.setRemark(req.remark());
         doc.setReplenish(kind.isReturns() && Boolean.TRUE.equals(req.replenish()) ? 1 : 0);
+        doc.setTaxInCost(taxInCost);
         doc.setDiscountAmount(Decimals.sum(items, ScmTradeDocItem::getDiscountShare));
         doc.setDiscountAdjust(discountAdjust);
         doc.setFreight(freightBearer == null ? BigDecimal.ZERO : Decimals.money(req.freight()));

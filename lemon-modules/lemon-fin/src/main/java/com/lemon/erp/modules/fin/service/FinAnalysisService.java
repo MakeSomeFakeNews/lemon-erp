@@ -4,9 +4,11 @@ import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.modules.fin.dto.AccountSum;
 import com.lemon.erp.modules.fin.dto.AdjustRow;
 import com.lemon.erp.modules.fin.dto.FinAnalysis;
+import com.lemon.erp.modules.fin.model.AccountCodes;
 import com.lemon.erp.modules.fin.model.AccountRole;
 import com.lemon.erp.modules.fin.model.AdjustMode;
 import com.lemon.erp.common.exception.BizException;
+import com.lemon.erp.framework.company.AccountingStandard;
 import com.lemon.erp.common.i18n.Messages;
 import com.lemon.erp.modules.fin.entity.FinAccount;
 import com.lemon.erp.modules.fin.mapper.FinAnalysisMapper;
@@ -212,7 +214,10 @@ public class FinAnalysisService {
         List<String> cash = accountService.cashCodes();
         String inputVat = accountService.roleCode(AccountRole.INPUT_VAT);
         String outputVat = accountService.roleCode(AccountRole.OUTPUT_VAT);
+        String smallVat = accountService.roleCode(AccountRole.SMALL_VAT);
         String payable = accountService.roleCode(AccountRole.PAYABLE);
+        // 按企业会计准则的编码归类，执行小企业会计准则时先换算回企业会计准则的编码（AccountCodes）
+        AccountingStandard standard = accountService.standard();
         Map<Long, FinAnalysis.AssetPayment> assetPayments = new HashMap<>();
         analysisMapper.selectAssetPayments(begin, end).forEach(a -> assetPayments.put(a.getVoucherId(), a));
         Map<Long, List<FinAnalysis.CashEntry>> byVoucher = new LinkedHashMap<>();
@@ -250,8 +255,8 @@ public class FinAnalysisService {
                 if (amount.signum() == 0) {
                     continue;
                 }
-                String code = others.get(i).getAccountCode();
-                CashItem item = classify(code, inflow, inputVat, outputVat);
+                String code = AccountCodes.toEnterprise(standard, others.get(i).getAccountCode());
+                CashItem item = classify(code, inflow, inputVat, outputVat, smallVat);
                 if (assetPurchase && item == CashItem.PURCHASE_OUT && code.startsWith(inputVat)) {
                     item = CashItem.ASSET_OUT;
                 }
@@ -360,10 +365,10 @@ public class FinAnalysisService {
     }
 
     /**
-     * 按对方科目归类现金流量项目。除进项、销项税额（取凭证科目设置）外，按企业会计准则一级科目编码前缀归类，
+     * 按对方科目归类现金流量项目。除进项、销项税额（取凭证科目设置）外，按企业会计准则一级科目编码前缀归类（小企业会计准则的编码已换算），
      * 与资产负债表、利润表的报表模板（FinFinancialStatementService）一样属于报表格式，不随凭证科目设置变化
      */
-    private static CashItem classify(String code, boolean inflow, String inputVat, String outputVat) {
+    private static CashItem classify(String code, boolean inflow, String inputVat, String outputVat, String smallVat) {
         if (code.startsWith("2001")) {
             return inflow ? CashItem.BORROW_IN : CashItem.REPAY_OUT;
         }
@@ -378,7 +383,7 @@ public class FinAnalysisService {
         }
         if (inflow) {
             return code.startsWith("1122") || code.startsWith("2203") || code.startsWith("6001") || code.startsWith("6051")
-                    || code.startsWith(outputVat) ? CashItem.SALES_IN : CashItem.OTHER_OPERATING_IN;
+                    || code.startsWith(outputVat) || code.startsWith(smallVat) ? CashItem.SALES_IN : CashItem.OTHER_OPERATING_IN;
         }
         if (code.startsWith("2202") || code.startsWith("1123") || code.startsWith("14") || code.startsWith("5001")
                 || code.startsWith("5101") || code.startsWith(inputVat)) {

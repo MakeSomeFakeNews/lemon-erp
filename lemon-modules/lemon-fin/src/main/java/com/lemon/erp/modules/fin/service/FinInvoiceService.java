@@ -3,6 +3,8 @@ package com.lemon.erp.modules.fin.service;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
+import com.lemon.erp.framework.company.CompanyProfile;
+import com.lemon.erp.framework.company.CompanyProfileProvider;
 import com.lemon.erp.common.i18n.Messages;
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.modules.fin.dto.InvoiceRequest;
@@ -18,6 +20,8 @@ import com.lemon.erp.modules.fin.mapper.FinInvoiceLineMapper;
 import com.lemon.erp.modules.fin.mapper.FinInvoiceMapper;
 import com.lemon.erp.modules.fin.model.BillKind;
 import com.lemon.erp.modules.fin.model.InvoiceKind;
+import com.lemon.erp.modules.scm.entity.ScmCustomer;
+import com.lemon.erp.modules.scm.entity.ScmSupplier;
 import com.lemon.erp.modules.fin.model.InvoiceSource;
 import com.lemon.erp.modules.fin.model.InvoiceStatus;
 import com.lemon.erp.modules.fin.model.InvoiceType;
@@ -41,6 +45,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -63,6 +68,7 @@ public class FinInvoiceService {
     private final ScmSupplierService supplierService;
     private final Validator validator;
     private final TransactionTemplate transactionTemplate;
+    private final CompanyProfileProvider companyProfile;
 
     /** @param unmatched 只看还没有勾稽完的有效发票 */
     public PageResult<FinInvoice> page(long current, long size, InvoiceKind kind, String keyword, Long partnerId, InvoiceStatus status, boolean unmatched) {
@@ -109,6 +115,7 @@ public class FinInvoiceService {
         invoice.setSource(InvoiceSource.MANUAL);
         invoice.setStatus(InvoiceStatus.VALID);
         invoice.setRemark(req.remark());
+        fillParties(invoice);
         try {
             invoiceMapper.insert(invoice);
         } catch (DuplicateKeyException e) {
@@ -188,7 +195,7 @@ public class FinInvoiceService {
             }
         }
         if (!errors.isEmpty()) {
-            return new InvoiceImportResult(names.size(), 0, 0, 0, errors);
+            return InvoiceImportResult.failed(names.size(), errors);
         }
         return importInvoices(kind, rows, InvoiceSource.XML, autoMatch, names);
     }
@@ -204,11 +211,10 @@ public class FinInvoiceService {
      *
      * @param names 各行的名称（XML 文件名），提示错误用
      */
-    private InvoiceImportResult importInvoices(InvoiceKind kind, List<ImportRow<InvoiceImport>> rows, InvoiceSource source, boolean autoMatch,
+    private InvoiceImportResult importInvoices(InvoiceKind chosen, List<ImportRow<InvoiceImport>> rows, InvoiceSource source, boolean autoMatch,
                                                List<String> names) {
-        BillKind billKind = kind.billKind();
-        boolean input = kind == InvoiceKind.INPUT;
         List<ImportResult.RowError> errors = new ArrayList<>();
+        List<ImportResult.RowError> warnings = new ArrayList<>();
         int[] counts = {0, 0, 0};
         transactionTemplate.executeWithoutResult(status -> {
             Set<String> seen = new HashSet<>();
@@ -218,6 +224,19 @@ public class FinInvoiceService {
                 }
                 InvoiceImport d = row.data();
                 String label = names == null ? "" : names.get(row.rowNum() - 1) + "：";
+                // 购销方向：选择了方向的按选择的导入，与税号判断的不一致时提示；自动识别时按税号判断
+                InvoiceKind detected = detectKind(d.sellerTaxNo(), d.buyerTaxNo());
+                InvoiceKind kind = chosen != null ? chosen : detected;
+                if (kind == null) {
+                    errors.add(new ImportResult.RowError(row.rowNum(), label + Messages.get("fin.text.invoiceKindUnknown", d.invoiceNo())));
+                    continue;
+                }
+                if (detected != null && detected != kind) {
+                    warnings.add(new ImportResult.RowError(row.rowNum(), label + Messages.get(detected == InvoiceKind.OUTPUT
+                            ? "fin.text.invoiceSellerIsSelf" : "fin.text.invoiceBuyerIsSelf", d.invoiceNo())));
+                }
+                BillKind billKind = kind.billKind();
+                boolean input = kind == InvoiceKind.INPUT;
                 String error = validate(d);
                 if (error == null && !seen.add(d.invoiceNo().trim())) {
                     error = Messages.get("fin.text.duplicateInvoiceNumber", d.invoiceNo());
@@ -250,9 +269,10 @@ public class FinInvoiceService {
             }
         });
         if (!errors.isEmpty()) {
-            return new InvoiceImportResult(rows.size(), 0, 0, 0, errors);
+            // 方向与税号不符的提示一并返回（往来单位匹配不上多半是选错了方向）
+            return new InvoiceImportResult(rows.size(), 0, 0, 0, errors, warnings);
         }
-        return new InvoiceImportResult(rows.size(), counts[0], counts[1], counts[2], errors);
+        return new InvoiceImportResult(rows.size(), counts[0], counts[1], counts[2], errors, warnings);
     }
 
     private Long insertImported(InvoiceKind kind, InvoiceImport d, Long partnerId, InvoiceSource source) {
@@ -393,7 +413,49 @@ public class FinInvoiceService {
      * @param skipped  已登记过、跳过的张数
      * @param matched  自动勾稽的张数
      */
-    public record InvoiceImportResult(int total, int imported, int skipped, int matched, List<ImportResult.RowError> errors) {
+    public record InvoiceImportResult(int total, int imported, int skipped, int matched, List<ImportResult.RowError> errors,
+                                      List<ImportResult.RowError> warnings) {
+
+        static InvoiceImportResult failed(int total, List<ImportResult.RowError> errors) {
+            return new InvoiceImportResult(total, 0, 0, 0, errors, List.of());
+        }
+    }
+
+    /**
+     * 按本企业的纳税人识别号（企业信息）判断发票的购销方向：销售方是本企业为销项，购买方是本企业为进项；
+     * 未设置本企业税号或都不是本企业时为 null。只作为辅助（导入时自动识别、选择的方向与税号不符时提示），不强制
+     */
+    public InvoiceKind detectKind(String sellerTaxNo, String buyerTaxNo) {
+        String own = normalizeTaxNo(companyProfile.current().taxNo());
+        if (own == null) {
+            return null;
+        }
+        boolean seller = own.equals(normalizeTaxNo(sellerTaxNo));
+        boolean buyer = own.equals(normalizeTaxNo(buyerTaxNo));
+        return seller == buyer ? null : seller ? InvoiceKind.OUTPUT : InvoiceKind.INPUT;
+    }
+
+    private static String normalizeTaxNo(String taxNo) {
+        return taxNo == null || taxNo.isBlank() ? null : taxNo.replaceAll("\\s", "").toUpperCase(Locale.ROOT);
+    }
+
+    /** 手工登记的发票：本企业为销项的销售方、进项的购买方（企业信息），对方为客户 / 供应商 */
+    private void fillParties(FinInvoice invoice) {
+        CompanyProfile own = companyProfile.current();
+        String ownName = companyProfile.companyName();
+        if (invoice.getKind() == InvoiceKind.OUTPUT) {
+            ScmCustomer c = customerService.get(invoice.getPartnerId());
+            invoice.setSellerName(ownName);
+            invoice.setSellerTaxNo(own.taxNo());
+            invoice.setBuyerName(c.getName());
+            invoice.setBuyerTaxNo(c.getTaxNo());
+        } else {
+            ScmSupplier sup = supplierService.get(invoice.getPartnerId());
+            invoice.setSellerName(sup.getName());
+            invoice.setSellerTaxNo(sup.getTaxNo());
+            invoice.setBuyerName(ownName);
+            invoice.setBuyerTaxNo(own.taxNo());
+        }
     }
 
     /** 作废：释放对应收应付单的勾稽 */

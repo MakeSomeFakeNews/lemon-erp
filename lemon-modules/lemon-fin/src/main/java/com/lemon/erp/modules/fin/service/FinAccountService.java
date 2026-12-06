@@ -3,6 +3,8 @@ package com.lemon.erp.modules.fin.service;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.common.enums.EnableStatus;
 import com.lemon.erp.common.exception.BizException;
+import com.lemon.erp.framework.company.AccountingStandard;
+import com.lemon.erp.framework.company.CompanyProfileProvider;
 import com.lemon.erp.modules.fin.dto.AccountRequest;
 import com.lemon.erp.modules.fin.entity.FinAccount;
 import com.lemon.erp.modules.fin.entity.FinAccountRule;
@@ -22,6 +24,7 @@ import com.lemon.erp.modules.fin.mapper.FinIoCategoryMapper;
 import com.lemon.erp.modules.fin.mapper.FinIoDocMapper;
 import com.lemon.erp.modules.fin.mapper.FinSettlementMapper;
 import com.lemon.erp.modules.fin.mapper.FinVoucherEntryMapper;
+import com.lemon.erp.modules.fin.model.AccountCodes;
 import com.lemon.erp.modules.fin.model.AccountRole;
 import com.lemon.erp.modules.fin.model.AuxItem;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 /**
@@ -62,6 +66,7 @@ public class FinAccountService {
     private final FinIoCategoryMapper ioCategoryMapper;
     private final FinIoDocMapper ioDocMapper;
     private final FinCashAccountMapper cashAccountMapper;
+    private final CompanyProfileProvider companyProfile;
 
     /** 科目树，按编码排序 */
     public List<FinAccount> tree(String keyword) {
@@ -255,7 +260,25 @@ public class FinAccountService {
         FinAccountRule rule = ruleMapper.selectOne(Wrappers.<FinAccountRule>lambdaQuery()
                 .eq(FinAccountRule::getRole, role).eq(FinAccountRule::getDimValue, ""));
         FinAccount account = rule == null ? null : accountMapper.selectById(rule.getAccountId());
-        return account == null ? role.defaultCode() : account.getCode();
+        return account == null ? presetCode(role.defaultCode()) : account.getCode();
+    }
+
+    /** 当前租户的会计制度（企业信息） */
+    public AccountingStandard standard() {
+        return companyProfile.accountingStandard();
+    }
+
+    /**
+     * 程序中的预置科目编码（按企业会计准则书写）在当前会计制度下的编码，见 {@link AccountCodes}
+     */
+    public String presetCode(String enterpriseCode) {
+        return AccountCodes.of(standard(), enterpriseCode);
+    }
+
+    /** 同 {@link #presetCode}，只读取一次会计制度，批量换算时使用 */
+    public UnaryOperator<String> presetCodes() {
+        AccountingStandard standard = standard();
+        return code -> AccountCodes.of(standard, code);
     }
 
     /** 货币资金科目（指定的库存现金、银行存款、其他货币资金科目）的编码，其下级科目都是货币资金 */

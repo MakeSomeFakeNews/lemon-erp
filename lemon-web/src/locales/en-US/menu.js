@@ -183,6 +183,7 @@ export default {
   351: 'Production Board', // 生产看板
   352: 'Business Dictionaries', // 业务字典
   353: 'Notices', // 通知公告
+  355: 'Company Info', // 企业信息
   901: 'Purchasing', // 采购
   902: 'Sales', // 销售
   903: 'Business Partners', // 往来单位
@@ -602,6 +603,7 @@ export default {
   3531: 'Edit Notices', // 公告修改
   3532: 'Delete Notices', // 公告删除
   3533: 'Publish & Withdraw Notices', // 公告发布与撤回
+  3550: 'Edit Company Info', // 企业信息修改
   360: 'AI Q&A', // AI 问数
   361: 'AI Settings', // AI 设置
   3610: 'Edit AI Settings', // AI 设置修改

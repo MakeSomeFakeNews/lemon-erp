@@ -21,7 +21,7 @@ import { STATUS_ENABLED } from '@/utils/constants'
  *   columns: [{ title, alias, hidden, width }]   // width 单位 mm
  *   signs:   [{ label, alias, hidden }]
  * }
- * 通用设置（模板标识 _common）：{ companyName }
+ * 抬头的公司名称取系统管理「企业信息」（utils/print.js 的 defaultCompanyName），模板只控制是否显示
  *
  * 打印格式：同一单据可以有多份格式（loadFormats，每份有自己的配置和 JRXML），其中一份为默认格式（loadTemplates 返回的即默认格式的配置）；
  * 有多份启用的格式时打印前选择（utils/print.js）。没有保存过任何格式的单据按默认版式，相当于一份「标准格式」
@@ -29,8 +29,6 @@ import { STATUS_ENABLED } from '@/utils/constants'
  * 多语言：字段、列、签字栏的「中文名称」是匹配键（模板配置、上传的 JRXML 都按它匹配），不随界面语言变化；
  * 显示时用 printLabel 翻译（译文在 locales/<语言>/print.js 的 name 中，这里按中文语言包取中文名称）
  */
-export const COMMON_KEY = '_common'
-
 /** 打印名称（中文），即匹配键 */
 const n = zhPrint.name
 const NAME_IDS = Object.fromEntries(Object.entries(n).map(([id, name]) => [name, id]))
@@ -292,15 +290,13 @@ function arrange(items, settings, apply) {
 
 /**
  * 把模板套用到一张单据上（toPrintDoc 规范化后的结构）：隐藏、排序、改名、列宽只改显示，key 保持单据中的原名称。
- * 上传了 JRXML 的单据版式由 JRXML 决定，只套用公司名称
+ * 上传了 JRXML 的单据版式由 JRXML 决定
  *
  * @param {object} doc
  * @param {object} [tpl] 模板配置
- * @param {object} [common] 通用设置
  */
-export function applyTemplate(doc, tpl, common) {
+export function applyTemplate(doc, tpl) {
   const result = { ...doc }
-  if (common?.companyName) result.companyName = common.companyName
   if (!tpl || tpl.jrxml) return result
   if (tpl.title) result.title = printLabel(tpl.title)
   if (tpl.showCompany === false) result.companyName = ''

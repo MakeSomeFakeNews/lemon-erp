@@ -113,6 +113,12 @@ public class ScmTradeDoc extends BaseEntity {
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime postTime;
 
+    /**
+     * 进项税额计入成本：审核（出入库）时企业为小规模纳税人的采购入库 / 退货为 true，入库成本、月末成本核算、
+     * 应付凭证都按含税金额（进项税额不能抵扣）；修改纳税人类型只影响之后审核的单据
+     */
+    private Boolean taxInCost;
+
     @TableField(exist = false)
     private String postByName;
 

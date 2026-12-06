@@ -12,7 +12,12 @@
     <a-spin :spinning="loading">
       <template v-if="detail">
         <a-descriptions :column="{ xs: 1, sm: 2, lg: 3 }" size="small" class="doc-desc">
-          <a-descriptions-item :label="$t('scm.trade.docNo')">{{ detail.docNo }}</a-descriptions-item>
+          <a-descriptions-item :label="$t('scm.trade.docNo')">
+            {{ detail.docNo }}
+            <a-tooltip v-if="detail.taxInCost" :title="$t('scm.trade.taxInCostTip')">
+              <a-tag color="orange" :bordered="false" class="direct-tag">{{ $t('scm.trade.taxInCost') }}</a-tag>
+            </a-tooltip>
+          </a-descriptions-item>
           <a-descriptions-item :label="$t('scm.trade.orderNo')">
             {{ detail.orderNo }}
             <a-tag v-if="detail.orderSource === OrderSource.DIRECT" color="blue" :bordered="false" class="direct-tag">{{ $t('scm.trade.direct') }}</a-tag>
