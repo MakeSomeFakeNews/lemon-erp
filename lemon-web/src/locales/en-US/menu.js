@@ -620,5 +620,7 @@ export default {
   4251: 'Send Customer Statement', // 客户对账单发送
   4252: 'Delete Customer Statement', // 客户对账单删除
   426: 'Statements', // 对账单
+  429: 'Data Reset', // 账套初始化
+  4290: 'Run Data Reset', // 执行初始化
   4260: 'Confirm Statement', // 对账确认
 }

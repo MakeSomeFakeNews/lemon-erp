@@ -1763,6 +1763,12 @@ export const TaskStatus = Object.freeze({
   DONE: 'DONE', // 已完成
 })
 
+/** com.lemon.erp.framework.tenant.reset.TenantResetScope */
+export const TenantResetScope = Object.freeze({
+  BUSINESS: 'BUSINESS', // 只清业务数据
+  ALL: 'ALL', // 业务数据 + 基础资料
+})
+
 /** com.lemon.erp.modules.scm.model.TenderStatus（字典 scm_tender_status） */
 export const TenderStatus = Object.freeze({
   DRAFT: 'DRAFT',
