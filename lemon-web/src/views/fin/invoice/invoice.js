@@ -1,5 +1,7 @@
 import { computed, ref } from 'vue'
+import { message } from 'ant-design-vue'
 import { t } from '@/locales'
+import { useUserStore } from '@/store/user'
 import { round2 } from '@/utils/number'
 import { InvoiceKind, InvoiceSource, InvoiceStatus, InvoiceType } from '@/constants/enums'
 
@@ -20,6 +22,14 @@ const kindConf = (k, partner) => ({
 export const KINDS = {
   [InvoiceKind.OUTPUT]: kindConf(InvoiceKind.OUTPUT, 'customer'),
   [InvoiceKind.INPUT]: kindConf(InvoiceKind.INPUT, 'supplier')
+}
+
+/** 企业信息中填写了纳税人识别号：导入发票时可以按税号逐张识别销项 / 进项 */
+export const detectableKind = () => !!useUserStore().company?.taxNo
+
+/** 导入成功后，选择的方向与税号判断不一致的发票逐条提示（不影响导入） */
+export function warnImport(result) {
+  ;(result?.warnings || []).forEach((w) => message.warning(w.message, 6))
 }
 
 export const STATUS_OPTIONS = [

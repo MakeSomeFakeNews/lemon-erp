@@ -226,6 +226,36 @@ export default {
     off: 'Off',
     empty: '(empty)'
   },
+  company: {
+    title: 'Company Info',
+    subtitle: 'Print headers, invoice issuer and other places use this information',
+    basic: 'Basic and invoicing information',
+    name: 'Company name',
+    namePh: 'Full name on the business license',
+    nameHint: 'Header of printed documents and issuer name of invoices; the tenant name is used when empty',
+    taxNo: 'Taxpayer ID',
+    taxNoHint: 'Unified social credit code (18 characters); used to tell output from input invoices on import',
+    taxNoInvalid: 'Taxpayer ID must be 15 to 20 digits or letters',
+    legalPerson: 'Legal representative',
+    phone: 'Phone',
+    address: 'Registered address',
+    bankName: 'Bank',
+    bankAccount: 'Bank account',
+    taxAccounting: 'Tax and accounting',
+    taxpayerType: 'Taxpayer type',
+    taxpayer: { GENERAL: 'General taxpayer', SMALL: 'Small-scale taxpayer' },
+    taxpayerHint: {
+      GENERAL: 'Input VAT is recorded separately and offset against output VAT at month end, the difference goes to unpaid VAT',
+      SMALL: 'Input VAT is not deductible and goes into inventory, fixed asset or expense cost; output VAT is credited to VAT payable (small-scale), not transferred at month end, and surcharges are based on the VAT of the period'
+    },
+    smallRateHint: 'The default tax rate in business parameters is {rate}%. Small-scale taxpayers usually invoice at the 3% (or reduced 1%) levy rate; change it in Business Parameters',
+    accountingStandard: 'Accounting standard',
+    standard: { ENTERPRISE: 'Accounting Standards for Business Enterprises', SMALL_BUSINESS: 'Accounting Standards for Small Enterprises' },
+    standardHint: 'Determines the chart of accounts and the accounts used by generated vouchers; it can only be changed before opening balances, vouchers and documents are entered, and the chart is reinitialized for the chosen standard',
+    confirmTitle: 'Confirm',
+    standardConfirm: 'Switching to "{name}" reinitializes the chart of accounts: accounts are replaced by the preset ones, voucher account settings are reset, and cash accounts and income / expense categories are mapped by code. Continue?',
+    taxpayerConfirm: 'Changing to "{name}" only affects documents posted and bills generated afterwards; existing documents, vouchers and stock costs stay unchanged (best done at the start of a month after closing). Continue?'
+  },
   bizRule: {
     title: 'Business Rules',
     subtitle: 'Business control rules of each module. They apply only to the current company (tenant) and take effect immediately',

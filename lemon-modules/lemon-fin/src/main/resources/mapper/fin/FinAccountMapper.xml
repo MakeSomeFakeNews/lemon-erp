@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lemon.erp.modules.fin.mapper.FinAccountMapper">
+
+    <!-- 被账务或业务单据使用的科目数（切换会计制度、重新初始化科目表前检查）：凭证分录、科目期初、应付单的费用科目、收付款、冲账单、
+         其他收支、预收预付、易耗品领用、票据、账户调拨、银行流水、报销借款、固定资产、预算，以及出入库单的现付运费 / 调拨费用账户。
+         资金账户、收支类别、凭证科目设置不在其中（重新初始化时按编码对应或恢复默认）。只读跨模块查询 -->
+    <select id="countUsedInBooks" resultType="int">
+        SELECT COUNT(*) FROM fin_account a
+        WHERE EXISTS (SELECT 1 FROM fin_voucher_entry x WHERE x.account_id = a.id)
+           OR EXISTS (SELECT 1 FROM fin_account_opening x WHERE x.account_id = a.id)
+           OR EXISTS (SELECT 1 FROM fin_bill x WHERE x.expense_account_id = a.id)
+           OR EXISTS (SELECT 1 FROM fin_settlement x WHERE x.account_id = a.id)
+           OR EXISTS (SELECT 1 FROM fin_offset x WHERE x.account_id = a.id)
+           OR EXISTS (SELECT 1 FROM fin_io_doc x WHERE x.account_id = a.id)
+           OR EXISTS (SELECT 1 FROM fin_advance x WHERE x.account_id = a.id)
+           OR EXISTS (SELECT 1 FROM fin_consumable_use x WHERE x.expense_account_id = a.id)
+           OR EXISTS (SELECT 1 FROM fin_note_log x WHERE x.account_id = a.id)
+           OR EXISTS (SELECT 1 FROM fin_fund_transfer x WHERE x.from_account_id = a.id OR x.to_account_id = a.id)
+           OR EXISTS (SELECT 1 FROM fin_bank_statement x WHERE x.account_id = a.id)
+           OR EXISTS (SELECT 1 FROM fin_expense_claim x WHERE x.pay_account_id = a.id)
+           OR EXISTS (SELECT 1 FROM fin_expense_claim_item x WHERE x.account_id = a.id)
+           OR EXISTS (SELECT 1 FROM fin_loan x WHERE x.pay_account_id = a.id)
+           OR EXISTS (SELECT 1 FROM fin_loan_repay x WHERE x.account_id = a.id)
+           OR EXISTS (SELECT 1 FROM fin_asset x WHERE x.expense_account_id = a.id)
+           OR EXISTS (SELECT 1 FROM fin_budget x WHERE x.account_id = a.id)
+           OR EXISTS (SELECT 1 FROM scm_trade_doc x WHERE x.freight_account_id = a.id)
+           OR EXISTS (SELECT 1 FROM scm_trade_draft x WHERE x.freight_account_id = a.id)
+           OR EXISTS (SELECT 1 FROM wms_stock_doc x WHERE x.fee_account_id = a.id)
+    </select>
+
+</mapper>

@@ -5,7 +5,6 @@ import { printPdf } from '@/api/system/print'
 import { DEFAULT_LOCALE, currentLocale, i18n, isZh, t } from '@/locales'
 import { useUserStore } from '@/store/user'
 import {
-  COMMON_KEY,
   PRINT_TYPE_MAP,
   applyTemplate,
   formatConfig,
@@ -21,7 +20,7 @@ import {
  * 单据打印：页面组装单据，按「系统管理 - 打印模板」中的配置调整后发给后端，由 JasperReports 生成 PDF，
  * 在预览窗口（components/PrintPreview.vue）中打印或下载。
  * 后端按纸张自动分页：每页重复表头和列头，末页底部打印签字栏，页脚有页码；上传了 JRXML 的单据按 JRXML 打印。
- * 公司名称：打印模板通用设置 > SaaS 租户名称 > 环境变量 VITE_COMPANY_NAME
+ * 公司名称：系统管理「企业信息」中的企业名称 > SaaS 租户名称 > 环境变量 VITE_COMPANY_NAME
  * 打印格式：单据有多份启用的格式时，先弹出格式选择（components/print/PrintFormatPicker.vue，默认选中上次使用的格式，
  * 没有时为默认格式；批量打印也只选择一次），按选中格式的配置和 JRXML 打印；只有一份时直接打印
  *
@@ -173,9 +172,10 @@ export function toPrintDoc(doc, type) {
   }
 }
 
-/** 默认公司名称：SaaS 模式下为当前租户名称 */
+/** 打印抬头的公司名称：企业信息中的企业名称，未填写时为租户名称（SaaS 模式），都没有时为系统名称 */
 export function defaultCompanyName() {
-  return useUserStore().tenantName || COMPANY_NAME
+  const store = useUserStore()
+  return store.company?.name || store.tenantName || COMPANY_NAME
 }
 
 /**
@@ -189,7 +189,7 @@ export function defaultCompanyName() {
  * @param [formatId] 打印格式（后端据此取该格式上传的 JRXML），为空时为默认格式
  */
 export function buildPrintRequest(list, title, type, templates, tpl = type && templates[type], formatId = undefined) {
-  const docs = list.map((d) => applyTemplate({ ...d, companyName: d.companyName ?? defaultCompanyName() }, tpl, templates[COMMON_KEY]))
+  const docs = list.map((d) => applyTemplate({ ...d, companyName: d.companyName ?? defaultCompanyName() }, tpl))
   // 套打：按定位输出（上传了 JRXML 时以 JRXML 为准）
   const overlay = tpl && !tpl.jrxml && tpl.overlay?.enabled ? tpl.overlay : undefined
   return { type, title, formatId, layout: layoutOf(tpl || {}), docs, overlay }

@@ -6,6 +6,7 @@ import com.lemon.erp.modules.fin.dto.AuxBalanceRow;
 import com.lemon.erp.modules.fin.dto.LedgerRow;
 import com.lemon.erp.modules.fin.entity.FinVoucherEntry;
 import com.lemon.erp.modules.fin.model.AuxItem;
+import com.lemon.erp.modules.fin.model.VoucherSource;
 import org.apache.ibatis.annotations.Param;
 
 import java.math.BigDecimal;
@@ -41,6 +42,10 @@ public interface FinVoucherEntryMapper extends BaseMapper<FinVoucherEntry> {
 
     /** 科目截至期末的余额（借 - 贷），含未记账凭证 */
     BigDecimal sumBalanceUpTo(@Param("accountId") Long accountId, @Param("period") int period);
+
+    /** 某期间来源为 source 的凭证在科目上的贷方净额（贷 - 借） */
+    BigDecimal sumPeriodCreditBySource(@Param("accountId") Long accountId, @Param("period") int period,
+                                       @Param("source") VoucherSource source);
 
     /**
      * @param dimension 辅助核算项目

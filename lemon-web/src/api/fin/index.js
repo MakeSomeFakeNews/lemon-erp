@@ -10,6 +10,8 @@ export const allAccounts = () => request.get('/fin/account/all')
 export const accountOptions = () => request.get('/fin/account/options')
 /** 指定科目（科目范围用途：库存现金 CASH、银行存款 BANK、其他货币资金 OTHER_FUNDS）当前使用的科目编码：{ CASH: '1001', BANK: '1002', OTHER_FUNDS: '1012' } */
 export const accountScopes = () => request.get('/fin/account/scopes')
+/** 页面中写的预置科目编码（按企业会计准则）在当前会计制度下的编码：{ '6602': '5602' }（小企业会计准则） */
+export const accountPresetCodes = (codes) => request.get('/fin/account/preset-codes', { params: { codes: codes.join(',') } })
 export const addAccount = (data) => request.post('/fin/account', data)
 export const updateAccount = (id, data) => request.put(`/fin/account/${id}`, data)
 export const changeAccountStatus = (id, status) => request.put(`/fin/account/${id}/status`, { status })

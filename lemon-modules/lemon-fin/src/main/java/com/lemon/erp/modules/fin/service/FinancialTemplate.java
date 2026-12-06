@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
 /**
@@ -130,7 +131,18 @@ final class FinancialTemplate {
      * @param firstLineNo 第一行的行次
      */
     Result evaluate(List<FinAccount> leaves, List<Map<Long, AccountSum>> columns, int firstLineNo) {
+        return evaluate(leaves, columns, firstLineNo, UnaryOperator.identity());
+    }
+
+    /**
+     * @param code 模板中的科目编码前缀（按企业会计准则）换算为当前会计制度下的编码，见 AccountCodes
+     */
+    Result evaluate(List<FinAccount> leaves, List<Map<Long, AccountSum>> columns, int firstLineNo, UnaryOperator<String> code) {
         int n = columns.size();
+        Map<Row, List<String>> prefixes = new HashMap<>();
+        for (Row row : rows) {
+            prefixes.put(row, row.prefixes.stream().map(code).distinct().toList());
+        }
         Set<Long> used = new HashSet<>();
         Map<Row, List<FinAccount>> matched = new HashMap<>();
         // 第一遍：按前缀匹配，先到先得
@@ -138,7 +150,7 @@ final class FinancialTemplate {
             if (row.kind == Kind.ACCOUNT) {
                 List<FinAccount> list = new ArrayList<>();
                 for (FinAccount a : leaves) {
-                    if (!used.contains(a.getId()) && row.prefixes.stream().anyMatch(p -> a.getCode().startsWith(p))) {
+                    if (!used.contains(a.getId()) && prefixes.get(row).stream().anyMatch(p -> a.getCode().startsWith(p))) {
                         used.add(a.getId());
                         list.add(a);
                     }
@@ -185,7 +197,7 @@ final class FinancialTemplate {
                 formula = Messages.get("fin.text.line", String.join("", parts));
             } else {
                 List<FinAccount> list = row.kind == Kind.SUB
-                        ? leaves.stream().filter(a -> row.prefixes.stream().anyMatch(p -> a.getCode().startsWith(p))).toList()
+                        ? leaves.stream().filter(a -> prefixes.get(row).stream().anyMatch(p -> a.getCode().startsWith(p))).toList()
                         : matched.get(row);
                 accounts = new ArrayList<>();
                 for (FinAccount a : list.stream().sorted(Comparator.comparing(FinAccount::getCode)).toList()) {
@@ -201,7 +213,7 @@ final class FinancialTemplate {
                         accounts.add(new FinancialRowAccount(a.getId(), a.getCode(), a.getName(), av));
                     }
                 }
-                formula = formula(row);
+                formula = formula(row, prefixes.get(row));
             }
             values.put(row.key, v);
             lineNos.put(row.key, lineNo);
@@ -210,12 +222,12 @@ final class FinancialTemplate {
         return new Result(result, values, lineNo);
     }
 
-    private static String formula(Row row) {
+    private static String formula(Row row, List<String> prefixes) {
         boolean zh = Messages.isDefaultLanguage();
         String listSep = zh ? "、" : ", ";
         StringBuilder sb = new StringBuilder();
-        if (!row.prefixes.isEmpty()) {
-            String codes = String.join(listSep, row.prefixes);
+        if (!prefixes.isEmpty()) {
+            String codes = String.join(listSep, prefixes);
             sb.append(row.credit ? Messages.get("fin.text.creditBalanceAccounts", codes) : Messages.get("fin.text.debitBalanceAccounts", codes));
         }
         if (!row.catchCategories.isEmpty()) {

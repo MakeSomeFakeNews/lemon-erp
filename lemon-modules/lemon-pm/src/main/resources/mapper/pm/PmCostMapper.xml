@@ -38,7 +38,7 @@
         SELECT m.id AS "materialId",
                COALESCE((SELECT mc.unit_cost FROM fin_material_cost mc
                          WHERE mc.material_id = m.id AND mc.unit_cost &gt; 0 ORDER BY mc.period DESC LIMIT 1),
-                        (SELECT SUM(i.amount - i.tax_amount) / SUM(i.qty) FROM scm_trade_doc_item i
+                        (SELECT SUM(i.amount - CASE WHEN d.tax_in_cost = 1 THEN 0 ELSE i.tax_amount END) / SUM(i.qty) FROM scm_trade_doc_item i
                          JOIN scm_trade_doc d ON d.id = i.doc_id
                          WHERE i.material_id = m.id AND d.kind = 'PURCHASE_IN'), 0) AS "unitCost"
         FROM wms_material m

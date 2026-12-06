@@ -14,6 +14,7 @@ import com.lemon.erp.modules.fin.model.BillStatus;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
+import com.lemon.erp.framework.company.CompanyProfileProvider;
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.modules.fin.dto.AgingRow;
 import com.lemon.erp.modules.fin.dto.BillQuery;
@@ -89,6 +90,7 @@ public class FinBillService {
     private final ScmQueryService scmQueryService;
     private final ScmTradeDocService tradeDocService;
     private final PermissionService permissionService;
+    private final CompanyProfileProvider companyProfile;
 
     public PageResult<FinBill> page(long current, long size, BillQuery query) {
         checkKind(query.kind());
@@ -502,6 +504,8 @@ public class FinBillService {
             return lines;
         }
         BigDecimal sign = BigDecimal.valueOf(bill.getAmount().signum() < 0 ? -1 : 1);
+        // 小规模纳税人（生成单据时）：进项税额不能抵扣，计入存货 / 资产 / 费用；销项税额记应交增值税（小规模纳税人）
+        boolean small = Boolean.TRUE.equals(bill.getSmallScale());
         if (bill.getKind() == BillKind.AR) {
             if (bill.getSourceType() == BillSource.SALES_FREIGHT || bill.getSourceType() == BillSource.SALES_RETURN_FREIGHT) {
                 // 销售出库的代垫运费：借 应收账款 / 贷 代垫运费（与付承运商时的 借 代垫运费 相抵）；
@@ -542,7 +546,7 @@ public class FinBillService {
                 lines.add(VoucherLine.credit(summary, accountRules.accountId(revenue), null, net)
                         .withProject(bill.getProjectId()));
             }
-            lines.add(VoucherLine.credit(summary, accountRules.accountId(AccountRole.OUTPUT_VAT), null, bill.getTaxAmount()));
+            lines.add(VoucherLine.credit(summary, accountRules.accountId(small ? AccountRole.SMALL_VAT : AccountRole.OUTPUT_VAT), null, bill.getTaxAmount()));
             return lines;
         }
         if (bill.getSourceType() == BillSource.REBATE) {
@@ -552,6 +556,11 @@ public class FinBillService {
             BigDecimal tax = bill.getTaxAmount().negate();
             lines.add(VoucherLine.debit(summary, accountRules.accountId(AccountRole.PAYABLE), null, amount)
                     .withSupplier(bill.getPartnerId()));
+            if (small) {
+                // 小规模纳税人购进时进项税额计入了成本，返利按含税金额冲减
+                lines.add(VoucherLine.credit(summary, accountRules.accountId(AccountRole.PURCHASE_REBATE), null, amount));
+                return lines;
+            }
             lines.add(VoucherLine.credit(summary, accountRules.accountId(AccountRole.PURCHASE_REBATE), null, amount.subtract(tax)));
             lines.add(VoucherLine.credit(summary, accountRules.accountId(AccountRole.INPUT_VAT), null, tax));
             return lines;
@@ -568,9 +577,11 @@ public class FinBillService {
         if (bill.getSourceType() == BillSource.ORDER_ADJUST) {
             // 采购订单尾差调整：借 存货（按物料分类）、进项税额 / 贷 应付账款（红字时自动反向）
             String summary = "订单尾差调整 " + bill.getSourceNo() + " " + partner; // i18n-ignore
-            byCategory(bill, bill.getAmount().subtract(bill.getTaxAmount())).forEach((category, amount) -> lines.add(
+            byCategory(bill, small ? bill.getAmount() : bill.getAmount().subtract(bill.getTaxAmount())).forEach((category, amount) -> lines.add(
                     VoucherLine.debit(summary, accountRules.accountId(AccountRole.INVENTORY, category), null, amount)));
-            lines.add(VoucherLine.debit(summary, accountRules.accountId(AccountRole.INPUT_VAT), null, bill.getTaxAmount()));
+            if (!small) {
+                lines.add(VoucherLine.debit(summary, accountRules.accountId(AccountRole.INPUT_VAT), null, bill.getTaxAmount()));
+            }
             lines.add(VoucherLine.credit(summary, accountRules.accountId(AccountRole.PAYABLE), null, bill.getAmount())
                     .withSupplier(bill.getPartnerId()));
             return lines;
@@ -602,18 +613,26 @@ public class FinBillService {
                     : bill.getSourceType() == BillSource.PURCHASE_RETURN_FREIGHT ? "退货运费 " + bill.getSourceNo() + " " + partner // i18n-ignore
                     : bill.getSourceType() == BillSource.TRANSFER_FEE ? "调拨费用 " + bill.getSourceNo() + " " + partner // i18n-ignore
                     : bill.getSourceNo() + " " + partner;
-            lines.add(VoucherLine.debit(summary, bill.getExpenseAccountId(), bill.getDeptId(), bill.getAmount().subtract(bill.getTaxAmount())));
-            lines.add(VoucherLine.debit(summary, accountRules.accountId(AccountRole.INPUT_VAT), null, bill.getTaxAmount()));
+            if (small) {
+                lines.add(VoucherLine.debit(summary, bill.getExpenseAccountId(), bill.getDeptId(), bill.getAmount()));
+            } else {
+                lines.add(VoucherLine.debit(summary, bill.getExpenseAccountId(), bill.getDeptId(), bill.getAmount().subtract(bill.getTaxAmount())));
+                lines.add(VoucherLine.debit(summary, accountRules.accountId(AccountRole.INPUT_VAT), null, bill.getTaxAmount()));
+            }
             lines.add(VoucherLine.credit(summary, accountRules.accountId(AccountRole.PAYABLE), null, bill.getAmount())
                     .withSupplier(bill.getPartnerId()));
             return lines;
         }
         String summary = (sign.signum() < 0 ? "采购退货 " : "采购入库 ") + bill.getSourceNo() + " " + partner; // i18n-ignore
         for (Map<String, Object> row : billMapper.selectSourceByCategory(bill.getSourceId())) {
-            BigDecimal net = new BigDecimal(row.get("net").toString()).multiply(sign);
-            lines.add(VoucherLine.debit(summary, accountRules.accountId(AccountRole.INVENTORY, (String) row.get("category")), null, net));
+            // 小规模纳税人：存货按含税金额（与入库成本一致，见 ScmStockCosts）
+            BigDecimal net = new BigDecimal(row.get("net").toString());
+            BigDecimal amount = small ? net.add(new BigDecimal(row.get("tax").toString())) : net;
+            lines.add(VoucherLine.debit(summary, accountRules.accountId(AccountRole.INVENTORY, (String) row.get("category")), null, amount.multiply(sign)));
         }
-        lines.add(VoucherLine.debit(summary, accountRules.accountId(AccountRole.INPUT_VAT), null, bill.getTaxAmount()));
+        if (!small) {
+            lines.add(VoucherLine.debit(summary, accountRules.accountId(AccountRole.INPUT_VAT), null, bill.getTaxAmount()));
+        }
         lines.add(VoucherLine.credit(summary, accountRules.accountId(AccountRole.PAYABLE), null, bill.getAmount())
                 .withSupplier(bill.getPartnerId()));
         return lines;
@@ -665,6 +684,7 @@ public class FinBillService {
         bill.setExchangeRate(BigDecimal.ONE);
         bill.setAmountFc(amount);
         bill.setSettledFc(BigDecimal.ZERO);
+        bill.setSmallScale(companyProfile.smallScale());
         // 金额为 0（整单赠品等）没有可核销的金额，直接为已核销
         bill.setStatus(amount.signum() == 0 ? BillStatus.SETTLED : BillStatus.UNSETTLED);
         return bill;

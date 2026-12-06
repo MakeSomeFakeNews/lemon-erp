@@ -17,6 +17,8 @@ export const useUserStore = defineStore('user', {
     perms: [],
     /** SaaS 模式下当前租户的名称 */
     tenantName: null,
+    /** 企业信息（打印抬头、开票信息等）：{ name, taxNo, address, phone, bankName, bankAccount, taxpayerType, accountingStandard }，名称未填写时为租户名称 */
+    company: null,
     menus: [],
     routesLoaded: false
   }),
@@ -39,6 +41,7 @@ export const useUserStore = defineStore('user', {
       this.roles = info.roles
       this.perms = info.perms
       this.tenantName = info.tenantName
+      this.company = info.company
       this.menus = translateMenus(menus)
       useAppStore().applyServerSettings(info.uiSettings)
     },

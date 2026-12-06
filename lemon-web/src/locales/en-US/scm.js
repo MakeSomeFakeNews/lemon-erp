@@ -535,6 +535,8 @@ export default {
     deleteDraftConfirm: 'Delete draft {no}?',
     postedBy: 'Posted',
     direct: 'Direct',
+    taxInCost: 'Input VAT in cost',
+    taxInCostTip: 'Posted while the company was a small-scale taxpayer: input VAT is not deductible, so stock cost, cost accounting and the payable voucher use tax-inclusive amounts',
     selectPartner: 'Please select a {partner}',
     salesman: 'Salesperson',
     salesmanDefault: 'Defaults to customer owner or yourself',

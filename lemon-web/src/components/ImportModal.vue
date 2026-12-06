@@ -32,6 +32,8 @@
           <a-button type="link" size="small" class="ai-map-btn" @click="openMapper"><RobotOutlined />{{ $t('ai.importMap.button') }}</a-button>
         </template>
       </a-alert>
+      <!-- 调用方的导入选项 -->
+      <slot name="extra" />
       <a-upload-dragger v-show="!mapper" :file-list="[]" accept=".xlsx" :before-upload="onFile" :disabled="parsing || importing">
         <p class="ant-upload-drag-icon"><InboxOutlined /></p>
         <p class="ant-upload-text">{{ fileName || $t('components.import.dropHint') }}</p>
@@ -70,6 +72,7 @@ import AiImportMapper from '@/components/ai/AiImportMapper.vue'
  * - dict：字典类型，按标签或值转换为值
  * - lookup：async () => Map(名称或编码 → ID)，用于部门、职位等
  * importer：({ rows: [{ rowNum, data }] }) => Promise<{ total, imported, errors }>
+ * 插槽 extra：上传区域上方的导入选项
  * 上传的表头与模板不一致且「数据整理」功能开启时，提供「AI 对应字段」：AI 给出 Excel 列 → 模板字段，用户核对后按此读取
  */
 const props = defineProps({

@@ -50,11 +50,11 @@ public class FinInvoiceController {
         return R.ok(invoiceService.page(current, size, kind, keyword, partnerId, status, unmatched));
     }
 
-    /** 导入数电票 XML 文件（可多个）：kind 为 INPUT 进项 / OUTPUT 销项，autoMatch 自动勾稽金额唯一相等的单据 */
+    /** 导入数电票 XML 文件（可多个）：kind 为 INPUT 进项 / OUTPUT 销项，不传时按本企业税号逐张识别；autoMatch 自动勾稽金额唯一相等的单据 */
     @PostMapping("/invoice/import-xml")
     @PreAuthorize("@ss.hasPerm('fin:invoice:edit')")
     @OperLog(title = "数电票导入", type = OperType.IMPORT) // i18n-ignore
-    public R<FinInvoiceService.InvoiceImportResult> importInvoiceXml(@RequestParam InvoiceKind kind, @RequestParam("files") List<MultipartFile> files,
+    public R<FinInvoiceService.InvoiceImportResult> importInvoiceXml(@RequestParam(required = false) InvoiceKind kind, @RequestParam("files") List<MultipartFile> files,
                                                                      @RequestParam(defaultValue = "true") boolean autoMatch) throws IOException {
         return R.ok(invoiceService.importXmlFiles(kind, files, autoMatch));
     }
@@ -63,7 +63,7 @@ public class FinInvoiceController {
     @PostMapping("/invoice/import")
     @PreAuthorize("@ss.hasPerm('fin:invoice:edit')")
     @OperLog(title = "发票清单导入", type = OperType.IMPORT) // i18n-ignore
-    public R<FinInvoiceService.InvoiceImportResult> importInvoices(@RequestParam InvoiceKind kind, @RequestParam(defaultValue = "true") boolean autoMatch,
+    public R<FinInvoiceService.InvoiceImportResult> importInvoices(@RequestParam(required = false) InvoiceKind kind, @RequestParam(defaultValue = "true") boolean autoMatch,
                                                                    @Valid @RequestBody ImportRequest<InvoiceImport> req) {
         return R.ok(invoiceService.importRows(kind, req.rows(), autoMatch));
     }

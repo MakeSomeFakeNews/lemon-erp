@@ -24,6 +24,7 @@ import static com.lemon.erp.modules.fin.model.FinConstants.toYearMonth;
 
 /**
  * 财务报表：格式参照《小企业会计准则》（会小企01表、会小企02表），只统计已记账凭证。
+ * 取数科目按企业会计准则的编码书写，执行小企业会计准则的租户按 AccountCodes 换算（如主营业务收入 6001 → 5001）。
  * <ul>
  *   <li>资产负债表：期末余额、年初余额，左右两栏；未分配利润含尚未结转的损益，成本类科目余额计入存货</li>
  *   <li>利润表：本月金额、本年累计、上年同期累计，不含结转损益凭证；未列示的损益科目按方向计入营业外收入 / 支出</li>
@@ -132,8 +133,8 @@ public class FinFinancialStatementService {
         List<Map<Long, AccountSum>> columns = List.of(
                 toMap(entryMapper.sumByAccount(null, period, false)),
                 toMap(entryMapper.sumByAccount(null, (period / 100 - 1) * 100 + 12, false)));
-        FinancialTemplate.Result left = ASSETS.evaluate(leaves, columns, 1);
-        FinancialTemplate.Result right = EQUITIES.evaluate(leaves, columns, left.nextLineNo());
+        FinancialTemplate.Result left = ASSETS.evaluate(leaves, columns, 1, accountService.presetCodes());
+        FinancialTemplate.Result right = EQUITIES.evaluate(leaves, columns, left.nextLineNo(), accountService.presetCodes());
         boolean balanced = true;
         for (int i = 0; i < columns.size(); i++) {
             balanced &= left.get("assetTotal", i).compareTo(right.get("total", i)) == 0;
@@ -155,7 +156,7 @@ public class FinFinancialStatementService {
                 toMap(entryMapper.sumByAccount(period, period, true)),
                 toMap(entryMapper.sumByAccount(year * 100 + 1, period, true)),
                 toMap(entryMapper.sumByAccount((year - 1) * 100 + 1, (year - 1) * 100 + month, true)));
-        FinancialTemplate.Result r = INCOME.evaluate(profitLeaves(), columns, 1);
+        FinancialTemplate.Result r = INCOME.evaluate(profitLeaves(), columns, 1, accountService.presetCodes());
         List<FinancialMetric> metrics = List.of(
                 incomeMetric("fin.label.grossMargin", r, "fin.label.operatingRevenueOperatingCostsOperatingRevenue", "revenue", "-cost"),
                 incomeMetric("fin.label.operatingMargin", r, "fin.label.operatingProfitOperatingRevenue", "operating"),
@@ -181,7 +182,7 @@ public class FinFinancialStatementService {
         List<FinAccount> leaves = profitLeaves();
         List<IncomeTrendRow> list = new ArrayList<>();
         for (int p = first; p <= period; p++) {
-            FinancialTemplate.Result r = INCOME.evaluate(leaves, List.of(byPeriod.getOrDefault(p, Map.of())), 1);
+            FinancialTemplate.Result r = INCOME.evaluate(leaves, List.of(byPeriod.getOrDefault(p, Map.of())), 1, accountService.presetCodes());
             list.add(new IncomeTrendRow(p, r.get("revenue", 0), r.get("cost", 0), r.get("operating", 0), r.get("net", 0)));
         }
         return list;

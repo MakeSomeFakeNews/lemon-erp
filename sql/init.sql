@@ -364,6 +364,24 @@ CREATE TABLE sys_biz_rule (
     UNIQUE KEY uk_biz_rule (rule_key, tenant_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '业务参数（按租户）：各模块的业务控制规则，只保存修改过的';
 
+CREATE TABLE sys_company (
+    id                  BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id           BIGINT       NOT NULL DEFAULT 1 COMMENT '租户ID',
+    name                VARCHAR(128)          DEFAULT NULL COMMENT '企业名称（营业执照全称），为空时打印等使用租户名称',
+    tax_no              VARCHAR(32)           DEFAULT NULL COMMENT '纳税人识别号 / 统一社会信用代码',
+    legal_person        VARCHAR(64)           DEFAULT NULL COMMENT '法定代表人',
+    address             VARCHAR(255)          DEFAULT NULL COMMENT '注册地址',
+    phone               VARCHAR(64)           DEFAULT NULL COMMENT '电话',
+    bank_name           VARCHAR(128)          DEFAULT NULL COMMENT '开户行',
+    bank_account        VARCHAR(64)           DEFAULT NULL COMMENT '银行账号',
+    taxpayer_type       VARCHAR(16)  NOT NULL DEFAULT 'GENERAL' COMMENT '纳税人类型 GENERAL一般纳税人 SMALL小规模纳税人（进项税额计入成本）',
+    accounting_standard VARCHAR(16)  NOT NULL DEFAULT 'ENTERPRISE' COMMENT '会计制度 ENTERPRISE企业会计准则 SMALL_BUSINESS小企业会计准则（决定科目表，有凭证后不能切换）',
+    create_time         DATETIME              DEFAULT NULL COMMENT '创建时间',
+    update_time         DATETIME              DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_company_tenant (tenant_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '企业信息（每个租户一行）：名称、税号、开票信息、纳税人类型、会计制度';
+
 CREATE TABLE sys_im_config (
     id                BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
     tenant_id         BIGINT       NOT NULL DEFAULT 1 COMMENT '租户ID',
@@ -1982,6 +2000,7 @@ CREATE TABLE scm_trade_doc (
     create_by    BIGINT                  DEFAULT NULL COMMENT '制单人',
     post_by      BIGINT                  DEFAULT NULL COMMENT '审核人（保存即审核时为制单人，草稿审核时为审核人）',
     post_time    DATETIME                DEFAULT NULL COMMENT '审核时间（出入库、生成应收应付的时间）',
+    tax_in_cost  TINYINT        NOT NULL DEFAULT 0 COMMENT '进项税额计入成本 1是：审核时企业为小规模纳税人的采购入库 / 退货，入库成本、成本核算、应付凭证按含税金额',
     create_time  DATETIME                DEFAULT NULL COMMENT '创建时间',
     update_time  DATETIME                DEFAULT NULL COMMENT '更新时间',
     PRIMARY KEY (id),
@@ -2940,6 +2959,7 @@ CREATE TABLE fin_bill (
     status         VARCHAR(16)    NOT NULL COMMENT '状态(字典 fin_bill_status) UNSETTLED未核销 PARTIAL部分核销 SETTLED已核销',
     voucher_id     BIGINT                  DEFAULT NULL COMMENT '生成的凭证',
     remark         VARCHAR(255)            DEFAULT NULL COMMENT '备注',
+    small_scale    TINYINT        NOT NULL DEFAULT 0 COMMENT '生成时企业为小规模纳税人 1是：凭证中进项税额计入存货 / 资产 / 费用，销项税额记应交增值税（小规模纳税人）',
     create_by      BIGINT                  DEFAULT NULL COMMENT '制单人',
     create_time    DATETIME                DEFAULT NULL COMMENT '创建时间',
     update_time    DATETIME                DEFAULT NULL COMMENT '更新时间',
@@ -8209,3 +8229,18 @@ INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, s
 INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
 (429, 1, '账套初始化', 'C', 'data-reset', 'system/data-reset/index', 'sys:dataReset:list', 'ClearOutlined', 15, 1, 1, NOW(), NOW()),
 (4290, 429, '执行初始化', 'F', NULL, NULL, 'sys:dataReset:execute', NULL, 1, 1, 1, NOW(), NOW());
+
+-- 企业信息（issue #146）：每个租户一份（名称、纳税人识别号、注册地址、电话、开户行及账号、纳税人类型、会计制度），打印抬头、
+-- 发票的开票方等统一读取（原打印模板「通用设置」中的公司名称迁移到这里）。菜单「企业信息」（系统管理），普通用户只读；
+-- 平台的企业名称为空（打印仍取系统名称 / 租户名称），新租户的企业名称为租户名称。
+-- 小规模纳税人：销项税额记「应交增值税（小规模纳税人）」，进项税额计入成本（出入库单、应收应付单记录生成时的纳税人类型）
+INSERT INTO sys_company (tenant_id, taxpayer_type, accounting_standard, create_time, update_time) VALUES
+(1, 'GENERAL', 'ENTERPRISE', NOW(), NOW());
+INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
+(355, 1, '企业信息', 'C', 'company', 'system/company/index', 'sys:company:list', 'ContactsOutlined', 12, 1, 1, NOW(), NOW()),
+(3550, 355, '企业信息修改', 'F', NULL, NULL, 'sys:company:edit', NULL, 1, 1, 1, NOW(), NOW());
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES
+(2, 355);
+INSERT INTO fin_account (code, name, parent_id, category, direction, status, create_time, update_time)
+SELECT '222108', '应交增值税（小规模纳税人）', a.id, 'LIABILITY', 'CREDIT', 1, NOW(), NOW()
+FROM fin_account a WHERE a.code = '2221' AND a.tenant_id = 1;

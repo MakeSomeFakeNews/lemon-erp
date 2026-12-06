@@ -70,6 +70,7 @@ export const AccountRole = Object.freeze({
   INPUT_VAT: 'INPUT_VAT',
   OUTPUT_VAT: 'OUTPUT_VAT',
   UNPAID_VAT: 'UNPAID_VAT',
+  SMALL_VAT: 'SMALL_VAT', // 小规模纳税人的应交增值税
   CITY_TAX: 'CITY_TAX',
   EDU_SURCHARGE: 'EDU_SURCHARGE',
   LOCAL_EDU_SURCHARGE: 'LOCAL_EDU_SURCHARGE',
@@ -82,6 +83,12 @@ export const AccountRole = Object.freeze({
   SALARY_EXPENSE: 'SALARY_EXPENSE', // 默认
   PROFIT_THIS_YEAR: 'PROFIT_THIS_YEAR',
   PROFIT_DISTRIBUTION: 'PROFIT_DISTRIBUTION',
+})
+
+/** com.lemon.erp.framework.company.AccountingStandard */
+export const AccountingStandard = Object.freeze({
+  ENTERPRISE: 'ENTERPRISE', // 企业会计准则
+  SMALL_BUSINESS: 'SMALL_BUSINESS', // 小企业会计准则
 })
 
 /** com.lemon.erp.modules.fin.model.AdjustItem */
@@ -1761,6 +1768,12 @@ export const TaskStatus = Object.freeze({
   TODO: 'TODO', // 未开始
   DOING: 'DOING', // 进行中
   DONE: 'DONE', // 已完成
+})
+
+/** com.lemon.erp.framework.company.TaxpayerType */
+export const TaxpayerType = Object.freeze({
+  GENERAL: 'GENERAL', // 一般纳税人
+  SMALL: 'SMALL', // 小规模纳税人
 })
 
 /** com.lemon.erp.framework.tenant.reset.TenantResetScope */

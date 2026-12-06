@@ -81,7 +81,7 @@ function buildDoc(kind, d, dict) {
   return {
     title: label(c.title),
     no: text(d.docNo),
-    companyName: userState.tenantName || label(zhPrint.common.defaultCompany),
+    companyName: userState.companyName || userState.tenantName || label(zhPrint.common.defaultCompany),
     note: text(d.remark),
     slip: false,
     fields,
@@ -121,9 +121,8 @@ function arrange(items, settings, apply) {
   return result
 }
 
-function applyTemplate(doc, tpl, common) {
+function applyTemplate(doc, tpl) {
   const result = { ...doc }
-  if (common?.companyName) result.companyName = common.companyName
   if (!tpl || tpl.jrxml) return result
   if (tpl.title) result.title = tpl.title
   if (tpl.showCompany === false) result.companyName = ''
@@ -240,7 +239,7 @@ export async function printTradeDoc(kind, id) {
   try {
     const [d, templates] = await Promise.all([getTradeDoc(kind, id), printTemplates().catch(() => ({}))])
     const tpl = format ? formatConfig(format) : templates?.[c.type]
-    const doc = applyTemplate(buildDoc(kind, d, dict), tpl, templates?._common)
+    const doc = applyTemplate(buildDoc(kind, d, dict), tpl)
     const overlay = tpl && !tpl.jrxml && tpl.overlay?.enabled ? tpl.overlay : undefined
     const title = `${label(c.title)} ${d.docNo}`
     const buffer = await requestPdf({ type: c.type, title, formatId: format?.id, layout: layoutOf(tpl || {}), docs: [doc], overlay })

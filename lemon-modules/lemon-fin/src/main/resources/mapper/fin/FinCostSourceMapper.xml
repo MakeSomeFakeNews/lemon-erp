@@ -58,19 +58,24 @@
         SELECT id AS "materialId", ref_cost AS "refCost" FROM wms_material WHERE ref_cost &gt; 0
     </select>
 
-    <!-- 出入库单按物料汇总的数量、不含税金额；采购入库的金额含分摊的运费（freight_share，计入存货成本，其他种类为 0） -->
+    <!-- 出入库单按物料汇总的数量、不含税金额；采购入库的金额含分摊的运费（freight_share，计入存货成本，其他种类为 0）；
+         小规模纳税人的采购入库 / 退货（tax_in_cost = 1）进项税额计入成本，取含税金额 -->
     <select id="selectTradeSums" resultType="java.util.Map">
-        SELECT i.material_id AS "materialId", d.kind AS "kind", SUM(i.qty) AS "qty", SUM(i.amount - i.tax_amount + i.freight_share) AS "net"
+        SELECT i.material_id AS "materialId", d.kind AS "kind", SUM(i.qty) AS "qty",
+               SUM(i.amount - CASE WHEN d.tax_in_cost = 1 THEN 0 ELSE i.tax_amount END + i.freight_share) AS "net"
         FROM scm_trade_doc d
         JOIN scm_trade_doc_item i ON i.doc_id = d.id
         WHERE d.biz_date &gt;= #{begin} AND d.biz_date &lt;= #{end}
         GROUP BY i.material_id, d.kind
     </select>
 
-    <!-- 采购订单关闭的尾差调整：按应付调整单的日期归属期间，不含税金额按订单明细记录的本位币金额 -->
+    <!-- 采购订单关闭的尾差调整：按应付调整单的日期归属期间，不含税金额按订单明细记录的本位币金额；
+         调整单生成时为小规模纳税人（small_scale = 1）的按含税金额折算本位币（进项税额计入成本，与凭证一致） -->
     <select id="selectPurchaseAdjusts" resultType="java.util.Map">
-        SELECT i.material_id AS "materialId", SUM(i.close_adjust_net) AS "net"
+        SELECT i.material_id AS "materialId",
+               SUM(CASE WHEN b.small_scale = 1 THEN ROUND(i.close_adjust * o.exchange_rate, 2) ELSE i.close_adjust_net END) AS "net"
         FROM fin_bill b
+        JOIN scm_order o ON o.id = b.source_id
         JOIN scm_order_item i ON i.order_id = b.source_id AND i.close_adjust_net &lt;&gt; 0
         WHERE b.source_type = 'ORDER_ADJUST' AND b.kind = 'AP'
           AND b.bill_date &gt;= #{begin} AND b.bill_date &lt;= #{end}
@@ -123,7 +128,7 @@
         JOIN wms_warehouse wh ON wh.id = f.warehouse_id
         LEFT JOIN wms_stock_doc d ON f.biz_type IN ('IN', 'OUT') AND d.id = f.doc_id
         LEFT JOIN wms_check c ON f.biz_type = 'CHECK' AND c.id = f.doc_id
-        LEFT JOIN (SELECT td.wms_doc_id, ti.material_id, SUM(ti.qty) AS qty, SUM(ti.amount - ti.tax_amount) AS net
+        LEFT JOIN (SELECT td.wms_doc_id, ti.material_id, SUM(ti.qty) AS qty, SUM(ti.amount - CASE WHEN td.tax_in_cost = 1 THEN 0 ELSE ti.tax_amount END) AS net
                    FROM scm_trade_doc td
                    JOIN scm_trade_doc_item ti ON ti.doc_id = td.id
                    WHERE td.biz_date &gt;= #{begin} AND td.biz_date &lt;= #{end} AND td.wms_doc_id IS NOT NULL

@@ -2,7 +2,7 @@
   <view class="wb">
     <view class="wb__head">
       <view class="wb__hello">{{ t('common.hello', { name: userState.user?.nickname || userState.user?.username || '' }) }}</view>
-      <view class="wb__sub">{{ [userState.tenantName, userState.user?.deptName].filter(Boolean).join(' · ') }}</view>
+      <view class="wb__sub">{{ [userState.companyName || userState.tenantName, userState.user?.deptName].filter(Boolean).join(' · ') }}</view>
     </view>
 
     <!-- 经营概览：有对应权限时才有数据 -->

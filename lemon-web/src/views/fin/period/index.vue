@@ -116,6 +116,7 @@
               <a-descriptions-item :label="$t('fin.period.outputTax')">¥{{ formatMoney(vatResult.output) }}</a-descriptions-item>
               <a-descriptions-item :label="$t('fin.period.inputTax')">¥{{ formatMoney(vatResult.input) }}</a-descriptions-item>
               <a-descriptions-item :label="$t('fin.period.vatPayable')"><b>¥{{ formatMoney(vatResult.payable) }}</b></a-descriptions-item>
+              <a-descriptions-item v-if="Number(vatResult.smallVat)" :label="$t('fin.period.smallVat')"><b>¥{{ formatMoney(vatResult.smallVat) }}</b></a-descriptions-item>
               <a-descriptions-item :label="$t('fin.period.surcharge')">¥{{ formatMoney(vatResult.surcharge) }}</a-descriptions-item>
             </a-descriptions>
             <a-space class="mt">
