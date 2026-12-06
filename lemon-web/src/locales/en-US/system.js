@@ -477,5 +477,40 @@ export default {
     inputUserId: 'Enter the member userid',
     boundOk: 'Bound',
     unboundOk: 'Unbound'
+  },
+  dataReset: {
+    title: 'Data Reset',
+    subtitle: 'Clear the test data of the current company (tenant) and start over as when it was opened',
+    warning: 'The reset permanently deletes data and cannot be undone',
+    warningDesc: 'Use it to clear data entered during trial and testing before going live. Do not run it after the system is in production use, and back up the database first.',
+    scope: 'What to clear',
+    scopeBusiness: 'Clear business data only',
+    scopeBusinessDesc:
+      'Keeps master data and deletes all business documents and transactions: purchasing, sales, inventory (stock documents, stock, batches and serial numbers, counts), production and quality documents, vouchers and accounting periods, receivables, payables, receipts and payments, funds, asset cards and depreciation, costing, opening balances (account, stock, receivable / payable and inventory cost openings), HR transactions (attendance, leave, payroll, recruiting, performance), opportunities and follow-ups, projects, approval records and to-dos, messages and notices, BI data, AI conversations, and the attachments of these documents. Opening amounts of cash accounts are reset to zero.',
+    scopeAll: 'Clear business data and master data',
+    scopeAllDesc:
+      'In addition to the above, deletes materials (with images, units and variants), customers, suppliers and their prices, supplier / dealer portal accounts, warehouses and locations, BOMs, work centers, equipment, molds, inspection plans, positions, employee and salary profiles, departments other than the root department (users are moved to the root department), exchange rates, standard costs and commission rules. Document and master data numbers start over.',
+    keepTitle: 'Always kept',
+    keepDesc:
+      'The company (tenant) and its plan, internal user accounts and passwords, roles and permissions, menus, business dictionaries, business parameters, numbering rules, print templates, custom field definitions, integration settings, chart of accounts, currencies, income / expense categories, voucher account settings, cash accounts, material categories, variant attributes, price columns, shifts and holidays, workflow models, custom reports and dashboards, alert rules, AI settings, operation logs and sign-in logs.',
+    notesTitle: 'Notes',
+    noteSessions: 'Other online users of this company are signed out when the reset starts, and nobody can sign in until it ends ({n} other sessions online now)',
+    noteBatch: 'Data is deleted in batches and may take several minutes when there is a lot of it. If the reset fails halfway, run it again to continue with the remaining data',
+    noteLog: 'The reset is recorded in the operation log, including the rows deleted from each table',
+    noteTenant: 'Only the data of this company is deleted; other companies (tenants) are not affected',
+    adminOnly: 'Only administrators can run the reset',
+    start: 'Start Reset',
+    confirmTitle: 'Confirm Reset',
+    confirmScope: 'This will {scope} and cannot be undone',
+    confirmInput: 'Enter "{text}" to confirm',
+    password: 'Login Password',
+    confirmOk: 'Reset',
+    running: 'Deleting data, do not close the page…',
+    done: 'Reset completed',
+    doneDesc: '{rows} rows deleted in {seconds} s, {n} other sessions signed out',
+    reload: 'Reload Page',
+    detail: 'Details ({n} tables)',
+    table: 'Table',
+    rows: 'Rows Deleted'
   }
 }

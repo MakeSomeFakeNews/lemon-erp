@@ -7,6 +7,7 @@ import com.lemon.erp.framework.ip.IpLocationService;
 import com.lemon.erp.framework.setting.Setting;
 import com.lemon.erp.framework.setting.SettingService;
 import com.lemon.erp.framework.tenant.TenantContext;
+import com.lemon.erp.framework.tenant.reset.TenantResetGuard;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -40,9 +41,12 @@ public class TokenService {
     private final LoginUserLoader loginUserLoader;
     private final IpLocationService ipLocationService;
     private final SettingService settings;
+    private final TenantResetGuard resetGuard;
 
-    /** 创建会话并签发 token；开启「同一账号只允许一处登录」时，先让该账号之前的会话下线 */
+    /** 创建会话并签发 token；开启「同一账号只允许一处登录」时，先让该账号之前的会话下线；账套初始化期间拒绝登录 */
     public String createToken(Long userId, String username, HttpServletRequest request) {
+        // 账套初始化期间本租户不能登录
+        resetGuard.checkNotResetting(TenantContext.require());
         if (settings.getBool(Setting.SESSION_SINGLE)) {
             listSessions().stream()
                     .filter(s -> Objects.equals(s.userId(), userId))
@@ -88,12 +92,23 @@ public class TokenService {
 
     /** 踢掉租户的全部会话（租户停用、过期时） */
     public void kickTenant(Long tenantId) {
-        cache.getAll(List.copyOf(cache.keys(TOKEN_KEY)), OnlineSession.class).stream()
-                .filter(s -> s != null && tenantId.equals(s.tenantId()))
-                .forEach(s -> {
-                    removeSession(s.tokenId());
-                    evictLoginUser(s.userId());
-                });
+        kickTenant(tenantId, null);
+    }
+
+    /**
+     * 踢掉租户中除指定会话以外的全部会话（账套初始化时保留操作人自己的会话）
+     *
+     * @return 踢掉的会话数
+     */
+    public int kickTenant(Long tenantId, String exceptTokenId) {
+        List<OnlineSession> sessions = cache.getAll(List.copyOf(cache.keys(TOKEN_KEY)), OnlineSession.class).stream()
+                .filter(s -> s != null && tenantId.equals(s.tenantId()) && !s.tokenId().equals(exceptTokenId))
+                .toList();
+        sessions.forEach(s -> {
+            removeSession(s.tokenId());
+            evictLoginUser(s.userId());
+        });
+        return sessions.size();
     }
 
     /** 踢掉指定用户的全部会话 */

@@ -4,6 +4,7 @@ import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.common.i18n.Messages;
 import com.lemon.erp.framework.cache.CacheService;
 import com.lemon.erp.framework.security.TokenService;
+import com.lemon.erp.framework.tenant.reset.TenantResetGuard;
 import com.lemon.erp.modules.monitor.dto.CacheInfo;
 import com.lemon.erp.modules.monitor.dto.CacheName;
 import com.lemon.erp.modules.monitor.dto.CacheValue;
@@ -51,7 +52,8 @@ public class CacheMonitorService {
             new CacheName(ImHttp.TOKEN_KEY, "monitor.label.integrationTokens", "monitor.label.accessTokenDingtalkWecomFeishuApps", 0),
             new CacheName(SysImAuthService.STATE_KEY, "monitor.label.thirdPartyAuthorization", "monitor.label.stateDingtalkWecomFeishuLoginBinding", 0),
             new CacheName(WeChatMiniClient.TOKEN_KEY, "monitor.label.miniappToken", "monitor.label.miniappTokenDesc", 0),
-            new CacheName(SysMiniappAuthService.SESSION_KEY, "monitor.label.miniappSession", "monitor.label.miniappSessionDesc", 0));
+            new CacheName(SysMiniappAuthService.SESSION_KEY, "monitor.label.miniappSession", "monitor.label.miniappSessionDesc", 0),
+            new CacheName(TenantResetGuard.KEY, "monitor.label.tenantResetting", "monitor.label.tenantResettingDesc", 0));
     /** 单次最多返回的 key 数量，避免一次性返回过多 */
     private static final int MAX_KEYS = 1000;
 

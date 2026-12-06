@@ -8203,3 +8203,9 @@ INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, s
 ('fin_cash_account_type', '其他', 'OTHER', 'default', 5, 1, 1, NOW(), NOW()),
 ('fin_bank_opening_side', '企业已记银行未记', 'BOOK', 'orange', 1, 1, 1, NOW(), NOW()),
 ('fin_bank_opening_side', '银行已记企业未记', 'BANK', 'purple', 2, 1, 1, NOW(), NOW());
+
+-- 账套初始化（issue #144）：系统管理下清空当前租户的业务数据（可连同基础资料），只有管理员（角色编码 admin）能执行；
+-- 超级管理员拥有全部菜单，其他租户的管理员随套餐授权，不授给其他内置角色
+INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
+(429, 1, '账套初始化', 'C', 'data-reset', 'system/data-reset/index', 'sys:dataReset:list', 'ClearOutlined', 15, 1, 1, NOW(), NOW()),
+(4290, 429, '执行初始化', 'F', NULL, NULL, 'sys:dataReset:execute', NULL, 1, 1, 1, NOW(), NOW());

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lemon.erp.modules.system.mapper.SysTenantDataMapper">
+
+    <!-- 账套初始化：表名只来自 SysTenantDataCleaner 的声明（TenantResetContext 校验格式），分批删除本租户的行 -->
+    <delete id="deleteTenantRows">
+        DELETE FROM ${table} WHERE tenant_id = #{tenantId} LIMIT #{limit}
+    </delete>
+
+    <!-- 变更历史、自定义字段值：保留基础资料的业务类型（keepTypes 为空时全部删除） -->
+    <sql id="keepTypes">
+        <if test="keepTypes != null and !keepTypes.isEmpty()">
+            AND biz_type NOT IN
+            <foreach collection="keepTypes" item="t" open="(" separator="," close=")">#{t}</foreach>
+        </if>
+    </sql>
+
+    <delete id="deleteChangeLogs">
+        DELETE FROM sys_change_log WHERE tenant_id = #{tenantId}
+        <include refid="keepTypes"/>
+        LIMIT #{limit}
+    </delete>
+
+    <delete id="deleteCustomValues">
+        DELETE FROM sys_custom_value WHERE tenant_id = #{tenantId}
+        <include refid="keepTypes"/>
+        LIMIT #{limit}
+    </delete>
+
+</mapper>
