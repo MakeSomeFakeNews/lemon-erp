@@ -1,5 +1,5 @@
 # 小企业会计准则预置科目：财政部《小企业会计准则》附录的一级科目，常用二级科目沿用企业会计准则预置科目的编码规则
-# （应交税费、管理费用的明细与企业会计准则模板一致，自动凭证使用的科目见 AccountRole，编码按 AccountCodes 换算，FinAccountTemplateTests 检查都能找到）
+# （应交税费、管理费用的明细与企业会计准则模板一致，自动凭证使用的科目见 AccountRole，编码按 AccountCodes 换算，CompanyInfoTests 检查都能找到）
 # 每行：编码|名称|类别|余额方向|辅助核算；上级科目按编码确定（下级在上级编码后加 2 位）
 1001|库存现金|ASSET|DEBIT
 1002|银行存款|ASSET|DEBIT

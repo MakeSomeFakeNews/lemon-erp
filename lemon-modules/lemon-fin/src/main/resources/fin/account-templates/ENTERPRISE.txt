@@ -1,4 +1,4 @@
-# 企业会计准则预置科目（与 sql/init.sql 平台租户的科目表一致，FinAccountTemplateTests 检查）
+# 企业会计准则预置科目（与 sql/init.sql 平台租户的科目表一致，CompanyInfoTests 检查）
 # 每行：编码|名称|类别|余额方向|辅助核算；上级科目按编码确定（下级在上级编码后加 2 位）
 1001|库存现金|ASSET|DEBIT
 1002|银行存款|ASSET|DEBIT
