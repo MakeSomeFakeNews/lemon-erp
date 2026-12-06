@@ -8232,7 +8232,7 @@ INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, s
 
 -- 企业信息（issue #146）：每个租户一份（名称、纳税人识别号、注册地址、电话、开户行及账号、纳税人类型、会计制度），打印抬头、
 -- 发票的开票方等统一读取（原打印模板「通用设置」中的公司名称迁移到这里）。菜单「企业信息」（系统管理），普通用户只读；
--- 平台的企业名称为空（打印仍取系统名称 / 租户名称），新租户的企业名称为租户名称。
+-- 平台的企业名称为空（打印仍取租户名称，没有时取前端的 VITE_COMPANY_NAME），新租户的企业名称为租户名称。
 -- 小规模纳税人：销项税额记「应交增值税（小规模纳税人）」，进项税额计入成本（出入库单、应收应付单记录生成时的纳税人类型）
 INSERT INTO sys_company (tenant_id, taxpayer_type, accounting_standard, create_time, update_time) VALUES
 (1, 'GENERAL', 'ENTERPRISE', NOW(), NOW());
