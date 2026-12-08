@@ -18,8 +18,13 @@ public final class FinConstants {
     public static final String CATEGORY_RAW = "RAW";
     public static final String CATEGORY_SEMI = "SEMI";
     public static final String CATEGORY_FINISHED = "FINISHED";
-    /** 物料分类：低值易耗品，存货科目为周转材料 */
+    /** 物料分类：低值易耗品，存货科目为周转材料-低值易耗品 */
     public static final String LOW_VALUE_CATEGORY = "LOW_VALUE";
+    /**
+     * 物料分类：包装物（包装桶、周转箱等盛装产品的容器），存货科目为周转材料-包装物；
+     * 与「包装材料」（PACKING，包装纸、薄膜、标签等生产消耗的材料，属于原材料）不同
+     */
+    public static final String PACKAGE_CATEGORY = "PACKAGE";
 
     /** 岗位类别（业务字典 hr_position_category）的内置取值：生产岗位、销售岗位，工资计提按此取费用科目 */
     public static final String POSITION_PRODUCTION = "PRODUCTION";

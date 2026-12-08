@@ -9,17 +9,21 @@ import com.lemon.erp.modules.fin.entity.FinAccountRule;
 import com.lemon.erp.modules.fin.mapper.FinAccountRuleMapper;
 import com.lemon.erp.modules.fin.model.AccountCategory;
 import com.lemon.erp.modules.fin.model.AccountRole;
+import com.lemon.erp.modules.wms.entity.WmsMaterialCategory;
+import com.lemon.erp.modules.wms.model.MaterialCategoryTree;
 import com.lemon.erp.modules.wms.service.WmsMaterialCategoryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -85,7 +89,7 @@ public class FinAccountRuleService {
         }
         if (rule == null) {
             String preset = dims.stream().filter(d -> role.dimensionDefaults().containsKey(d)).findFirst().orElse(null);
-            return accountService.leafByCode(accountService.presetCode(role.defaultCode(preset)));
+            return accountService.presetAccount(role.defaultCode(preset));
         }
         try {
             return accountService.requireLeaves(List.of(rule.getAccountId())).get(rule.getAccountId());
@@ -98,6 +102,10 @@ public class FinAccountRuleService {
     public List<RoleView> list() {
         Map<AccountRole, List<FinAccountRule>> byRole = ruleMapper.selectList(null).stream()
                 .collect(Collectors.groupingBy(FinAccountRule::getRole));
+        MaterialCategoryTree categories = categoryService.tree();
+        // 预置科目按当前会计制度换算，明细科目没有建立时取上级科目（与取科目时一致）
+        Map<String, String> presets = new HashMap<>();
+        Function<String, String> preset = code -> presets.computeIfAbsent(code, accountService::presetLeafCode);
         List<RoleView> views = new ArrayList<>();
         for (AccountRole role : AccountRole.values()) {
             List<FinAccountRule> rules = byRole.getOrDefault(role, List.of());
@@ -106,11 +114,18 @@ public class FinAccountRuleService {
             Map<String, Long> items = new LinkedHashMap<>();
             rules.stream().filter(r -> !NO_DIM.equals(r.getDimValue())).forEach(r -> items.put(r.getDimValue(), r.getAccountId()));
             // 分组、用途名称返回给页面显示，按请求语言翻译
-            // 预置科目按当前会计制度换算
             Map<String, String> dimDefaults = new LinkedHashMap<>();
-            role.dimensionDefaults().forEach((dim, code) -> dimDefaults.put(dim, accountService.presetCode(code)));
+            role.dimensionDefaults().forEach((dim, code) -> dimDefaults.put(dim, preset.apply(code)));
+            if (role.dimension() == AccountRole.Dimension.MATERIAL_CATEGORY && !role.dimensionDefaults().isEmpty()) {
+                // 下级分类沿用最近一级上级分类的预置科目（如低值易耗品的下级分类也是周转材料-低值易耗品）
+                for (WmsMaterialCategory c : categories.ordered()) {
+                    categories.lineage(c.getCode()).stream().filter(role.dimensionDefaults()::containsKey).findFirst()
+                            .ifPresent(d -> dimDefaults.putIfAbsent(c.getCode(), preset.apply(role.dimensionDefaults().get(d))));
+                }
+            }
+            String defaultCode = role.scope() ? accountService.presetCode(role.defaultCode()) : preset.apply(role.defaultCode());
             views.add(new RoleView(role.name(), Messages.get(role.groupKey()), Messages.get(role.labelKey()), role.dimension().name(), role.dimension().dictType(),
-                    accountService.presetCode(role.defaultCode()), dimDefaults, role.fallback() == null ? null : role.fallback().name(), role.scope(), accountId, items));
+                    defaultCode, dimDefaults, role.fallback() == null ? null : role.fallback().name(), role.scope(), accountId, items));
         }
         return views;
     }
@@ -190,7 +205,7 @@ public class FinAccountRuleService {
      * @param dimension         维度（NONE、MATERIAL_CATEGORY、POSITION_CATEGORY、IN_CATEGORY、OUT_CATEGORY）
      * @param dictType          维度取值所在的字典
      * @param defaultCode       预置科目编码
-     * @param dimensionDefaults 维度取值 → 预置科目编码（没有的取 defaultCode）
+     * @param dimensionDefaults 维度取值 → 预置科目编码（没有的取 defaultCode；物料分类含沿用上级分类预置科目的下级分类）
      * @param fallback          没有设置时沿用的用途，没有为空
      * @param scope             科目范围用途：设置的科目及其下级都属于该用途，可以选上级科目
      * @param accountId         设置的默认科目，未设置为空

@@ -29,9 +29,13 @@ public enum AccountRole {
     /** 代垫运费（客户承担的发运运费）：付承运商时 借 该科目 / 贷 应付账款，向客户收取时 借 应收账款 / 贷 该科目，两边相抵 */
     FREIGHT_ADVANCE("fin.label.receivablesPayables", "fin.label.freightAdvance", "1221"),
 
-    /** 默认：低值易耗品 → 周转材料，半成品、成品 → 库存商品，其余 → 原材料 */
+    /**
+     * 默认：包装物 → 周转材料-包装物，低值易耗品 → 周转材料-低值易耗品，半成品、成品 → 库存商品，其余（含包装材料）→ 原材料。
+     * 周转材料的明细科目在升级前已使用周转材料的租户中没有，此时取周转材料（见 {@link com.lemon.erp.modules.fin.service.FinAccountService#presetAccount}）
+     */
     INVENTORY("fin.label.inventoryCost", "fin.label.inventories", "1403", Dimension.MATERIAL_CATEGORY,
-            Map.of(FinConstants.LOW_VALUE_CATEGORY, "1411", FinConstants.CATEGORY_SEMI, "1405", FinConstants.CATEGORY_FINISHED, "1405")),
+            Map.of(FinConstants.PACKAGE_CATEGORY, "141101", FinConstants.LOW_VALUE_CATEGORY, "141102",
+                    FinConstants.CATEGORY_SEMI, "1405", FinConstants.CATEGORY_FINISHED, "1405")),
     OUTSOURCE_MATERIAL("fin.label.inventoryCost", "fin.label.materialsSubcontracting", "1408"),
     PRODUCTION_COST("fin.label.inventoryCost", "fin.label.productionCost", "5001"),
     MANUFACTURING_OVERHEAD("fin.label.inventoryCost", "fin.label.manufacturingOverhead", "5101"),
