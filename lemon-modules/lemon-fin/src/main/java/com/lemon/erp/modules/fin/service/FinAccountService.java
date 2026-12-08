@@ -179,6 +179,34 @@ public class FinAccountService {
 
     // ---------------------------------------------------------------- 供其他服务使用
 
+    /**
+     * 预置科目（凭证科目设置中没有设置时使用）：按当前会计制度换算编码后取启用的末级科目，编码的取法见 {@link #presetLeafCode}
+     *
+     * @param enterpriseCode 程序中的预置编码（按企业会计准则书写）
+     */
+    public FinAccount presetAccount(String enterpriseCode) {
+        return leafByCode(presetLeafCode(enterpriseCode));
+    }
+
+    /**
+     * 预置科目实际使用的编码（不校验末级、启用）：按当前会计制度换算后的编码；科目表中没有该编码时依次取上级编码（每级去掉末 2 位）中存在的科目。
+     * 后来增加的预置明细科目（如周转材料-包装物 141101、周转材料-低值易耗品 141102）在升级前已经使用上级科目的租户中没有建立，
+     * 这时沿用上级科目，与升级前一致；都不存在时返回换算后的编码（取科目时提示科目不存在）
+     */
+    public String presetLeafCode(String enterpriseCode) {
+        String code = presetCode(enterpriseCode);
+        List<String> candidates = new ArrayList<>();
+        for (String c = code; c.length() >= 4; c = c.substring(0, c.length() - 2)) {
+            candidates.add(c);
+        }
+        if (candidates.size() <= 1) {
+            return code;
+        }
+        Set<String> existing = accountMapper.selectList(Wrappers.<FinAccount>lambdaQuery().select(FinAccount::getCode)
+                .in(FinAccount::getCode, candidates)).stream().map(FinAccount::getCode).collect(Collectors.toSet());
+        return candidates.stream().filter(existing::contains).findFirst().orElse(code);
+    }
+
     /** 按编码取启用的末级科目，业务自动生成凭证使用 */
     public FinAccount leafByCode(String code) {
         FinAccount account = accountMapper.selectOne(Wrappers.<FinAccount>lambdaQuery().eq(FinAccount::getCode, code));

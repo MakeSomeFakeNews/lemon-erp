@@ -7350,6 +7350,12 @@ INSERT INTO wf_model (model_key, name, category, sort, status, design_json, rema
 -- ===================== 资产：使用人与存放地点、领用调拨、盘点、低值易耗品 =====================
 INSERT INTO fin_account (code, name, parent_id, category, direction, status, create_time, update_time) VALUES
 ('1411', '周转材料', 0, 'ASSET', 'DEBIT', 1, NOW(), NOW());
+-- 周转材料明细（issue #153）：包装物（包装桶、周转箱等盛装产品的容器，物料分类「包装物」PACKAGE 的存货科目）、
+-- 低值易耗品（物料分类「低值易耗品」LOW_VALUE 的存货科目）；包装纸、薄膜、标签等「包装材料」属于原材料 1403
+INSERT INTO fin_account (code, name, parent_id, category, direction, status, create_time, update_time)
+SELECT g.code, g.name, p.id, p.category, p.direction, 1, NOW(), NOW()
+FROM (SELECT '141101' AS code, '包装物' AS name UNION ALL SELECT '141102', '低值易耗品') g
+JOIN fin_account p ON p.code = '1411' AND p.tenant_id = 1;
 INSERT INTO sys_dict_type (id, name, type, status, remark, create_time, update_time) VALUES
 (140, '资产变动类型', 'fin_asset_move_type', 1, '资产领用、归还、调拨', NOW(), NOW()),
 (141, '资产盘点状态', 'fin_asset_check_status', 1, '资产盘点单的状态', NOW(), NOW()),
@@ -8071,14 +8077,16 @@ FROM (
 LEFT JOIN fin_account a ON a.code = g.acct AND a.tenant_id = 1;
 
 -- 物料分类（多级）：在物料管理页左侧的分类树中维护（按钮「物料分类维护」wms:material:category，授权给有物料修改权限的角色）。
--- 新租户由仓库模块的 WmsTenantInitializer 复制平台的分类；原材料、半成品、成品、低值易耗品为内置分类（凭证科目、低值易耗品领用按编码使用）
+-- 新租户由仓库模块的 WmsTenantInitializer 复制平台的分类；原材料、半成品、成品、低值易耗品、包装物为内置分类（凭证科目、低值易耗品领用按编码使用）。
+-- 包装材料（包装纸、薄膜、标签等，存货科目为原材料）与包装物（包装桶、周转箱等容器，存货科目为周转材料-包装物，issue #153）分开
 INSERT INTO wms_material_category (parent_id, ancestors, code, name, sort, status, builtin, create_time, update_time) VALUES
 (0, '0', 'RAW', '原材料', 1, 1, 1, NOW(), NOW()),
 (0, '0', 'SEMI', '半成品', 2, 1, 1, NOW(), NOW()),
 (0, '0', 'FINISHED', '成品', 3, 1, 1, NOW(), NOW()),
 (0, '0', 'PACKING', '包装材料', 4, 1, 0, NOW(), NOW()),
 (0, '0', 'OTHER', '其他', 5, 1, 0, NOW(), NOW()),
-(0, '0', 'LOW_VALUE', '低值易耗品', 6, 1, 1, NOW(), NOW());
+(0, '0', 'LOW_VALUE', '低值易耗品', 6, 1, 1, NOW(), NOW()),
+(0, '0', 'PACKAGE', '包装物', 7, 1, 1, NOW(), NOW());
 INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
 (1374, 137, '物料分类维护', 'F', NULL, NULL, 'wms:material:category', NULL, 6, 1, 1, NOW(), NOW());
 INSERT INTO sys_role_menu (role_id, menu_id)

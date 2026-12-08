@@ -98,9 +98,10 @@ export default {
     'RAW': 'Raw Material', // 原材料
     'SEMI': 'Semi-finished', // 半成品
     'FINISHED': 'Finished Goods', // 成品
-    'PACKING': 'Packaging', // 包装材料
+    'PACKING': 'Packaging Materials', // 包装材料
     'OTHER': 'Other', // 其他
     'LOW_VALUE': 'Low-value Consumable', // 低值易耗品
+    'PACKAGE': 'Packaging Containers', // 包装物
   },
   // 入库类型
   wms_in_type: {
