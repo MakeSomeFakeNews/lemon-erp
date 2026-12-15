@@ -73,7 +73,8 @@
             </template>
             <template v-else-if="column.key === 'status'">
               <DictTag type="hr_emp_status" :value="record.status" />
-              <div v-if="record.status === EmployeeStatus.PROBATION" class="sub-text">{{ $t('hr.employee.regularOn', { date: record.regularDate || '-' }) }}</div>
+              <div v-for="p in record.pendingChanges || []" :key="p.id" class="pending">{{ pendingText(p) }}</div>
+              <div v-if="record.status === EmployeeStatus.PROBATION && !pendingOf(record, ChangeType.REGULAR)" class="sub-text">{{ $t('hr.employee.regularOn', { date: record.regularDate || '-' }) }}</div>
               <div v-else-if="record.status === EmployeeStatus.LEFT" class="sub-text">{{ $t('hr.employee.leftOn', { date: record.leaveDate }) }}</div>
             </template>
             <template v-else-if="column.key === 'account'">
@@ -160,8 +161,9 @@
             </a-form-item>
           </a-col>
           <a-col v-if="form.status === EmployeeStatus.PROBATION" :xs="24" :sm="8">
-            <a-form-item :label="$t('hr.employee.regularDate')" name="regularDate" :extra="$t('hr.employee.regularExtra')">
-              <a-date-picker v-model:value="form.regularDate" value-format="YYYY-MM-DD" class="full" />
+            <a-form-item :label="$t('hr.employee.regularDate')" name="regularDate"
+              :extra="regularScheduled ? $t('hr.employee.regularScheduledExtra') : $t('hr.employee.regularExtra')">
+              <a-date-picker v-model:value="form.regularDate" value-format="YYYY-MM-DD" class="full" :disabled="regularScheduled" />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="8">
@@ -193,116 +195,10 @@
       </a-form>
     </FormDrawer>
 
-    <!-- 人事异动 -->
-    <a-modal
-      v-model:open="changeOpen"
-      :title="$t('hr.employee.changeTitle', { type: changeLabel, name: changeTarget?.name || '' })"
-      :confirm-loading="changing"
-      destroy-on-close
-      @ok="submitChange"
-    >
-      <a-form ref="changeRef" :model="changeForm" layout="vertical">
-        <a-form-item :label="$t('hr.employee.effectiveDate')" name="changeDate" :rules="[{ required: true, message: $t('hr.employee.effectiveDateRequired') }]">
-          <a-date-picker v-model:value="changeForm.changeDate" value-format="YYYY-MM-DD" class="full" />
-        </a-form-item>
-        <template v-if="changeForm.type === ChangeType.TRANSFER">
-          <a-form-item :label="$t('hr.employee.toDept')" name="deptId" :rules="[{ required: true, message: $t('hr.employee.toDeptRequired') }]">
-            <DeptSelect v-model:value="changeForm.deptId" />
-          </a-form-item>
-          <a-form-item :label="$t('hr.employee.newPosition')" name="positionId">
-            <PositionSelect v-model:value="changeForm.positionId" />
-          </a-form-item>
-        </template>
-        <a-form-item v-if="changeForm.type === ChangeType.SALARY" :label="$t('hr.employee.newSalary')" name="salary" :rules="[{ required: true, message: $t('hr.employee.salaryRequired') }]">
-          <a-input-number v-model:value="changeForm.salary" :min="0" :precision="2" :addon-after="$t('hr.employee.perMonth')" class="full" />
-        </a-form-item>
-        <a-form-item :label="changeForm.type === ChangeType.LEAVE ? $t('hr.employee.leaveReason') : $t('common.field.description')" name="reason">
-          <a-textarea v-model:value="changeForm.reason" :rows="2" :maxlength="255" />
-        </a-form-item>
-        <a-form-item v-if="changeForm.type === ChangeType.LEAVE" :label="$t('hr.employee.handover')" name="handoverUserId" :extra="$t('hr.employee.handoverExtra')">
-          <IdentityUserSelect v-model:value="changeForm.handoverUserId" />
-        </a-form-item>
-        <a-alert v-if="changeForm.type === ChangeType.LEAVE" type="warning" show-icon :message="$t('hr.employee.leaveTip')" />
-        <a-alert v-if="changeForm.type === ChangeType.TRANSFER" type="info" show-icon :message="$t('hr.employee.transferTip')" />
-      </a-form>
-    </a-modal>
-
-    <!-- 详情 -->
-    <SubPage v-model:open="detailOpen" :title="detail?.name" width="min(760px, 100vw)" destroy-on-close>
-      <template v-if="detail">
-        <a-descriptions bordered size="small" :column="{ xs: 1, sm: 2 }">
-          <a-descriptions-item :label="$t('hr.employee.empNo')">{{ detail.empNo }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('common.field.status')"><DictTag type="hr_emp_status" :value="detail.status" /></a-descriptions-item>
-          <a-descriptions-item :label="$t('common.field.dept')">{{ detail.deptName }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('hr.employee.position')">{{ detail.positionName || '-' }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('hr.employee.gender')">{{ genderText(detail.gender) }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('hr.employee.birthDate')">{{ detail.birthDate || '-' }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('hr.employee.idCard')">{{ detail.idCard || '-' }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('hr.employee.education')"><DictTag type="hr_education" :value="detail.education" /></a-descriptions-item>
-          <a-descriptions-item :label="$t('common.field.phone')">{{ detail.phone || '-' }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('common.field.email')">{{ detail.email || '-' }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('hr.employee.entryDate')">{{ detail.entryDate }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('hr.employee.regularDateActual')">{{ detail.regularDate || '-' }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('hr.employee.empType')"><DictTag type="hr_emp_type" :value="detail.empType" /></a-descriptions-item>
-          <a-descriptions-item :label="$t('hr.employee.shift')">{{ detail.shiftName || $t('hr.employee.defaultShift') }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('hr.employee.account')">{{ detail.username || $t('hr.employee.unlinked') }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('hr.employee.emergencyContact')">{{ detail.emergencyContact || '-' }} {{ detail.emergencyPhone }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('hr.employee.address')" :span="2">{{ detail.address || '-' }}</a-descriptions-item>
-          <a-descriptions-item v-if="detail.leaveDate" :label="$t('hr.employee.left')" :span="2">{{ detail.leaveDate }} {{ detail.leaveReason }}</a-descriptions-item>
-        </a-descriptions>
-        <a-tabs class="detail-tabs">
-          <a-tab-pane key="changes" :tab="$t('hr.employee.changeHistory')">
-            <a-timeline>
-              <a-timeline-item v-for="c in changes" :key="c.id" :color="c.type === ChangeType.LEAVE ? 'gray' : c.type === ChangeType.REGULAR ? 'green' : 'blue'">
-                <div>
-                  <DictTag type="hr_change_type" :value="c.type" /> {{ c.changeDate }}
-                  <DictTag v-if="c.status && c.status !== ApproveStatus.DONE" type="sys_approve_status" :value="c.status" />
-                </div>
-                <div class="sub-text">{{ changeDesc(c) }}</div>
-              </a-timeline-item>
-            </a-timeline>
-          </a-tab-pane>
-          <a-tab-pane key="contract" :tab="$t('hr.employee.contracts')">
-            <a-table row-key="id" size="small" :columns="contractColumns" :data-source="contracts" :pagination="false" :scroll="{ x: 640 }">
-              <template #bodyCell="{ column, record }">
-                <template v-if="column.key === 'contractType'"><DictTag type="hr_contract_type" :value="record.contractType" /></template>
-                <template v-else-if="column.key === 'term'">{{ record.startDate }} ~ {{ record.endDate || $t('hr.contract.openEnded') }}</template>
-                <template v-else-if="column.key === 'status'">
-                  <DictTag type="hr_contract_status" :value="record.status" />
-                  <div v-if="record.status === LaborContractStatus.ACTIVE && record.daysLeft != null && record.daysLeft <= 30" class="warn">
-                    {{ record.daysLeft < 0 ? $t('hr.contract.overdueDays', { n: -record.daysLeft }) : record.daysLeft === 0 ? $t('hr.contract.dueToday') : $t('hr.employee.expiresIn', { n: record.daysLeft }) }}
-                  </div>
-                  <div v-else-if="record.terminateDate" class="sub-text">{{ record.terminateDate }} {{ record.terminateReason }}</div>
-                </template>
-              </template>
-            </a-table>
-            <div v-if="userStore.hasPerm('hr:contract:list')" class="sub-text contract-link">
-              <router-link to="/hr/contract">{{ $t('hr.employee.contractLink') }}</router-link>
-            </div>
-          </a-tab-pane>
-          <a-tab-pane key="training" :tab="$t('hr.employee.trainings')">
-            <a-table row-key="id" size="small" :columns="trainingColumns" :data-source="trainings" :pagination="false">
-              <template #bodyCell="{ column, record }">
-                <template v-if="column.key === 'attended'">
-                  <a-tag :color="record.attended ? 'green' : 'default'" :bordered="false">{{ record.attended ? $t('hr.employee.attended') : $t('hr.employee.absent') }}</a-tag>
-                </template>
-                <template v-else-if="column.key === 'passed'">
-                  <span v-if="record.passed === 1" class="ok">{{ $t('hr.employee.passed') }}</span>
-                  <span v-else-if="record.passed === 0" class="sub-text">{{ $t('hr.employee.failed') }}</span>
-                  <span v-else class="sub-text">-</span>
-                </template>
-              </template>
-            </a-table>
-          </a-tab-pane>
-          <a-tab-pane key="attachment" :tab="$t('hr.employee.attachments')">
-            <AttachmentPanel biz-type="hr_employee" :biz-id="detail.id" :editable="userStore.hasPerm('hr:employee:edit')" />
-          </a-tab-pane>
-          <a-tab-pane key="history" :tab="$t('hr.employee.history')">
-            <ChangeLogPanel biz-type="hr_employee" :biz-id="detail.id" />
-          </a-tab-pane>
-        </a-tabs>
-      </template>
-    </SubPage>
+    <!-- 人事异动、修改待生效异动的日期、详情 -->
+    <ChangeModal ref="changeRef" @success="reload" />
+    <RescheduleModal ref="rescheduleRef" @success="reload" />
+    <EmployeeDetail ref="detailRef" @changed="reload" />
     <ImportModal
       v-model:open="importOpen"
       :title="$t('hr.employee.importTitle')"
@@ -315,14 +211,10 @@
 </template>
 
 <script setup>
-import SubPage from '@/components/SubPage.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
-import { message } from 'ant-design-vue'
-import { ImportOutlined, MenuFoldOutlined, MenuUnfoldOutlined, PlusOutlined, SwapOutlined } from '@ant-design/icons-vue'
+import { CalendarOutlined, CloseCircleOutlined, ImportOutlined, MenuFoldOutlined, MenuUnfoldOutlined, PlusOutlined, SwapOutlined } from '@ant-design/icons-vue'
 import dayjs from 'dayjs'
 import DictTag from '@/components/DictTag.vue'
-import AttachmentPanel from '@/components/AttachmentPanel.vue'
-import ChangeLogPanel from '@/components/ChangeLogPanel.vue'
 import FormDrawer from '@/components/FormDrawer.vue'
 import ImportModal from '@/components/ImportModal.vue'
 import SearchForm from '@/components/SearchForm.vue'
@@ -331,15 +223,15 @@ import DeptTree from '@/components/tree/DeptTree.vue'
 import DeptSelect from '@/components/fin/DeptSelect.vue'
 import IdentityUserSelect from '@/components/common/IdentityUserSelect.vue'
 import PositionSelect from '@/components/hr/PositionSelect.vue'
-import { CHANGE_TYPES, GENDERS, genderText } from '@/components/hr/hr'
+import ChangeModal from './ChangeModal.vue'
+import EmployeeDetail from './EmployeeDetail.vue'
+import RescheduleModal from './RescheduleModal.vue'
+import { CHANGE_TYPES, GENDERS, genderText, pendingText } from '@/components/hr/hr'
 import {
   addEmployee,
-  pageContract,
-  changeEmployee,
+  cancelPendingChange,
   deleteEmployee,
-  employeeChanges,
   employeeStats,
-  employeeTrainings,
   getEmployee,
   importEmployee,
   listShift,
@@ -354,13 +246,11 @@ import { actionColumn } from '@/components/common/tableActions'
 import { useDict } from '@/composables/useDict'
 import { useFormDrawer } from '@/composables/useFormDrawer'
 import { useTable } from '@/composables/useTable'
-import { useUserStore } from '@/store/user'
 import { toOptions } from '@/utils/dict'
 import { t } from '@/locales'
 import { useAction } from '@/composables/useAction'
 
-import { ApproveStatus, ChangeType, EmployeeStatus, LaborContractStatus } from '@/constants/enums'
-const userStore = useUserStore()
+import { ChangeType, EmployeeStatus } from '@/constants/enums'
 const dict = useDict('hr_emp_status', 'hr_emp_type', 'hr_education', 'hr_change_type', 'sys_approve_status', 'hr_contract_type', 'hr_contract_status')
 const showDept = ref(true)
 const showSearch = ref(true)
@@ -480,17 +370,24 @@ const drawer = useFormDrawer({
   onSuccess: reload
 })
 const { formRef, form, isEdit } = drawer
+/** 编辑的员工已预约转正：计划转正日期即预约的生效日期，在异动记录中修改 */
+const regularScheduled = computed(() => isEdit.value && (form.value.pendingChanges || []).some((p) => p.type === ChangeType.REGULAR))
 
 const remove = useAction(deleteEmployee, { successKey: 'common.msg.deleteSuccess', reload: () => reload() })
 
-// 人事异动
-const changeOpen = ref(false)
-const changing = ref(false)
-const changeTarget = ref()
+// 人事异动：已预约（待生效）的类型不再办理，改为修改生效日期或撤销
 const changeRef = ref()
-const changeForm = reactive({ type: undefined, changeDate: undefined, deptId: undefined, positionId: undefined, salary: undefined, reason: '', handoverUserId: undefined })
-const changeLabel = computed(() => CHANGE_TYPES.find((c) => c.value === changeForm.type)?.label || t('hr.employee.change'))
-const changeTypes = (record) => CHANGE_TYPES.filter((c) => c.value !== ChangeType.REGULAR || record.status === EmployeeStatus.PROBATION)
+const rescheduleRef = ref()
+const detailRef = ref()
+const pendingOf = (record, type) => (record.pendingChanges || []).find((p) => p.type === type)
+const typeLabel = (type) => CHANGE_TYPES.find((c) => c.value === type)?.label || ''
+const changeTypes = (record) => CHANGE_TYPES.filter((c) => (c.value !== ChangeType.REGULAR || record.status === EmployeeStatus.PROBATION)
+  && !pendingOf(record, c.value))
+const cancelPending = useAction((record, p) => cancelPendingChange(p.id), {
+  confirm: (record, p) => t('hr.employee.confirmCancelPending', { name: record.name, date: p.changeDate, type: typeLabel(p.type) }),
+  successKey: 'hr.employee.pendingCanceled',
+  reload: () => reload()
+})
 
 // 行操作：编辑、删除直接显示，人事变动（转正、调岗、离职等）在「更多」中
 const rowActions = (record) => [
@@ -504,80 +401,17 @@ const rowActions = (record) => [
     show: record.status !== EmployeeStatus.LEFT,
     perm: 'hr:employee:change',
     more: true,
-    onClick: () => openChange(record, c.value)
-  }))
-]
-
-function openChange(record, type) {
-  changeTarget.value = record
-  Object.assign(changeForm, { type, changeDate: dayjs().format('YYYY-MM-DD'), deptId: record.deptId, positionId: record.positionId,
-    salary: undefined, reason: '', handoverUserId: undefined })
-  changeOpen.value = true
-}
-
-async function submitChange() {
-  await changeRef.value.validate()
-  changing.value = true
-  try {
-    const submitted = await changeEmployee(changeTarget.value.id, { ...changeForm })
-    message.success(submitted ? t('hr.employee.changeSubmitted', { type: changeLabel.value }) : t('hr.employee.changeDone', { type: changeLabel.value }))
-    changeOpen.value = false
-    reload()
-  } finally {
-    changing.value = false
-  }
-}
-
-// 详情
-const detailOpen = ref(false)
-const detail = ref()
-const changes = ref([])
-const trainings = ref([])
-const trainingColumns = [
-  { title: t('hr.employee.training'), dataIndex: 'trainingTitle' },
-  { title: t('common.field.date'), dataIndex: 'startDate', width: 110 },
-  { title: t('hr.employee.hours'), dataIndex: 'hours', width: 80 },
-  { title: t('hr.employee.attendance'), key: 'attended', width: 110 },
-  { title: t('hr.employee.score'), dataIndex: 'score', width: 80 },
-  { title: t('hr.employee.result'), key: 'passed', width: 80 }
-]
-
-const contracts = ref([])
-const contractColumns = [
-  { title: t('hr.contract.contractNo'), dataIndex: 'contractNo', width: 150 },
-  { title: t('common.field.type'), key: 'contractType', width: 130 },
-  { title: t('hr.contract.term'), key: 'term', width: 200 },
-  { title: t('common.field.status'), key: 'status', width: 150 }
-]
-
-async function openDetail(record) {
-  detailOpen.value = true
-  detail.value = null
-  contracts.value = []
-  const [d, c, tr, ct] = await Promise.all([
-    getEmployee(record.id),
-    employeeChanges(record.id),
-    employeeTrainings(record.id),
-    pageContract({ employeeId: record.id, current: 1, size: 100 }).catch(() => ({ records: [] }))
+    onClick: () => changeRef.value.open(record, c.value)
+  })),
+  ...(record.pendingChanges || []).flatMap((p) => [
+    { key: `reschedule-${p.id}`, label: t('hr.employee.reschedule', { type: typeLabel(p.type) }), icon: CalendarOutlined, perm: 'hr:employee:change',
+      more: true, onClick: () => rescheduleRef.value.open(record.name, p) },
+    { key: `cancel-${p.id}`, label: t('hr.employee.cancelPending', { type: typeLabel(p.type) }), icon: CloseCircleOutlined, perm: 'hr:employee:change',
+      more: true, onClick: () => cancelPending(record, p) }
   ])
-  detail.value = d
-  changes.value = c
-  trainings.value = tr
-  contracts.value = ct.records
-}
+]
 
-function changeDesc(c) {
-  switch (c.type) {
-    case ChangeType.ENTRY:
-      return t('hr.employee.entryDesc', { dept: c.toDeptName || '', position: c.toPositionName || '' })
-    case ChangeType.TRANSFER:
-      return `${c.fromDeptName || '-'} / ${c.fromPositionName || '-'} → ${c.toDeptName || '-'} / ${c.toPositionName || '-'}`
-    case ChangeType.SALARY:
-      return t('hr.employee.salaryDesc', { from: c.fromSalary ?? '-', to: c.toSalary ?? '-' })
-    default:
-      return c.reason || ''
-  }
-}
+const openDetail = (record) => detailRef.value.open(record)
 </script>
 
 <style scoped>
@@ -602,17 +436,8 @@ function changeDesc(c) {
 .full {
   width: 100%;
 }
-.detail-tabs {
-  margin-top: 16px;
-}
-.ok {
-  color: #52c41a;
-}
-.warn {
+.pending {
   color: #fa8c16;
   font-size: 12px;
-}
-.contract-link {
-  margin-top: 8px;
 }
 </style>

@@ -23,6 +23,7 @@ import com.lemon.erp.modules.hr.dto.EmployeeOption;
 import com.lemon.erp.modules.hr.dto.EmployeeQuery;
 import com.lemon.erp.modules.hr.dto.EmployeeRequest;
 import com.lemon.erp.modules.hr.dto.EmployeeStats;
+import com.lemon.erp.modules.hr.dto.PendingChange;
 import com.lemon.erp.modules.hr.entity.HrAttendance;
 import com.lemon.erp.modules.hr.entity.HrEmployee;
 import com.lemon.erp.modules.hr.entity.HrEmployeeChange;
@@ -50,13 +51,18 @@ import org.springframework.util.StringUtils;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 员工档案与人事异动：入职（试用）→ 转正 → 调岗 / 调薪 → 离职，每次变化记录一条异动。
+ * 转正、调岗、离职的生效日期在今天之后时记为待生效（预约），员工档案不变，到期由 {@link HrChangeApplyJob} 生效；
+ * 调薪按生效日期记录薪资历史（工资计算按生效日期取用），不需要预约。
  * 数据权限按员工部门 + 本人（关联账号）过滤；身份证号只对有修改权限的用户或本人显示完整号码
  */
 @Service
@@ -72,6 +78,8 @@ public class HrEmployeeService {
     public static final String CHANGE_PROCESS_KEY = "hr_change";
     private static final ApprovalFlow CHANGE_FLOW = new ApprovalFlow(CHANGE_PROCESS_KEY, "hr_change:");
     private static final int OPTION_LIMIT = 50;
+    /** 生效日期在今天之后时预约生效的异动类型（调薪按生效日期记录薪资历史，不需要预约） */
+    private static final Set<ChangeType> SCHEDULABLE = EnumSet.of(ChangeType.REGULAR, ChangeType.TRANSFER, ChangeType.LEAVE);
 
     private final HrEmployeeMapper employeeMapper;
     private final HrEmployeeChangeMapper changeMapper;
@@ -94,6 +102,7 @@ public class HrEmployeeService {
         Page<HrEmployee> page = Page.of(current, size);
         employeeMapper.selectPageList(page, new EmployeeQuery(keyword, deptId == null ? null : deptService.selfAndDescendantIds(deptId),
                 status, positionId, empType));
+        attachPending(page.getRecords());
         return PageResult.of(page);
     }
 
@@ -122,7 +131,23 @@ public class HrEmployeeService {
         if (!permissionService.hasPerm("hr:employee:edit") && !Objects.equals(e.getUserId(), SecurityUtils.getUserId())) {
             e.setIdCard(mask(e.getIdCard()));
         }
+        attachPending(List.of(e));
         return e;
+    }
+
+    /** 填写员工待生效的人事异动（一次查询） */
+    private void attachPending(List<HrEmployee> employees) {
+        if (employees.isEmpty()) {
+            return;
+        }
+        Map<Long, List<PendingChange>> byEmployee = changeMapper.selectList(Wrappers.<HrEmployeeChange>lambdaQuery()
+                        .select(HrEmployeeChange::getId, HrEmployeeChange::getEmployeeId, HrEmployeeChange::getType, HrEmployeeChange::getChangeDate)
+                        .in(HrEmployeeChange::getEmployeeId, employees.stream().map(HrEmployee::getId).toList())
+                        .eq(HrEmployeeChange::getStatus, ApproveStatus.PENDING)
+                        .orderByAsc(HrEmployeeChange::getChangeDate, HrEmployeeChange::getId))
+                .stream().collect(Collectors.groupingBy(HrEmployeeChange::getEmployeeId,
+                        Collectors.mapping(c -> new PendingChange(c.getId(), c.getType(), c.getChangeDate()), Collectors.toList())));
+        employees.forEach(e -> e.setPendingChanges(byEmployee.getOrDefault(e.getId(), List.of())));
     }
 
     public HrEmployee get(Long id) {
@@ -198,6 +223,10 @@ public class HrEmployeeService {
         fill(e, req, id);
         e.setId(id);
         if (old.getStatus() == EmployeeStatus.PROBATION && req.regularDate() != null) {
+            // 已预约转正时计划转正日期即预约的生效日期，在异动记录中修改
+            if (!req.regularDate().equals(old.getRegularDate()) && pendingOf(id, ChangeType.REGULAR) != null) {
+                throw new BizException("hr.error.regularScheduledChangeDateInChange");
+            }
             e.setRegularDate(req.regularDate());
         }
         employeeMapper.updateById(e);
@@ -221,9 +250,10 @@ public class HrEmployeeService {
     }
 
     /**
-     * 人事异动：转正、调岗、调薪、离职。发布了「人事异动」审批流程时提交审批，审批通过后生效；否则直接生效
+     * 人事异动：转正、调岗、调薪、离职。发布了「人事异动」审批流程时提交审批，审批通过后生效；否则直接生效。
+     * 转正、调岗、离职的生效日期在今天之后时（含审批通过时）记为待生效，到期由定时任务生效
      *
-     * @return true 已提交审批，false 已直接生效
+     * @return true 已提交审批，false 已直接生效或已预约（待生效）
      */
     @Transactional
     public boolean change(Long id, EmployeeChangeRequest req) {
@@ -235,10 +265,17 @@ public class HrEmployeeService {
                 .eq(HrEmployeeChange::getEmployeeId, id).eq(HrEmployeeChange::getStatus, ApproveStatus.APPROVING))) {
             throw new BizException("hr.error.employeeHasPersonnelChangeUnderApproval");
         }
+        checkPending(id, req.type(), req.changeDate());
         HrEmployeeChange c = newChange(id, req.type(), req.changeDate(), req.reason());
         c.setHandoverUserId(req.handoverUserId());
         prepareChange(e, c, req);
         if (!approvalSupport.isAvailable(CHANGE_FLOW)) {
+            if (isScheduled(c)) {
+                c.setStatus(ApproveStatus.PENDING);
+                changeMapper.insert(c);
+                onScheduled(c);
+                return false;
+            }
             applyChange(e, c);
             c.setStatus(ApproveStatus.DONE);
             changeMapper.insert(c);
@@ -262,7 +299,10 @@ public class HrEmployeeService {
         return true;
     }
 
-    /** 人事异动审批结束：通过 → 按申请内容生效（员工状态已变化导致不能生效时审批失败）；拒绝、撤销 → 作废 */
+    /**
+     * 人事异动审批结束：通过 → 按申请内容生效（员工状态已变化导致不能生效时审批失败），生效日期在今天之后的转正、调岗、离职改为待生效；
+     * 拒绝、撤销 → 作废
+     */
     @EventListener
     public void onChangeFlowFinished(FlowFinishedEvent e) {
         CHANGE_FLOW.onFinishedWithStatus(e, (id, flowStatus) -> {
@@ -273,6 +313,12 @@ public class HrEmployeeService {
             if (flowStatus == FlowStatus.APPROVED) {
                 HrEmployee emp = get(c.getEmployeeId());
                 checkChangeable(emp, c.getType());
+                if (isScheduled(c)) {
+                    StatusTransitions.tryChange(changeMapper, HrEmployeeChange::getId, c.getId(), HrEmployeeChange::getStatus,
+                            ApproveStatus.APPROVING, ApproveStatus.PENDING, w -> w.set(HrEmployeeChange::getUpdateTime, LocalDateTime.now()));
+                    onScheduled(c);
+                    return;
+                }
                 applyChange(emp, c);
             }
             ApproveStatus status = switch (flowStatus) {
@@ -284,6 +330,118 @@ public class HrEmployeeService {
                     ApproveStatus.APPROVING, status, w -> w.set(HrEmployeeChange::getUpdateTime, LocalDateTime.now()));
         });
     }
+
+    // ---------------------------------------------------------------- 预约生效（待生效的异动）
+
+    /** 生效日期在今天之后的转正、调岗、离职预约生效 */
+    private static boolean isScheduled(HrEmployeeChange c) {
+        return SCHEDULABLE.contains(c.getType()) && c.getChangeDate().isAfter(LocalDate.now());
+    }
+
+    /** 记为待生效后：预约转正的生效日期即计划转正日期 */
+    private void onScheduled(HrEmployeeChange c) {
+        if (c.getType() == ChangeType.REGULAR) {
+            employeeMapper.update(Wrappers.<HrEmployee>lambdaUpdate().set(HrEmployee::getRegularDate, c.getChangeDate())
+                    .eq(HrEmployee::getId, c.getEmployeeId()));
+        }
+    }
+
+    private HrEmployeeChange pendingOf(Long employeeId, ChangeType type) {
+        return changeMapper.selectOne(Wrappers.<HrEmployeeChange>lambdaQuery().eq(HrEmployeeChange::getEmployeeId, employeeId)
+                .eq(HrEmployeeChange::getType, type).eq(HrEmployeeChange::getStatus, ApproveStatus.PENDING), false);
+    }
+
+    /** 同类异动已预约时先修改或撤销预约；已预约离职时不能办理离职日期及之后的异动 */
+    private void checkPending(Long employeeId, ChangeType type, LocalDate date) {
+        HrEmployeeChange same = pendingOf(employeeId, type);
+        if (same != null) {
+            throw new BizException("hr.error.sameChangeScheduled", same.getChangeDate());
+        }
+        checkLeaveScheduled(employeeId, date);
+    }
+
+    private void checkLeaveScheduled(Long employeeId, LocalDate date) {
+        HrEmployeeChange leave = pendingOf(employeeId, ChangeType.LEAVE);
+        if (leave != null && !date.isBefore(leave.getChangeDate())) {
+            throw new BizException("hr.error.leaveScheduledOn", leave.getChangeDate());
+        }
+    }
+
+    private HrEmployeeChange getPending(Long changeId) {
+        HrEmployeeChange c = changeId == null ? null : changeMapper.selectById(changeId);
+        if (c == null || c.getStatus() != ApproveStatus.PENDING) {
+            throw new BizException("hr.error.changeNotPending");
+        }
+        return c;
+    }
+
+    /** 修改待生效异动的生效日期：改为今天或之前时立即生效 */
+    @Transactional
+    public void reschedule(Long changeId, LocalDate date) {
+        HrEmployeeChange c = getPending(changeId);
+        HrEmployee e = get(c.getEmployeeId());
+        if (date.isBefore(e.getEntryDate())) {
+            throw new BizException("hr.error.effectiveDateCannotEarlierHireDate");
+        }
+        if (c.getType() != ChangeType.LEAVE) {
+            checkLeaveScheduled(e.getId(), date);
+        }
+        c.setChangeDate(date);
+        if (!isScheduled(c)) {
+            if (!applyPending(c, e)) {
+                throw new BizException("hr.error.changeNotPending");
+            }
+            return;
+        }
+        StatusTransitions.change(changeMapper, HrEmployeeChange::getId, c.getId(), HrEmployeeChange::getStatus,
+                ApproveStatus.PENDING, ApproveStatus.PENDING,
+                w -> w.set(HrEmployeeChange::getChangeDate, date).set(HrEmployeeChange::getUpdateTime, LocalDateTime.now()),
+                "hr.error.changeNotPending");
+        onScheduled(c);
+    }
+
+    /** 撤销待生效的异动，员工档案不变 */
+    public void cancelPending(Long changeId) {
+        HrEmployeeChange c = getPending(changeId);
+        StatusTransitions.change(changeMapper, HrEmployeeChange::getId, c.getId(), HrEmployeeChange::getStatus,
+                ApproveStatus.PENDING, ApproveStatus.CANCELED, w -> w.set(HrEmployeeChange::getUpdateTime, LocalDateTime.now()),
+                "hr.error.changeNotPending");
+    }
+
+    /** 已到生效日期的待生效异动，按生效日期先后（定时任务逐条生效） */
+    public List<Long> duePendingIds(LocalDate today) {
+        return changeMapper.selectList(Wrappers.<HrEmployeeChange>lambdaQuery().select(HrEmployeeChange::getId)
+                        .eq(HrEmployeeChange::getStatus, ApproveStatus.PENDING).le(HrEmployeeChange::getChangeDate, today)
+                        .orderByAsc(HrEmployeeChange::getChangeDate, HrEmployeeChange::getId))
+                .stream().map(HrEmployeeChange::getId).toList();
+    }
+
+    /**
+     * 待生效的异动到期生效（定时任务在每条的事务中调用）：已生效、已撤销或还没到日期的跳过，可重复执行
+     *
+     * @return 生效的异动，跳过时返回 null
+     */
+    public HrEmployeeChange applyDue(Long changeId, LocalDate today) {
+        HrEmployeeChange c = changeMapper.selectById(changeId);
+        if (c == null || c.getStatus() != ApproveStatus.PENDING || c.getChangeDate().isAfter(today)) {
+            return null;
+        }
+        return applyPending(c, get(c.getEmployeeId())) ? c : null;
+    }
+
+    /** 待生效 → 已生效并修改员工档案；状态已被其他操作改变时返回 false */
+    private boolean applyPending(HrEmployeeChange c, HrEmployee e) {
+        checkChangeable(e, c.getType());
+        if (!StatusTransitions.tryChange(changeMapper, HrEmployeeChange::getId, c.getId(), HrEmployeeChange::getStatus,
+                ApproveStatus.PENDING, ApproveStatus.DONE,
+                w -> w.set(HrEmployeeChange::getChangeDate, c.getChangeDate()).set(HrEmployeeChange::getUpdateTime, LocalDateTime.now()))) {
+            return false;
+        }
+        applyChange(e, c);
+        return true;
+    }
+
+    // ---------------------------------------------------------------- 校验与生效
 
     private static void checkChangeable(HrEmployee e, ChangeType type) {
         if (e.getStatus() == EmployeeStatus.LEFT) {
@@ -369,6 +527,10 @@ public class HrEmployeeService {
                         .set(HrEmployee::getStatus, EmployeeStatus.LEFT).set(HrEmployee::getLeaveDate, c.getChangeDate())
                         .set(HrEmployee::getLeaveReason, c.getReason())
                         .eq(HrEmployee::getId, id));
+                // 离职后其他预约的异动不再生效
+                changeMapper.update(Wrappers.<HrEmployeeChange>lambdaUpdate().set(HrEmployeeChange::getStatus, ApproveStatus.CANCELED)
+                        .set(HrEmployeeChange::getUpdateTime, LocalDateTime.now())
+                        .eq(HrEmployeeChange::getEmployeeId, id).eq(HrEmployeeChange::getStatus, ApproveStatus.PENDING));
                 // 停用登录账号，客户、商机、项目、审批待办移交给交接人
                 eventPublisher.publishEvent(new EmployeeLeftEvent(id, e.getUserId(), c.getHandoverUserId(), c.getChangeDate()));
             }

@@ -1,12 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<!-- 首页待办数量，见 TodoProvider -->
+<!-- 首页待办数量，见 TodoProvider；已预约转正（待生效）或转正审批中的员工不算待转正 -->
 <mapper namespace="com.lemon.erp.modules.hr.mapper.HrTodoMapper">
 
     <select id="selectCounts" resultType="java.util.Map">
         SELECT
             (SELECT COUNT(*) FROM hr_leave WHERE status = 'APPROVING' AND flow_instance_id IS NULL) AS "leaveToApprove",
-            (SELECT COUNT(*) FROM hr_employee WHERE status = 'PROBATION' AND regular_date IS NOT NULL AND regular_date &lt;= #{in15}) AS "probationDue"
+            (SELECT COUNT(*) FROM hr_employee e WHERE e.status = 'PROBATION' AND e.regular_date IS NOT NULL AND e.regular_date &lt;= #{in15}
+                AND NOT EXISTS (SELECT 1 FROM hr_employee_change c WHERE c.employee_id = e.id AND c.type = 'REGULAR'
+                                AND c.status IN ('PENDING', 'APPROVING'))) AS "probationDue"
     </select>
 
 </mapper>

@@ -4353,14 +4353,15 @@ CREATE TABLE hr_employee_change (
     from_salary      DECIMAL(18, 2)          DEFAULT NULL COMMENT '原基本工资',
     to_salary        DECIMAL(18, 2)          DEFAULT NULL COMMENT '新基本工资',
     reason           VARCHAR(255)            DEFAULT NULL COMMENT '说明',
-    status           VARCHAR(16)    NOT NULL DEFAULT 'DONE' COMMENT '状态 DONE已生效 APPROVING审批中 REJECTED已拒绝 CANCELED已撤回',
+    status           VARCHAR(16)    NOT NULL DEFAULT 'DONE' COMMENT '状态 DONE已生效 PENDING待生效（生效日期在今天之后，到期由定时任务生效） APPROVING审批中 REJECTED已拒绝 CANCELED已撤回',
     flow_instance_id VARCHAR(64)             DEFAULT NULL COMMENT '审批流程实例ID',
     handover_user_id BIGINT                  DEFAULT NULL COMMENT '离职交接人',
     create_by        BIGINT                  DEFAULT NULL COMMENT '办理人',
     create_time      DATETIME                DEFAULT NULL COMMENT '创建时间',
     update_time      DATETIME                DEFAULT NULL COMMENT '更新时间',
     PRIMARY KEY (id),
-    KEY idx_emp_change (employee_id, change_date)
+    KEY idx_emp_change (employee_id, change_date),
+    KEY idx_change_status (status, change_date)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '人事异动';
 
 CREATE TABLE hr_contract (
@@ -6673,7 +6674,8 @@ INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, s
 ('sys_approve_status', '已拒绝', 'REJECTED', 'red', 3, 1, NOW(), NOW()),
 ('sys_approve_status', '已撤回', 'CANCELED', 'default', 4, 1, NOW(), NOW()),
 ('sys_approve_status', '已生效', 'DONE', 'green', 5, 1, NOW(), NOW()),
-('sys_approve_status', '草稿', 'DRAFT', 'default', 6, 1, NOW(), NOW());
+('sys_approve_status', '草稿', 'DRAFT', 'default', 6, 1, NOW(), NOW()),
+('sys_approve_status', '待生效', 'PENDING', 'orange', 7, 1, NOW(), NOW());
 
 INSERT INTO sys_dict_type (id, name, type, status, remark, create_time, update_time) VALUES
 (102, '审批状态', 'sys_approve_status', 1, '需审批生效的业务记录（人事异动、付款、项目费用）的状态', NOW(), NOW());

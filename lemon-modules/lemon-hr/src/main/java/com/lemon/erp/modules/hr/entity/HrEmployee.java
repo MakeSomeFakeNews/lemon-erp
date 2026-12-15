@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.hr.entity;
 
+import com.lemon.erp.modules.hr.dto.PendingChange;
 import com.lemon.erp.modules.hr.model.EmployeeStatus;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -8,6 +9,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * 员工档案
@@ -95,4 +97,7 @@ public class HrEmployee extends BaseEntity {
     private String username;
     @TableField(exist = false)
     private String shiftName;
+    /** 待生效的人事异动（预约转正、调岗、离职），按生效日期排序 */
+    @TableField(exist = false)
+    private List<PendingChange> pendingChanges;
 }

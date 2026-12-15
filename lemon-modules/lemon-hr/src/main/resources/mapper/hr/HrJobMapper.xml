@@ -3,24 +3,39 @@
 <!-- 定时任务（到期提醒等）使用的查询 -->
 <mapper namespace="com.lemon.erp.modules.hr.mapper.HrJobMapper">
 
+    <!-- 试用期即将到期的员工：已预约转正（待生效）或转正审批中的不再提醒 -->
     <select id="selectProbationDue" resultType="java.util.Map">
         SELECT e.id AS "id", e.name AS "name", e.emp_no AS "empNo", e.regular_date AS "regularDate", d.leader_user_id AS "leaderId"
         FROM hr_employee e LEFT JOIN sys_dept d ON d.id = e.dept_id
         WHERE e.status = 'PROBATION' AND e.regular_date IS NOT NULL AND e.regular_date &lt;= #{before}
+          AND NOT EXISTS (SELECT 1 FROM hr_employee_change c WHERE c.employee_id = e.id AND c.type = 'REGULAR'
+                          AND c.status IN ('PENDING', 'APPROVING'))
     </select>
 
-    <!-- 今天生效的薪资历史，同步到薪资档案 -->
+    <!--
+      薪资档案与截至今天最新生效的薪资历史不一致时同步过去（档案保留当前生效的薪资）：
+      某天没有执行（服务停机）时下次执行补上，已一致的不再更新
+    -->
+    <sql id="latestEffective">
+        FROM hr_salary_history h WHERE h.employee_id = s.employee_id
+          AND h.effective_date = (SELECT MAX(x.effective_date) FROM hr_salary_history x
+                                  WHERE x.employee_id = s.employee_id AND x.effective_date &lt;= #{today})
+    </sql>
     <update id="applyEffectiveSalary">
         UPDATE hr_salary s
-        SET base_salary = (SELECT h.base_salary FROM hr_salary_history h WHERE h.employee_id = s.employee_id AND h.effective_date = #{today}),
-            post_allowance = (SELECT h.post_allowance FROM hr_salary_history h WHERE h.employee_id = s.employee_id AND h.effective_date = #{today}),
-            other_allowance = (SELECT h.other_allowance FROM hr_salary_history h WHERE h.employee_id = s.employee_id AND h.effective_date = #{today}),
-            perf_bonus_base = (SELECT h.perf_bonus_base FROM hr_salary_history h WHERE h.employee_id = s.employee_id AND h.effective_date = #{today}),
-            social_base = (SELECT h.social_base FROM hr_salary_history h WHERE h.employee_id = s.employee_id AND h.effective_date = #{today}),
-            housing_base = (SELECT h.housing_base FROM hr_salary_history h WHERE h.employee_id = s.employee_id AND h.effective_date = #{today}),
-            housing_rate = (SELECT h.housing_rate FROM hr_salary_history h WHERE h.employee_id = s.employee_id AND h.effective_date = #{today}),
+        SET base_salary = (SELECT h.base_salary <include refid="latestEffective"/>),
+            post_allowance = (SELECT h.post_allowance <include refid="latestEffective"/>),
+            other_allowance = (SELECT h.other_allowance <include refid="latestEffective"/>),
+            perf_bonus_base = (SELECT h.perf_bonus_base <include refid="latestEffective"/>),
+            social_base = (SELECT h.social_base <include refid="latestEffective"/>),
+            housing_base = (SELECT h.housing_base <include refid="latestEffective"/>),
+            housing_rate = (SELECT h.housing_rate <include refid="latestEffective"/>),
             update_time = NOW()
-        WHERE EXISTS (SELECT 1 FROM hr_salary_history h WHERE h.employee_id = s.employee_id AND h.effective_date = #{today})
+        WHERE EXISTS (SELECT 1 <include refid="latestEffective"/>
+                        AND (h.base_salary &lt;&gt; s.base_salary OR h.post_allowance &lt;&gt; s.post_allowance
+                             OR h.other_allowance &lt;&gt; s.other_allowance OR h.perf_bonus_base &lt;&gt; s.perf_bonus_base
+                             OR h.social_base &lt;&gt; s.social_base OR h.housing_base &lt;&gt; s.housing_base
+                             OR h.housing_rate &lt;&gt; s.housing_rate))
     </update>
 
 </mapper>
