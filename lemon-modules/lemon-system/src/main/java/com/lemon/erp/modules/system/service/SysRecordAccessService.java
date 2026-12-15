@@ -72,14 +72,22 @@ public class SysRecordAccessService {
     public Object checkAttachment(String bizType, Long bizId, boolean write) {
         RecordType type = type(bizType);
         String perm = write ? type.attachmentEdit() : type.attachmentView();
-        if (!write && bizId != null && !hasAny(perm) && isFlowParticipant(type, bizId)) {
+        if (write || bizId == null) {
+            return check(type, bizId, perm, write, "system.label.attachments");
+        }
+        // 参与过该单据审批的人可以查看附件：没有查看权限、或有权限但单据不在数据权限范围内时都适用
+        try {
+            return check(type, bizId, perm, false, "system.label.attachments");
+        } catch (BizException e) {
+            if (!isFlowParticipant(type, bizId)) {
+                throw e;
+            }
             Object record = type.loader().apply(bizId);
             if (record == null) {
-                throw new BizException("system.error.doesNotExistAccessDenied", Messages.get(type.name()));
+                throw e;
             }
             return record;
         }
-        return check(type, bizId, perm, write, "system.label.attachments");
     }
 
     private boolean isFlowParticipant(RecordType type, long bizId) {
