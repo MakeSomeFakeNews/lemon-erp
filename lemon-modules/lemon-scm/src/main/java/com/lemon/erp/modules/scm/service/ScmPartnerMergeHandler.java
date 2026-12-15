@@ -31,7 +31,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * 往来单位合并：本模块的订单、出入库单、草稿、报价、发货通知、发运、返利、渠道库存、价目表、请购、询价、评估、采购合同、招标、ASN 改为保留的资料。
+ * 往来单位合并：本模块的订单、出入库单、草稿、报价、发货通知、发运、返利、渠道库存、价目表、请购、询价、评估、采购合同、招标、ASN、单据备注改为保留的资料。
  * 有唯一约束的价格按以下规则合并（同一物料只保留一行）：
  * <ul>
  *     <li>客户执行价、供货价格：保留资料已有该物料的价格时以保留资料为准，被合并资料的删除；没有时取被合并资料中最近修改的一条。
@@ -45,10 +45,10 @@ import java.util.stream.Stream;
 public class ScmPartnerMergeHandler implements PartnerMergeHandler {
 
     private static final List<String> CUSTOMER_REFS = List.of("salesOrder", "salesTradeDoc", "salesDraft", "quotation", "delivery",
-            "shipment", "salesRebate", "channelReport", "priceList");
+            "shipment", "salesRebate", "channelReport", "priceList", "customerDocNote");
     private static final List<String> SUPPLIER_REFS = List.of("purchaseOrder", "purchaseTradeDoc", "purchaseDraft", "carrierTradeDoc",
             "carrierDraft", "carrierShipment", "requisition", "inquiryQuote", "inquirySupplier", "supplierEval", "purchaseRebate",
-            "purchaseContract", "tenderAward", "tenderSupplier", "bid", "asn");
+            "purchaseContract", "tenderAward", "tenderSupplier", "bid", "asn", "supplierDocNote");
     private static final int YES = 1;
 
     private final ScmMergeMapper mergeMapper;

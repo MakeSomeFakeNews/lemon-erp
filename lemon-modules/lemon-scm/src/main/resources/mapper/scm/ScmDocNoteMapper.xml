@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 单据备注与待处理事项（scm_doc_note），处理记录 scm_doc_note_log。未完成 = OPEN 待处理、PROCESSING 处理中 -->
+<mapper namespace="com.lemon.erp.modules.scm.mapper.ScmDocNoteMapper">
+
+    <sql id="columns">
+        n.id, n.biz_type, n.biz_id, n.doc_no, n.customer_id, n.supplier_id, n.order_id, n.line_id, n.material_id, n.content,
+        n.issue_type, n.status, n.assignee_id, n.finish_time, n.create_by, n.create_time, n.update_time,
+        u.nickname AS create_by_name, a.nickname AS assignee_name, m.code AS material_code, m.name AS material_name, m.spec AS spec
+    </sql>
+
+    <sql id="joins">
+        LEFT JOIN sys_user u ON u.id = n.create_by
+        LEFT JOIN sys_user a ON a.id = n.assignee_id
+        LEFT JOIN wms_material m ON m.id = n.material_id
+    </sql>
+
+    <select id="selectByBiz" resultType="com.lemon.erp.modules.scm.entity.ScmDocNote">
+        SELECT <include refid="columns"/>
+        FROM scm_doc_note n
+        <include refid="joins"/>
+        WHERE n.biz_type = #{bizType} AND n.biz_id = #{bizId}
+        ORDER BY n.id DESC
+    </select>
+
+    <select id="selectDetail" resultType="com.lemon.erp.modules.scm.entity.ScmDocNote">
+        SELECT <include refid="columns"/>, COALESCE(c.name, s.name) AS partner_name
+        FROM scm_doc_note n
+        <include refid="joins"/>
+        LEFT JOIN scm_customer c ON c.id = n.customer_id
+        LEFT JOIN scm_supplier s ON s.id = n.supplier_id
+        WHERE n.id = #{id}
+    </select>
+
+    <select id="selectIssuePage" resultType="com.lemon.erp.modules.scm.entity.ScmDocNote">
+        SELECT <include refid="columns"/>, COALESCE(c.name, s.name) AS partner_name
+        FROM scm_doc_note n
+        <include refid="joins"/>
+        LEFT JOIN scm_customer c ON c.id = n.customer_id
+        LEFT JOIN scm_supplier s ON s.id = n.supplier_id
+        WHERE n.issue_type IS NOT NULL
+        <if test="q.keyword != null and q.keyword != ''">
+            AND (n.doc_no LIKE CONCAT('%', #{q.keyword}, '%') OR n.content LIKE CONCAT('%', #{q.keyword}, '%')
+                 OR m.code LIKE CONCAT('%', #{q.keyword}, '%') OR m.name LIKE CONCAT('%', #{q.keyword}, '%')
+                 OR c.name LIKE CONCAT('%', #{q.keyword}, '%') OR s.name LIKE CONCAT('%', #{q.keyword}, '%'))
+        </if>
+        <if test="q.issueType != null and q.issueType != ''">AND n.issue_type = #{q.issueType}</if>
+        <choose>
+            <when test="q.status != null">AND n.status = #{q.status}</when>
+            <when test="q.active != null and q.active">AND n.status IN ('OPEN', 'PROCESSING')</when>
+            <when test="q.active != null and !q.active">AND n.status IN ('DONE', 'CANCELLED')</when>
+        </choose>
+        <if test="q.customerId != null">AND n.customer_id = #{q.customerId}</if>
+        <if test="q.supplierId != null">AND n.supplier_id = #{q.supplierId}</if>
+        <if test="q.bizType != null and q.bizType != ''">AND n.biz_type = #{q.bizType}</if>
+        <if test="assignedTo != null">AND n.assignee_id = #{assignedTo}</if>
+        <if test="createdBy != null">AND n.create_by = #{createdBy}</if>
+        ORDER BY CASE WHEN n.status IN ('OPEN', 'PROCESSING') THEN 0 ELSE 1 END, n.id DESC
+    </select>
+
+    <select id="selectForTradeDocs" resultType="com.lemon.erp.modules.scm.entity.ScmDocNote">
+        SELECT <include refid="columns"/>, d.doc_no AS ref_no
+        FROM scm_trade_doc d
+        JOIN scm_doc_note n ON n.doc_no = d.doc_no
+                            OR (n.order_id = d.order_id AND n.biz_type IN ('scm_sales', 'scm_purchase', 'scm_delivery'))
+        <include refid="joins"/>
+        WHERE d.doc_no IN <foreach collection="docNos" item="no" open="(" separator="," close=")">#{no}</foreach>
+        <choose>
+            <when test="customer">AND d.kind IN ('SALES_OUT', 'SALES_RETURN') AND n.customer_id = #{partnerId}</when>
+            <otherwise>AND d.kind IN ('PURCHASE_IN', 'PURCHASE_RETURN') AND n.supplier_id = #{partnerId}</otherwise>
+        </choose>
+        ORDER BY d.doc_no, n.id DESC
+    </select>
+
+    <select id="selectActiveIssues" resultType="com.lemon.erp.modules.scm.entity.ScmDocNote">
+        SELECT <include refid="columns"/>
+        FROM scm_doc_note n
+        <include refid="joins"/>
+        WHERE n.issue_type = #{issueType} AND n.status IN ('OPEN', 'PROCESSING') AND n.customer_id = #{customerId}
+          AND (n.biz_type = 'scm_customer'<if test="orderId != null"> OR n.order_id = #{orderId}</if>)
+        ORDER BY n.id
+    </select>
+
+    <select id="selectTodoCounts" resultType="java.util.Map">
+        SELECT
+            (SELECT COUNT(*) FROM scm_doc_note WHERE status IN ('OPEN', 'PROCESSING') AND assignee_id = #{userId}) AS "assigned",
+            (SELECT COUNT(*) FROM scm_doc_note WHERE status IN ('OPEN', 'PROCESSING') AND create_by = #{userId}
+                AND (assignee_id IS NULL OR assignee_id &lt;&gt; #{userId})) AS "created"
+    </select>
+
+</mapper>

@@ -158,6 +158,9 @@
           <a-tab-pane key="attachment" :tab="$t('scm.order.tabAttachment')">
             <AttachmentPanel :biz-type="`scm_${kind}`" :biz-id="orderId" :editable="can(`${kind}:edit`)" />
           </a-tab-pane>
+          <a-tab-pane key="notes" :tab="noteCount ? $t('scm.docNote.tabCount', { n: noteCount }) : $t('scm.docNote.tab')" force-render>
+            <DocNotePanel :biz-type="`scm_${kind}`" :biz-id="orderId" :lines="detail.items" @count="(n) => (noteCount = n)" />
+          </a-tab-pane>
           <a-tab-pane key="changes" :tab="$t('scm.order.tabChanges')">
             <OrderChangeList v-if="tab === 'changes'" :key="changeSeq" :kind="kind" :order-id="detail.id" :currency="detail.currency" />
           </a-tab-pane>
@@ -203,6 +206,7 @@ import DictTag from '@/components/DictTag.vue'
 import { useDict } from '@/composables/useDict'
 import { findDict } from '@/utils/dict'
 import AttachmentPanel from '@/components/AttachmentPanel.vue'
+import DocNotePanel from './DocNotePanel.vue'
 import VoucherDetail from '@/components/fin/VoucherDetail.vue'
 import OrderTrace from './OrderTrace.vue'
 import OutsourcePanel from './OutsourcePanel.vue'
@@ -312,6 +316,8 @@ function print() {
 }
 const loading = ref(false)
 const tab = ref('items')
+/** 单据备注条数（显示在页签上） */
+const noteCount = ref(0)
 
 const foreign = computed(() => isForeign(detail.value?.currency))
 const symbol = computed(() => currencySymbol(detail.value?.currency))

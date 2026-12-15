@@ -67,6 +67,8 @@
             <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
           </template>
         </a-table>
+        <a-divider orientation="left">{{ $t('scm.docNote.tab') }}</a-divider>
+        <DocNotePanel biz-type="scm_quotation" :biz-id="quotationId" :lines="detail.items" />
       </template>
     </a-spin>
 
@@ -107,6 +109,7 @@ import { CloseCircleOutlined, EditOutlined, SendOutlined, ShoppingOutlined } fro
 import DictTag from '@/components/DictTag.vue'
 import WarehouseSelect from '@/components/wms/WarehouseSelect.vue'
 import PriceHint from './PriceHint.vue'
+import DocNotePanel from './DocNotePanel.vue'
 import { getQuotation, loseQuotation, quotationToOrder, submitQuotation } from '@/api/scm/sourcing'
 import { useUserStore } from '@/store/user'
 import { formatQty, today } from '@/components/wms/wms'

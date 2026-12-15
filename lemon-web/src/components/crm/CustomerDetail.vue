@@ -71,6 +71,9 @@
           <a-tab-pane v-for="x in tradeTabs" :key="x.key" :tab="x.label">
             <CustomerTrade v-if="tab === x.key" :customer-id="customerId" :kind="x.key" />
           </a-tab-pane>
+          <a-tab-pane v-if="userStore.hasPerm('scm:docIssue:list')" key="issues" :tab="$t('scm.docNote.customerTab')">
+            <CustomerIssues v-if="tab === 'issues'" :customer-id="detail.customerId" />
+          </a-tab-pane>
           <a-tab-pane key="attachment" :tab="$t('crm.customerDetail.tab.attachment')">
             <AttachmentPanel biz-type="crm_customer" :biz-id="customerId" :editable="userStore.hasPerm('crm:customer:edit')" />
           </a-tab-pane>
@@ -92,6 +95,7 @@ import ContactPanel from './ContactPanel.vue'
 import FollowupModal from './FollowupModal.vue'
 import FollowupTimeline from './FollowupTimeline.vue'
 import CustomerTrade from './CustomerTrade.vue'
+import CustomerIssues from '@/components/scm/CustomerIssues.vue'
 import { crmCustomerSummary, getCrmCustomer, pageOpportunity, pageTicket } from '@/api/crm'
 import { customerCredit } from '@/api/scm/partner'
 import { formatMoney } from '@/components/scm/scm'

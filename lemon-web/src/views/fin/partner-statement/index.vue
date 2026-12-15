@@ -49,7 +49,14 @@
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'type'">{{ ledgerTypeText(record, labels) }}</template>
-          <template v-else-if="column.key === 'source'">{{ ledgerSourceText(record, dict) }}</template>
+          <template v-else-if="column.key === 'source'">
+            {{ ledgerSourceText(record, dict) }}
+            <div v-if="!record.linkedAp && notes[record.sourceNo]">
+              <a class="note-link" @click="notesRef.open(record.sourceNo, notes[record.sourceNo])">
+                <MessageOutlined /> {{ $t('scm.docNote.statementNotes', { n: notes[record.sourceNo].length }) }}
+              </a>
+            </div>
+          </template>
           <template v-else-if="column.key === 'increase'">
             <span :class="{ neg: Number(record.increase) < 0 }">{{ moneyOrBlank(record.increase) }}</span>
           </template>
@@ -74,6 +81,7 @@
         </template>
       </a-table>
     </a-card>
+    <TradeDocNotesModal ref="notesRef" />
   </div>
 </template>
 
@@ -82,8 +90,10 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import dayjs from 'dayjs'
 import { useI18n } from 'vue-i18n'
-import { DownloadOutlined, PrinterOutlined } from '@ant-design/icons-vue'
+import { DownloadOutlined, MessageOutlined, PrinterOutlined } from '@ant-design/icons-vue'
 import PartnerSelect from '@/components/scm/PartnerSelect.vue'
+import TradeDocNotesModal from '@/components/scm/TradeDocNotesModal.vue'
+import { tradeDocNotes } from '@/api/scm/docNote'
 import { partnerStatement } from '@/api/fin'
 import { formatMoney, moneyOrBlank } from '@/components/fin/fin'
 import {
@@ -149,6 +159,7 @@ async function load() {
     if (current !== seq) return
     data.value = res
     pagination.total = res.total
+    loadNotes(res.rows)
   } finally {
     if (current === seq) loading.value = false
   }
@@ -156,6 +167,19 @@ async function load() {
 function search() {
   pagination.current = 1
   load()
+}
+
+// 出入库单相关的备注与待处理事项（只显示，不影响对账金额；需要待处理事项的查看权限）
+const canViewNotes = useUserStore().hasPerm('scm:docIssue:list')
+const notes = ref({})
+const notesRef = ref()
+async function loadNotes(list) {
+  notes.value = {}
+  const nos = [...new Set((list || []).filter((r) => !r.linkedAp && r.sourceNo).map((r) => r.sourceNo))]
+  if (!canViewNotes || !nos.length) return
+  const current = seq
+  const res = await tradeDocNotes(kind.value === BillKind.AR, partnerId.value, nos).catch(() => ({}))
+  if (current === seq) notes.value = res || {}
 }
 function onTableChange(p) {
   pagination.current = p.current

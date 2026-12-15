@@ -17,6 +17,11 @@
 
     <a-spin :spinning="loading">
       <template v-if="detail">
+        <HoldShipmentAlert
+          v-if="![DeliveryStatus.SHIPPED, DeliveryStatus.CANCELLED].includes(detail.status)"
+          :customer-id="detail.customerId"
+          :order-id="detail.orderId"
+        />
         <a-descriptions :column="{ xs: 1, sm: 2, lg: 3 }" size="small" class="doc-desc">
           <a-descriptions-item :label="$t('scm.delivery.deliveryNo')">{{ detail.deliveryNo }}</a-descriptions-item>
           <a-descriptions-item :label="$t('scm.delivery.salesOrder')">
@@ -130,6 +135,8 @@
           :delivery="detail"
           editable
         />
+        <a-divider orientation="left">{{ $t('scm.docNote.tab') }}</a-divider>
+        <DocNotePanel biz-type="scm_delivery" :biz-id="deliveryId" :lines="detail.items" />
       </template>
     </a-spin>
 
@@ -179,6 +186,8 @@ import {
 import DictTag from '@/components/DictTag.vue'
 import SerialInput from '@/components/wms/SerialInput.vue'
 import DeliveryPacking from './DeliveryPacking.vue'
+import DocNotePanel from './DocNotePanel.vue'
+import HoldShipmentAlert from './HoldShipmentAlert.vue'
 import StockSlotSelect from './StockSlotSelect.vue'
 import { cancelDelivery, getDelivery, pickDelivery, shipDelivery, suggestDelivery } from '@/api/scm/planning'
 import { useUserStore } from '@/store/user'

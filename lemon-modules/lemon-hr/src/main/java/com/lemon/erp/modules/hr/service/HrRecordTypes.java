@@ -25,8 +25,10 @@ public class HrRecordTypes implements RecordTypeProvider {
     @Override
     public List<RecordType> recordTypes() {
         return List.of(
+                // 员工的证件、合同、学历、银行资料涉及隐私：附件使用单独的查看 / 管理权限，与变更历史、自定义字段分开
                 new RecordType("hr_employee", "hr.label.employeeProfile", "hr:employee:list", "hr:employee:edit",
-                        EMPLOYEE_RULE, employeeMapper::selectById),
+                        EMPLOYEE_RULE, employeeMapper::selectById)
+                        .withAttachmentPerms("hr:employee:attachment", "hr:employee:attachmentEdit"),
                 new RecordType("hr_candidate", "hr.label.candidate", "hr:recruit:list", "hr:recruit:candidate",
                         null, candidateMapper::selectById));
     }

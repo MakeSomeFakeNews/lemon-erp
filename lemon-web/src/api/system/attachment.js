@@ -12,3 +12,4 @@ export const uploadAttachment = (bizType, bizId, file) => {
 export const downloadAttachment = (id) =>
   request.get(`/system/attachment/${id}/download`, { responseType: 'blob', timeout: 120000 })
 export const deleteAttachment = (id) => request.delete(`/system/attachment/${id}`)
+export const updateAttachmentRemark = (id, remark) => request.put(`/system/attachment/${id}/remark`, { remark })

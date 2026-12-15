@@ -51,6 +51,7 @@
         { "path": "opportunity/index", "style": { "navigationBarTitleText": "商机", "enablePullDownRefresh": true } },
         { "path": "order/index", "style": { "navigationBarTitleText": "销售订单", "enablePullDownRefresh": true } },
         { "path": "order/detail", "style": { "navigationBarTitleText": "订单详情" } },
+        { "path": "order/notes", "style": { "navigationBarTitleText": "备注" } },
         { "path": "lead/index", "style": { "navigationBarTitleText": "线索", "enablePullDownRefresh": true } },
         { "path": "lead/detail", "style": { "navigationBarTitleText": "线索详情" } },
         { "path": "lead/edit", "style": { "navigationBarTitleText": "新增线索" } },

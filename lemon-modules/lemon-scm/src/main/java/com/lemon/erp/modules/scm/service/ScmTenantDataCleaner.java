@@ -32,7 +32,7 @@ public class ScmTenantDataCleaner implements TenantDataCleaner {
                         "scm_trade_draft_item", "scm_shipment", "scm_delivery", "scm_wave", "scm_delivery_package",
                         "scm_delivery_package_item", "scm_delivery_item", "scm_delivery_pick", "scm_shipment_track",
                         "scm_purchase_contract", "scm_purchase_contract_item", "scm_tender", "scm_tender_item",
-                        "scm_tender_supplier", "scm_bid", "scm_bid_item", "scm_asn", "scm_asn_item"),
+                        "scm_tender_supplier", "scm_bid", "scm_bid_item", "scm_asn", "scm_asn_item", "scm_doc_note", "scm_doc_note_log"),
                 TenantTable.master("scm_supplier", "scm_supplier_price", "scm_supplier_price_tier", "scm_price_list",
                         "scm_price_control", "scm_customer_price", "scm_customer", "scm_promotion"));
     }

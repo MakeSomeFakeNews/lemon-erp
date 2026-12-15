@@ -215,5 +215,20 @@ export default {
     settled: 'Received {amount}',
     shipments: 'Shipments',
     trackingNo: 'Tracking no. {no}'
+  },
+  note: {
+    title: 'Notes',
+    titleOf: 'Notes of {doc}',
+    add: 'Add Note',
+    empty: 'No notes',
+    hint: 'Notes can be added in any status and do not change the amounts, quantities, stock or approval status',
+    line: 'Related item',
+    wholeDoc: 'Whole document',
+    content: 'Content',
+    contentPh: 'E.g. an item has a quality problem, needs resending / repair',
+    asIssue: 'Record as an open issue',
+    issueType: 'Issue type',
+    count: '{n}',
+    view: 'View notes'
   }
 }

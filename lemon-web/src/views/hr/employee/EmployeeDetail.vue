@@ -73,8 +73,8 @@
             </template>
           </a-table>
         </a-tab-pane>
-        <a-tab-pane key="attachment" :tab="$t('hr.employee.attachments')">
-          <AttachmentPanel biz-type="hr_employee" :biz-id="detail.id" :editable="userStore.hasPerm('hr:employee:edit')" />
+        <a-tab-pane v-if="userStore.hasPerm('hr:employee:attachment')" key="attachment" :tab="$t('hr.employee.attachments')">
+          <AttachmentPanel biz-type="hr_employee" :biz-id="detail.id" :editable="userStore.hasPerm('hr:employee:attachmentEdit')" />
         </a-tab-pane>
         <a-tab-pane key="history" :tab="$t('hr.employee.history')">
           <ChangeLogPanel biz-type="hr_employee" :biz-id="detail.id" />

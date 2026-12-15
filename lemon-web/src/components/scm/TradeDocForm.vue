@@ -77,6 +77,8 @@
         </a-checkbox>
       </a-form-item>
 
+      <HoldShipmentAlert v-if="kind === 'salesOut'" ref="holdRef" :customer-id="form.partnerId" :order-id="form.orderId" />
+
       <TradeDocItems :kind="kind" :form="form" :direct="direct" :line-warehouse="lineWarehouse" />
 
       <!-- 运费：采购入库生成运费应付单；销售出库、退货的运费见 TradeFreight（issue #72、#73） -->
@@ -108,6 +110,7 @@ import TradeDocItems from './TradeDocItems.vue'
 import TradeFreight from './TradeFreight.vue'
 import InvoiceKindSelect from './InvoiceKindSelect.vue'
 import { applyTaxRate, useTaxRates } from './taxRate'
+import HoldShipmentAlert from './HoldShipmentAlert.vue'
 import { getOrder, pageOrder } from '@/api/scm/order'
 import { addTrade, addTradeDraft, getTrade, getTradeDraft, pageTrade, postTradeDraft, updateTradeDraft } from '@/api/scm/trade'
 import { useFormDrawer } from '@/composables/useFormDrawer'
@@ -132,6 +135,7 @@ const { t } = useI18n()
 const userStore = useUserStore()
 
 const conf = computed(() => TRADE_KINDS[props.kind])
+const holdRef = ref()
 const orderConf = computed(() => ORDER_KINDS[conf.value.orderKind])
 const tip = computed(() => t(`scm.trade.tip.${props.kind}`))
 const isReturn = computed(() => conf.value.returns)
@@ -230,6 +234,12 @@ const drawer = useFormDrawer({
   }
 })
 const { form, formRef, isEdit } = drawer
+// 有未完成的「暂缓发货」事项时，出库前再次确认（保存草稿不出库，不提示；禁止出库时由后端拒绝）
+const baseSubmit = drawer.submit
+drawer.submit = async () => {
+  if (posted() && holdRef.value && !(await holdRef.value.confirm())) return
+  return baseSubmit()
+}
 const showDraftActions = computed(() => draftMode.value || isEdit.value)
 
 /** 底部按钮：先确定保存方式再提交（校验、保存、提示、关闭由 useFormDrawer 处理） */

@@ -88,6 +88,7 @@ public class ScmTradeDocService {
     private final ScmOrderItemMapper orderItemMapper;
     private final ScmOrderService orderService;
     private final ScmOrderCreditChecker creditChecker;
+    private final ScmDocNoteService docNoteService;
     private final WmsStockDocService stockDocService;
     private final DocNoService docNoService;
     private final ApplicationEventPublisher eventPublisher;
@@ -237,6 +238,8 @@ public class ScmTradeDocService {
         }
         if (kind == TradeKind.SALES_OUT) {
             creditChecker.checkBeforeShipment(order);
+            // 客户或订单有未完成的「暂缓发货」事项（业务参数为禁止时）
+            docNoteService.checkBeforeShipment(order);
         }
         Freight freight = checkFreight(kind, req);
         FreightBearer freightBearer = freight == null ? null : freight.bearer();

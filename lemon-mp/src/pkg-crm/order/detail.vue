@@ -39,13 +39,28 @@
       </view>
     </l-card>
 
+    <!-- 单据备注（任何状态都可以追加，不改变订单），点击查看全部和追加 -->
+    <l-card :title="t('crm.note.title')">
+      <template #extra>
+        <text class="od__link" @click="openNotes('scm_sales', o.id, o.orderNo)">{{ canAddNote ? t('crm.note.add') : t('crm.note.view') }}</text>
+      </template>
+      <view v-for="n in notes.slice(0, 3)" :key="n.id" class="od__note" @click="openNotes('scm_sales', o.id, o.orderNo)">
+        <l-tag v-if="n.issueType" :text="dictText(dict.scm_doc_issue_type, n.issueType)" :color="dictColor(dict.scm_doc_issue_type, n.issueType)" />
+        <text>{{ n.materialName ? n.materialName + ' · ' : '' }}{{ n.content }}</text>
+      </view>
+      <view v-if="!notes.length" class="l-muted">{{ t('crm.note.empty') }}</view>
+    </l-card>
+
     <l-card v-if="trace.tradeDocs?.length" :title="t('crm.order.outDocs')">
       <view v-for="d in trace.tradeDocs" :key="d.id" class="od__row">
         <view class="od__row-main">
           <text>{{ d.docNo }}</text>
           <view class="l-muted od__row-sub">{{ dictText(dict.scm_trade_kind, d.kind) }} · {{ d.bizDate }}</view>
         </view>
-        <text>{{ money(d.totalAmount) }}</text>
+        <view class="od__row-end">
+          <text>{{ money(d.totalAmount) }}</text>
+          <text v-if="d.kind === TradeKind.SALES_OUT" class="od__link" @click="openNotes('scm_salesOut', d.id, d.docNo)">{{ t('crm.note.title') }}</text>
+        </view>
       </view>
     </l-card>
 
@@ -79,16 +94,31 @@
 
 <script setup>
 import { computed, ref } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onShow } from '@dcloudio/uni-app'
 import { useI18n } from '@/locales'
-import { getSalesOrder, salesOrderTrace } from '@/api/crm'
+import { getSalesOrder, listDocNotes, salesOrderTrace } from '@/api/crm'
+import { hasPerm } from '@/store/user'
+import { TradeKind } from '@web/constants/enums'
 import { useTitle } from '@/composables/useTitle'
 import { dictColor, dictText, useDict } from '@/store/dict'
 import { money, qty } from '@/utils/format'
 
 const { t } = useI18n()
 useTitle('crm.order.detailTitle')
-const dict = useDict('scm_order_status', 'scm_trade_kind', 'fin_bill_status', 'scm_carrier', 'scm_shipment_status')
+const dict = useDict('scm_order_status', 'scm_trade_kind', 'fin_bill_status', 'scm_carrier', 'scm_shipment_status', 'scm_doc_issue_type')
+/** 单据备注（追加后返回时刷新） */
+const notes = ref([])
+const canAddNote = computed(() => hasPerm('scm:docNote:add'))
+let orderId = null
+const loadNotes = () =>
+  orderId &&
+  listDocNotes('scm_sales', orderId)
+    .then((list) => (notes.value = list || []))
+    .catch(() => {})
+function openNotes(bizType, bizId, doc) {
+  uni.navigateTo({ url: `/pkg-crm/order/notes?bizType=${bizType}&bizId=${bizId}&doc=${encodeURIComponent(doc || '')}` })
+}
+onShow(() => loadNotes())
 const o = ref(null)
 /** 订单追溯：出库单、应收单、发运（按当前用户的权限返回） */
 const trace = ref({})
@@ -101,6 +131,8 @@ const billSettled = computed(() => (trace.value.bills || []).reduce((sum, b) => 
 
 onLoad(async (q) => {
   const id = Number(q.id)
+  orderId = id
+  loadNotes()
   uni.showLoading({ mask: true })
   try {
     const [detail, tr] = await Promise.all([getSalesOrder(id), salesOrderTrace(id).catch(() => ({}))])
@@ -125,6 +157,18 @@ onLoad(async (q) => {
   &__no {
     font-size: 36rpx;
     font-weight: 600;
+  }
+  &__link {
+    color: $l-primary;
+    font-size: 26rpx;
+  }
+  &__note {
+    display: flex;
+    align-items: center;
+    gap: 12rpx;
+    padding: 8rpx 0;
+    font-size: 26rpx;
+    word-break: break-all;
   }
   &__line {
     padding: 18rpx 0;

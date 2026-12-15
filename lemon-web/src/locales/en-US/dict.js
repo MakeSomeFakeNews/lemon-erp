@@ -1247,4 +1247,29 @@ export default {
     'POLICY': 'Policy', // 制度
     'EVENT': 'Event', // 活动
   },
+  // 事项类型
+  scm_doc_issue_type: {
+    'HOLD_SHIPMENT': 'Hold Shipment', // 暂缓发货
+    'REPAIR': 'To Repair', // 待维修
+    'RESEND': 'To Resend', // 待补发
+    'QUALITY': 'Quality Issue', // 质量问题
+    'AVOID': 'Do Not Ship Again', // 下次勿发
+    'OTHER': 'Other', // 其他
+  },
+  // 事项状态
+  scm_doc_issue_status: {
+    'OPEN': 'Open', // 待处理
+    'PROCESSING': 'In Progress', // 处理中
+    'DONE': 'Done', // 已完成
+    'CANCELLED': 'Cancelled', // 已取消
+  },
+  // 事项处理动作
+  scm_doc_issue_action: {
+    'CREATE': 'Created', // 登记
+    'ASSIGN': 'Assigned', // 指派
+    'PROCESS': 'Processed', // 处理
+    'FINISH': 'Finished', // 完成
+    'CANCEL': 'Cancelled', // 取消
+    'REOPEN': 'Reopened', // 重新打开
+  },
 }

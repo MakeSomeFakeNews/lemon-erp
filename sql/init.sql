@@ -97,6 +97,8 @@ DROP TABLE IF EXISTS fin_customer_statement_line;
 DROP TABLE IF EXISTS fin_customer_statement;
 DROP TABLE IF EXISTS fin_supplier_statement_line;
 DROP TABLE IF EXISTS fin_supplier_statement;
+DROP TABLE IF EXISTS scm_doc_note_log;
+DROP TABLE IF EXISTS scm_doc_note;
 DROP TABLE IF EXISTS scm_asn_item;
 DROP TABLE IF EXISTS scm_asn;
 DROP TABLE IF EXISTS scm_bid_item;
@@ -703,6 +705,7 @@ CREATE TABLE sys_attachment (
     file_size    BIGINT       NOT NULL DEFAULT 0 COMMENT '文件大小(字节)',
     content_type VARCHAR(128)          DEFAULT NULL COMMENT '文件类型',
     storage_path VARCHAR(255) NOT NULL COMMENT '相对附件目录的存储路径',
+    remark       VARCHAR(255)          DEFAULT NULL COMMENT '备注（如证件有效期、合同签订日期）',
     create_by    BIGINT                DEFAULT NULL COMMENT '上传人',
     create_time  DATETIME              DEFAULT NULL COMMENT '上传时间',
     update_time  DATETIME              DEFAULT NULL COMMENT '更新时间',
@@ -3576,6 +3579,53 @@ CREATE TABLE scm_asn_item (
     KEY idx_asn_item (asn_id),
     KEY idx_asn_item_order (order_item_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '送货通知明细';
+
+-- 单据备注与待处理事项（issue #160）：任何状态的单据（或客户）都可以追加备注，可关联明细商品；标记事项类型的是待处理事项。
+-- 只写本表，不改变单据的金额、数量、库存、审核状态
+CREATE TABLE scm_doc_note (
+    id          BIGINT        NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id   BIGINT        NOT NULL DEFAULT 1 COMMENT '租户ID',
+    biz_type    VARCHAR(32)   NOT NULL COMMENT '业务类型 scm_customer客户 scm_quotation销售报价 scm_sales销售订单 scm_delivery发货通知 scm_salesOut销售出库 scm_salesReturn销售退货 scm_purchase采购订单 scm_purchaseIn采购入库 scm_purchaseReturn采购退货',
+    biz_id      BIGINT        NOT NULL COMMENT '单据 / 客户ID',
+    doc_no      VARCHAR(32)   NOT NULL COMMENT '单据号快照（客户为客户编码）',
+    customer_id BIGINT                 DEFAULT NULL COMMENT '客户（销售类单据、客户本身）',
+    supplier_id BIGINT                 DEFAULT NULL COMMENT '供应商（采购类单据）',
+    order_id    BIGINT                 DEFAULT NULL COMMENT '关联订单：订单本身、出入库单 / 发货通知的来源订单、已转订单的报价（暂缓发货按订单控制）',
+    line_id     BIGINT                 DEFAULT NULL COMMENT '关联的明细行，为空表示整张单据',
+    material_id BIGINT                 DEFAULT NULL COMMENT '关联的商品（明细行的物料）',
+    content     VARCHAR(1000) NOT NULL COMMENT '备注内容',
+    issue_type  VARCHAR(32)            DEFAULT NULL COMMENT '事项类型(业务字典 scm_doc_issue_type)，为空表示普通备注',
+    status      VARCHAR(16)            DEFAULT NULL COMMENT '事项状态(字典 scm_doc_issue_status) OPEN待处理 PROCESSING处理中 DONE已完成 CANCELLED已取消，普通备注为空',
+    assignee_id BIGINT                 DEFAULT NULL COMMENT '事项负责人',
+    finish_time DATETIME               DEFAULT NULL COMMENT '完成 / 取消时间',
+    doc_dept_id BIGINT                 DEFAULT NULL COMMENT '单据的制单部门（备注按单据的数据权限查看；客户本身的事项为登记人部门）',
+    doc_user_id BIGINT                 DEFAULT NULL COMMENT '单据的制单人（数据权限；客户本身的事项为登记人）',
+    create_by   BIGINT                 DEFAULT NULL COMMENT '登记人',
+    create_time DATETIME               DEFAULT NULL COMMENT '登记时间',
+    update_time DATETIME               DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_doc_note_biz (biz_type, biz_id),
+    KEY idx_doc_note_customer (customer_id, status),
+    KEY idx_doc_note_supplier (supplier_id),
+    KEY idx_doc_note_order (order_id),
+    KEY idx_doc_note_doc_no (doc_no),
+    KEY idx_doc_note_assignee (assignee_id, status),
+    KEY idx_doc_note_creator (create_by, status)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '单据备注与待处理事项';
+
+CREATE TABLE scm_doc_note_log (
+    id          BIGINT        NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id   BIGINT        NOT NULL DEFAULT 1 COMMENT '租户ID',
+    note_id     BIGINT        NOT NULL COMMENT '待处理事项（scm_doc_note）',
+    action      VARCHAR(16)   NOT NULL COMMENT '动作(字典 scm_doc_issue_action) CREATE登记 ASSIGN指派 PROCESS处理 FINISH完成 CANCEL取消 REOPEN重新打开',
+    content     VARCHAR(1000)          DEFAULT NULL COMMENT '处理说明',
+    user_id     BIGINT                 DEFAULT NULL COMMENT '操作人',
+    assignee_id BIGINT                 DEFAULT NULL COMMENT '指派的负责人',
+    create_time DATETIME               DEFAULT NULL COMMENT '操作时间',
+    update_time DATETIME               DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_doc_note_log (note_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '待处理事项的处理记录';
 
 -- 供应商对账单：按期间汇总供应商的应付单，发送后供应商在门户确认或提出异议，并填写发票信息
 CREATE TABLE fin_supplier_statement (
@@ -8253,3 +8303,49 @@ INSERT INTO sys_role_menu (role_id, menu_id) VALUES
 INSERT INTO fin_account (code, name, parent_id, category, direction, status, create_time, update_time)
 SELECT '222108', '应交增值税（小规模纳税人）', a.id, 'LIABILITY', 'CREDIT', 1, NOW(), NOW()
 FROM fin_account a WHERE a.code = '2221' AND a.tenant_id = 1;
+
+-- 员工附件独立权限（issue #160）：员工档案的附件（证件、合同、学历、银行资料）涉及隐私，查看、管理使用单独的按钮权限，
+-- 与员工档案的查看 / 修改、变更历史分开；只授给人事专员（超级管理员拥有全部权限）
+INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
+(2004, 200, '员工附件查看', 'F', NULL, NULL, 'hr:employee:attachment', NULL, 5, 1, 1, NOW(), NOW()),
+(2005, 200, '员工附件管理', 'F', NULL, NULL, 'hr:employee:attachmentEdit', NULL, 6, 1, 1, NOW(), NOW());
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES
+(11, 2004), (11, 2005);
+
+-- 单据备注与待处理事项（issue #160）：销售报价、销售订单、发货通知、销售出库 / 退货、采购订单、采购入库 / 退货和客户可以在任何状态追加备注，
+-- 可关联明细商品，标记事项类型（业务字典，租户可扩展）后成为待处理事项（待处理 → 处理中 → 已完成 / 已取消，保留处理记录）。
+-- 菜单「待处理事项」（供应链 → 往来单位，基础平台，进销存租户也可用）：能查看客户或供应商的内置角色都可查看；
+-- 追加备注、处理事项给采购员、销售员、仓库管理员、销售经理
+INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
+(438, 903, '待处理事项', 'C', 'doc-issue', 'scm/docIssue/index', 'scm:docIssue:list', 'AlertOutlined', 9, 1, 1, NOW(), NOW()),
+(4380, 438, '追加备注', 'F', NULL, NULL, 'scm:docNote:add', NULL, 1, 1, 1, NOW(), NOW()),
+(4381, 438, '处理事项', 'F', NULL, NULL, 'scm:docIssue:handle', NULL, 2, 1, 1, NOW(), NOW());
+INSERT INTO sys_role_menu (role_id, menu_id)
+SELECT DISTINCT y.role_id, 438 FROM sys_role_menu y WHERE y.menu_id IN (147, 149) AND y.role_id <> 1;
+INSERT INTO sys_role_menu (role_id, menu_id)
+SELECT g.role_id, g.menu_id FROM (
+    SELECT 4 AS role_id, 4380 AS menu_id UNION ALL SELECT 4, 4381 UNION ALL SELECT 5, 4380 UNION ALL SELECT 5, 4381
+    UNION ALL SELECT 6, 4380 UNION ALL SELECT 6, 4381 UNION ALL SELECT 17, 4380 UNION ALL SELECT 17, 4381
+) g
+WHERE EXISTS (SELECT 1 FROM sys_role_menu y WHERE y.role_id = g.role_id AND y.menu_id = 438);
+INSERT INTO sys_dict_type (id, name, type, kind, status, remark, create_time, update_time) VALUES
+(224, '事项类型', 'scm_doc_issue_type', 'BUSINESS', 1, '单据备注标记的待处理事项类型；暂缓发货（内置）按业务参数提示或禁止销售出库', NOW(), NOW()),
+(225, '事项状态', 'scm_doc_issue_status', 'SYSTEM', 1, '待处理事项的状态：待处理、处理中、已完成、已取消', NOW(), NOW()),
+(226, '事项处理动作', 'scm_doc_issue_action', 'SYSTEM', 1, '待处理事项处理记录的动作', NOW(), NOW());
+INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, builtin, create_time, update_time) VALUES
+('scm_doc_issue_type', '暂缓发货', 'HOLD_SHIPMENT', 'red', 1, 1, 1, NOW(), NOW()),
+('scm_doc_issue_type', '待维修', 'REPAIR', 'orange', 2, 1, 0, NOW(), NOW()),
+('scm_doc_issue_type', '待补发', 'RESEND', 'blue', 3, 1, 0, NOW(), NOW()),
+('scm_doc_issue_type', '质量问题', 'QUALITY', 'volcano', 4, 1, 0, NOW(), NOW()),
+('scm_doc_issue_type', '下次勿发', 'AVOID', 'purple', 5, 1, 0, NOW(), NOW()),
+('scm_doc_issue_type', '其他', 'OTHER', 'default', 9, 1, 0, NOW(), NOW()),
+('scm_doc_issue_status', '待处理', 'OPEN', 'orange', 1, 1, 1, NOW(), NOW()),
+('scm_doc_issue_status', '处理中', 'PROCESSING', 'blue', 2, 1, 1, NOW(), NOW()),
+('scm_doc_issue_status', '已完成', 'DONE', 'green', 3, 1, 1, NOW(), NOW()),
+('scm_doc_issue_status', '已取消', 'CANCELLED', 'default', 4, 1, 1, NOW(), NOW()),
+('scm_doc_issue_action', '登记', 'CREATE', 'default', 1, 1, 1, NOW(), NOW()),
+('scm_doc_issue_action', '指派', 'ASSIGN', 'cyan', 2, 1, 1, NOW(), NOW()),
+('scm_doc_issue_action', '处理', 'PROCESS', 'blue', 3, 1, 1, NOW(), NOW()),
+('scm_doc_issue_action', '完成', 'FINISH', 'green', 4, 1, 1, NOW(), NOW()),
+('scm_doc_issue_action', '取消', 'CANCEL', 'default', 5, 1, 1, NOW(), NOW()),
+('scm_doc_issue_action', '重新打开', 'REOPEN', 'orange', 6, 1, 1, NOW(), NOW());

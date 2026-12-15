@@ -682,6 +682,30 @@ export const Disposition = Object.freeze({
   SORT: 'SORT', // 挑选
 })
 
+/** com.lemon.erp.modules.scm.model.DocIssueAction（字典 scm_doc_issue_action） */
+export const DocIssueAction = Object.freeze({
+  CREATE: 'CREATE', // 登记为事项
+  ASSIGN: 'ASSIGN', // 指派负责人
+  PROCESS: 'PROCESS', // 处理记录
+  FINISH: 'FINISH', // 完成
+  CANCEL: 'CANCEL', // 取消
+  REOPEN: 'REOPEN', // 重新打开
+})
+
+/** com.lemon.erp.modules.scm.model.DocIssueMine */
+export const DocIssueMine = Object.freeze({
+  ASSIGNED: 'ASSIGNED', // 我负责的
+  CREATED: 'CREATED', // 我登记的
+})
+
+/** com.lemon.erp.modules.scm.model.DocIssueStatus（字典 scm_doc_issue_status） */
+export const DocIssueStatus = Object.freeze({
+  OPEN: 'OPEN', // 待处理
+  PROCESSING: 'PROCESSING', // 处理中
+  DONE: 'DONE', // 已完成
+  CANCELLED: 'CANCELLED', // 已取消
+})
+
 /** com.lemon.erp.modules.mes.model.EcnStatus（字典 mes_ecn_status） */
 export const EcnStatus = Object.freeze({
   DRAFT: 'DRAFT',
@@ -811,6 +835,13 @@ export const GoodsRankBy = Object.freeze({
   QTY: 'QTY', // 净销量
   AMOUNT: 'AMOUNT', // 净销售额
   PROFIT: 'PROFIT', // 毛利
+})
+
+/** com.lemon.erp.modules.scm.model.HoldShipmentControl */
+export const HoldShipmentControl = Object.freeze({
+  WARN: 'WARN', // 出库页面提示
+  BLOCK: 'BLOCK', // 禁止出库
+  NONE: 'NONE', // 不控制
 })
 
 /** com.lemon.erp.modules.wms.model.HoldStatus（字典 wms_hold_status） */

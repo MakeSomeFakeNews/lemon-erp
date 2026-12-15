@@ -90,6 +90,8 @@
             </template>
           </template>
         </a-table>
+        <a-divider orientation="left">{{ $t('scm.docNote.tab') }}</a-divider>
+        <DocNotePanel :biz-type="`scm_${kind}`" :biz-id="docId" :lines="detail.items" />
       </template>
     </a-spin>
   </SubPage>
@@ -98,6 +100,7 @@
 <script setup>
 import SubPage from '@/components/SubPage.vue'
 import SerialTags from '@/components/wms/SerialTags.vue'
+import DocNotePanel from './DocNotePanel.vue'
 import { PrinterOutlined } from '@ant-design/icons-vue'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
