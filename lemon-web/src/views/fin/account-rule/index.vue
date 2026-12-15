@@ -8,9 +8,17 @@
       <div v-if="loading && !groups.length" class="page-spin"><a-spin /></div>
       <a-tabs v-model:active-key="group">
         <a-tab-pane v-for="g in groups" :key="g.key" :tab="g.key">
+          <div v-if="g.hidden" class="taxpayer-bar">
+            <a-switch v-model:checked="showAll" size="small" />
+            <span>{{ $t('fin.accountRule.showAll', { n: g.hidden }) }}</span>
+            <span class="sub-text">{{ $t('fin.accountRule.showAllTip') }}</span>
+          </div>
           <div v-for="role in g.roles" :key="role.role" class="rule-item">
             <div class="rule-label">
               {{ role.label }}
+              <a-tag v-if="role.taxpayerType" :color="role.applicable ? 'green' : 'default'" :bordered="false" class="ml">
+                {{ $t('fin.accountRule.taxpayerOnly', { type: $t(`system.company.taxpayer.${role.taxpayerType}`) }) }}
+              </a-tag>
               <a-tag v-if="isModified(role)" color="blue" :bordered="false" class="ml">{{ $t('fin.accountRule.modified') }}</a-tag>
               <a-tag v-if="isDirty(role)" color="orange" :bordered="false" class="ml">{{ $t('fin.accountRule.unsaved') }}</a-tag>
             </div>
@@ -85,12 +93,23 @@ const edits = reactive({})
 const loading = ref(false)
 const saving = ref(false)
 const group = ref()
+/**
+ * 是否显示不适用企业信息中当前纳税人类型的用途（如一般纳税人的「应交增值税（小规模纳税人）」）。
+ * 默认隐藏；修改纳税人类型只影响之后的业务，历史单据按当时的口径生成凭证、红冲时仍会用到这些科目，所以仍可查看和设置
+ */
+const showAll = ref(false)
 
+/** 分组及其显示的用途，hidden 为本组隐藏的用途数（不适用当前纳税人类型） */
 const groups = computed(() => {
   const map = new Map()
   roles.value.forEach((r) => {
-    if (!map.has(r.group)) map.set(r.group, { key: r.group, roles: [] })
-    map.get(r.group).roles.push(r)
+    if (!map.has(r.group)) map.set(r.group, { key: r.group, roles: [], hidden: 0 })
+    const g = map.get(r.group)
+    if (r.applicable) g.roles.push(r)
+    else if (showAll.value) {
+      g.roles.push(r)
+      g.hidden++
+    } else g.hidden++
   })
   return [...map.values()]
 })
@@ -214,6 +233,14 @@ async function save() {
 }
 .ml {
   margin-left: 6px;
+}
+.taxpayer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  max-width: 760px;
+  padding: 8px 0 4px;
 }
 .rule-actions {
   flex: none;
