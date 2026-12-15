@@ -62,6 +62,12 @@ public class ScmOrderService {
     private static final Map<String, String> CHANGE_FIELDS = ChangeLogger.fields("partnerId", "往来单位ID", "orderDate", "订单日期", "deliveryDate", "交货日期", "warehouseId", "仓库ID", // i18n-ignore
             "totalQty", "合计数量", "totalAmount", "价税合计", "wholeDiscount", "整单优惠", "invoiceKind", "发票类型", "remark", "备注"); // i18n-ignore
 
+    /**
+     * 审核时按价格管控重新判断的销售订单来源：手工录入，以及由报价、商机生成（草稿可修改单价）的；
+     * 经销商订货、外部导入、寄售结算按来源规则定价，直接开单在出库时已校验
+     */
+    private static final java.util.Set<OrderSource> PRICE_GUARDED = java.util.EnumSet.of(OrderSource.MANUAL, OrderSource.QUOTATION, OrderSource.CRM);
+
     /** 审批流程的业务标识前缀，businessKey = scm_order:订单ID */
     private static final String BUSINESS_KEY_PREFIX = "scm_order:";
 
@@ -239,8 +245,8 @@ public class ScmOrderService {
         ScmOrder order = new ScmOrder();
         assembler.fillHeader(order, req, items);
         pricing.checkPriceLimit(kind, items, order.getExchangeRate());
-        if (kind == OrderKind.SALES && old.getSource() == OrderSource.MANUAL) {
-            // 没有改价权限时可以保留原单的单价（编辑时按原价录入）
+        if (kind == OrderKind.SALES) {
+            // 修改草稿都按手工录入校验（与原来的限价一致）；没有改价权限时可以保留原单的单价（编辑时按原价录入）
             Map<Long, java.util.Set<BigDecimal>> keep = new java.util.HashMap<>();
             itemMapper.selectList(Wrappers.<ScmOrderItem>lambdaQuery().eq(ScmOrderItem::getOrderId, id)).forEach(i -> keep
                     .computeIfAbsent(i.getMaterialId(), k -> new java.util.HashSet<>()).add(i.getOrigPrice() != null ? i.getOrigPrice() : i.getPrice()));
@@ -317,7 +323,7 @@ public class ScmOrderService {
                 () -> itemMapper.selectList(Wrappers.<ScmOrderItem>lambdaQuery().eq(ScmOrderItem::getOrderId, id)));
         // 销售价格管控：低于最低售价 / 成本价且需审批的，提交审批（流程变量 belowMinPrice / belowCost），未发布流程时只能由有豁免权限的人员审核
         ScmSalesPriceGuard.Approval priceApproval = new ScmSalesPriceGuard.Approval(false, false);
-        if (kind == OrderKind.SALES && order.getSource() == OrderSource.MANUAL) {
+        if (kind == OrderKind.SALES && PRICE_GUARDED.contains(order.getSource())) {
             String doc = docLabel(kind.getLabelKey(), order.getOrderNo());
             priceApproval = priceGuard.onApprove(doc, itemMapper.selectList(Wrappers.<ScmOrderItem>lambdaQuery().eq(ScmOrderItem::getOrderId, id)),
                     order.getExchangeRate());
