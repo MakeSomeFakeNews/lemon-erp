@@ -1701,7 +1701,10 @@ export default {
     sameAsRole: 'Same as "{role}": {account}',
     saveN: 'Save ({n})',
     scopeTip: 'Designated account: the account and all its sub-accounts belong to this purpose, so a parent account can be selected; ledger accounts of cash accounts, the cash flow statement and the fund plan use it',
-    invalidAccount: '{code} (account does not exist or is not a leaf account)'
+    invalidAccount: '{code} (account does not exist or is not a leaf account)',
+    showAll: 'Show accounts not applicable to the current taxpayer type ({n})',
+    showAllTip: 'Hidden by the taxpayer type in System > Company Info; documents created before a taxpayer type change still use them when vouchers are regenerated',
+    taxpayerOnly: '{type} only'
   },
   partnerStatement: {
     netting: 'AR/AP netting',

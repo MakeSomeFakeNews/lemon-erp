@@ -67,9 +67,9 @@ export const AccountRole = Object.freeze({
   OFFSET_AR: 'OFFSET_AR', // 应收冲账
   OFFSET_AP: 'OFFSET_AP', // 应付冲账
   PURCHASE_REBATE: 'PURCHASE_REBATE', // 采购返利
-  INPUT_VAT: 'INPUT_VAT',
-  OUTPUT_VAT: 'OUTPUT_VAT',
-  UNPAID_VAT: 'UNPAID_VAT',
+  INPUT_VAT: 'INPUT_VAT', // 进项税额
+  OUTPUT_VAT: 'OUTPUT_VAT', // 销项税额
+  UNPAID_VAT: 'UNPAID_VAT', // 未交增值税
   SMALL_VAT: 'SMALL_VAT', // 小规模纳税人的应交增值税
   CITY_TAX: 'CITY_TAX',
   EDU_SURCHARGE: 'EDU_SURCHARGE',

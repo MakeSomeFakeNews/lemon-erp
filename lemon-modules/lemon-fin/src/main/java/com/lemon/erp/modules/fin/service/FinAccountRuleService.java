@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.common.enums.EnableStatus;
 import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.common.i18n.Messages;
+import com.lemon.erp.framework.company.CompanyProfileProvider;
+import com.lemon.erp.framework.company.TaxpayerType;
 import com.lemon.erp.modules.fin.entity.FinAccount;
 import com.lemon.erp.modules.fin.entity.FinAccountRule;
 import com.lemon.erp.modules.fin.mapper.FinAccountRuleMapper;
@@ -43,6 +45,7 @@ public class FinAccountRuleService {
     private final FinAccountRuleMapper ruleMapper;
     private final FinAccountService accountService;
     private final WmsMaterialCategoryService categoryService;
+    private final CompanyProfileProvider companyProfile;
 
     /** 用途使用的末级科目 ID */
     public Long accountId(AccountRole role) {
@@ -98,8 +101,12 @@ public class FinAccountRuleService {
         }
     }
 
-    /** 全部用途及其设置，供「凭证科目设置」页面展示 */
+    /**
+     * 全部用途及其设置，供「凭证科目设置」页面展示。不适用当前纳税人类型的用途也返回（{@link RoleView#applicable()} 为 false），
+     * 由页面默认隐藏：历史单据按当时的口径生成凭证时仍可能用到
+     */
     public List<RoleView> list() {
+        TaxpayerType taxpayer = companyProfile.current().taxpayerType();
         Map<AccountRole, List<FinAccountRule>> byRole = ruleMapper.selectList(null).stream()
                 .collect(Collectors.groupingBy(FinAccountRule::getRole));
         MaterialCategoryTree categories = categoryService.tree();
@@ -125,7 +132,8 @@ public class FinAccountRuleService {
             }
             String defaultCode = role.scope() ? accountService.presetCode(role.defaultCode()) : preset.apply(role.defaultCode());
             views.add(new RoleView(role.name(), Messages.get(role.groupKey()), Messages.get(role.labelKey()), role.dimension().name(), role.dimension().dictType(),
-                    defaultCode, dimDefaults, role.fallback() == null ? null : role.fallback().name(), role.scope(), accountId, items));
+                    defaultCode, dimDefaults, role.fallback() == null ? null : role.fallback().name(), role.scope(), accountId, items,
+                    role.taxpayerType(), role.appliesTo(taxpayer)));
         }
         return views;
     }
@@ -210,8 +218,11 @@ public class FinAccountRuleService {
      * @param scope             科目范围用途：设置的科目及其下级都属于该用途，可以选上级科目
      * @param accountId         设置的默认科目，未设置为空
      * @param items             维度取值 → 设置的科目
+     * @param taxpayerType      只适用的纳税人类型，两种都适用为空
+     * @param applicable        是否适用企业信息中当前的纳税人类型
      */
     public record RoleView(String role, String group, String label, String dimension, String dictType, String defaultCode,
-                           Map<String, String> dimensionDefaults, String fallback, boolean scope, Long accountId, Map<String, Long> items) {
+                           Map<String, String> dimensionDefaults, String fallback, boolean scope, Long accountId, Map<String, Long> items,
+                           TaxpayerType taxpayerType, boolean applicable) {
     }
 }
