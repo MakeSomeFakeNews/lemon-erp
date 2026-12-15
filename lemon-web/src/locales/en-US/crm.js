@@ -27,6 +27,7 @@ export default {
       region: 'Region',
       contact: 'Contact',
       website: 'Website',
+      taxNo: 'Taxpayer ID',
       address: 'Address',
       lastFollow: 'Last Follow-up',
       nextFollow: 'Next Follow-up',
@@ -160,7 +161,7 @@ export default {
   },
   contactPanel: {
     primaryTip: 'Primary contact is marked with',
-    primaryTipSuffix: ' ',
+    primaryTipSuffix: ' and is the contact / phone of the customer record (Business Partners); changes are synced both ways',
     add: 'Add Contact',
     editTitle: 'Edit Contact',
     confirmDelete: 'Delete contact "{name}"?',
@@ -324,7 +325,13 @@ export default {
     },
     add: 'Add Customer',
     editTitle: 'Edit Customer',
-    createTip: 'You will be the owner of the new customer; if a contact is entered, it is also created as the primary contact',
+    createTip: 'You will be the owner of the new customer. Basic information is saved to the customer record shared with Supply Chain > Business Partners > Customers',
+    editTip: 'Basic information is the same record as Supply Chain > Business Partners > Customers; changes here are synced. Credit limit, payment terms, price level and other trade terms are maintained in Business Partners',
+    contactTip: 'The primary contact; more contacts can be maintained in the customer details',
+    section: {
+      basic: 'Basic Information (Customer Record)',
+      biz: 'Sales Information'
+    },
     codePh: 'e.g. C010',
     name: 'Customer Name',
     stage: 'Customer Stage',

@@ -11,6 +11,16 @@
         <a-form-item :label="$t('crm.common.f.industry')" name="industry">
           <a-select v-model:value="query.industry" :placeholder="$t('crm.common.all')" allow-clear :options="toOptions(dict.crm_industry)" />
         </a-form-item>
+        <a-form-item :label="$t('crm.common.f.region')" name="region">
+          <a-select
+            v-model:value="query.region"
+            :placeholder="$t('crm.common.all')"
+            allow-clear
+            show-search
+            option-filter-prop="label"
+            :options="toOptions(dict.scm_region)"
+          />
+        </a-form-item>
         <a-form-item v-if="query.scope !== 'pool'" :label="$t('crm.customer.followRemind')" name="dueToday">
           <a-checkbox v-model:checked="query.dueToday">{{ $t('crm.customer.dueToday') }}</a-checkbox>
         </a-form-item>
@@ -103,8 +113,9 @@
     </a-card>
 
     <FormDrawer :drawer="drawer" :create-title="$t('crm.customer.add')" :edit-title="$t('crm.customer.editTitle')">
-      <a-alert v-if="!drawer.isEdit.value" type="info" show-icon class="tip" :message="$t('crm.customer.createTip')" />
+      <a-alert type="info" show-icon class="tip" :message="drawer.isEdit.value ? $t('crm.customer.editTip') : $t('crm.customer.createTip')" />
       <a-form ref="formRef" :model="form" :rules="rules" layout="vertical">
+        <a-divider orientation="left" orientation-margin="0" class="section">{{ $t('crm.customer.section.basic') }}</a-divider>
         <a-row :gutter="16">
           <a-col :xs="24" :sm="12">
             <a-form-item :label="$t('crm.common.f.customerCode')" name="code">
@@ -122,22 +133,7 @@
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12">
-            <a-form-item :label="$t('crm.customer.stage')" name="stage">
-              <a-select v-model:value="form.stage" :options="toOptions(dict.crm_customer_stage)" />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12">
-            <a-form-item :label="$t('crm.common.f.industry')" name="industry">
-              <a-select v-model:value="form.industry" allow-clear :options="toOptions(dict.crm_industry)" />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12">
-            <a-form-item :label="$t('crm.common.f.source')" name="source">
-              <a-select v-model:value="form.source" allow-clear :options="toOptions(dict.crm_source)" />
-            </a-form-item>
-          </a-col>
-          <a-col :xs="24" :sm="12">
-            <a-form-item :label="$t('crm.common.f.contact')" name="contact">
+            <a-form-item :label="$t('crm.common.f.contact')" name="contact" :extra="$t('crm.customer.contactTip')">
               <a-input v-model:value="form.contact" :maxlength="64" />
             </a-form-item>
           </a-col>
@@ -159,13 +155,36 @@
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12">
+            <a-form-item :label="$t('crm.common.f.taxNo')" name="taxNo">
+              <a-input v-model:value="form.taxNo" :maxlength="32" />
+            </a-form-item>
+          </a-col>
+          <a-col :xs="24" :sm="12">
             <a-form-item :label="$t('crm.common.f.website')" name="website">
               <a-input v-model:value="form.website" :maxlength="128" />
             </a-form-item>
           </a-col>
-          <a-col :span="24">
+          <a-col :xs="24" :sm="12">
             <a-form-item :label="$t('crm.common.f.address')" name="address">
               <a-input v-model:value="form.address" :maxlength="255" />
+            </a-form-item>
+          </a-col>
+        </a-row>
+        <a-divider orientation="left" orientation-margin="0" class="section">{{ $t('crm.customer.section.biz') }}</a-divider>
+        <a-row :gutter="16">
+          <a-col :xs="24" :sm="12">
+            <a-form-item :label="$t('crm.customer.stage')" name="stage">
+              <a-select v-model:value="form.stage" :options="toOptions(dict.crm_customer_stage)" />
+            </a-form-item>
+          </a-col>
+          <a-col :xs="24" :sm="12">
+            <a-form-item :label="$t('crm.common.f.industry')" name="industry">
+              <a-select v-model:value="form.industry" allow-clear :options="toOptions(dict.crm_industry)" />
+            </a-form-item>
+          </a-col>
+          <a-col :xs="24" :sm="12">
+            <a-form-item :label="$t('crm.common.f.source')" name="source">
+              <a-select v-model:value="form.source" allow-clear :options="toOptions(dict.crm_source)" />
             </a-form-item>
           </a-col>
         </a-row>
@@ -228,7 +247,7 @@ const columns = [
 const { checked, visibleColumns, scrollX } = useColumns(columns, 'crm-customer')
 const showSearch = ref(true)
 
-const emptyQuery = () => ({ keyword: undefined, stage: undefined, industry: undefined, dueToday: false })
+const emptyQuery = () => ({ keyword: undefined, stage: undefined, industry: undefined, region: undefined, dueToday: false })
 const query = reactive({ scope: 'mine', ...emptyQuery() })
 const { list, loading, size, pagination, selectedKeys, rowSelection, load, search, onTableChange, exportAll } = useTable(pageCrmCustomer, query, {
   params: (q) => ({ ...q, dueToday: q.scope !== 'pool' && q.dueToday ? true : undefined })
@@ -287,7 +306,8 @@ const rules = {
   ],
   name: [{ required: true, whitespace: true, message: t('crm.customer.nameRequired') }]
 }
-const FIELDS = ['code', 'name', 'level', 'contact', 'phone', 'address', 'industry', 'source', 'stage', 'region', 'website']
+// 编码到网站是客户资料（与往来单位共用），阶段、行业、来源是 CRM 的经营信息
+const FIELDS = ['code', 'name', 'level', 'contact', 'phone', 'region', 'taxNo', 'website', 'address', 'stage', 'industry', 'source']
 const drawer = useFormDrawer({
   emptyForm: () => ({ id: undefined, ...Object.fromEntries(FIELDS.map((f) => [f, undefined])), stage: 'POTENTIAL' }),
   fetch: async (record) => {
@@ -374,6 +394,10 @@ function openFollow(record) {
 }
 .tip {
   margin-bottom: 16px;
+}
+.section {
+  margin-top: 0;
+  font-size: 14px;
 }
 .hint {
   margin-top: 8px;

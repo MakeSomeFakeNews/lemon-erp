@@ -1312,6 +1312,8 @@ export default {
     contact: 'Contact',
     phone: 'Phone',
     taxNo: 'Taxpayer ID',
+    website: 'Website',
+    contactTip: 'The primary contact in CRM; changes are synced both ways',
     extInfo: 'Additional Info',
     address: 'Address',
     codePattern: 'Only letters, digits, underscores and hyphens are allowed',

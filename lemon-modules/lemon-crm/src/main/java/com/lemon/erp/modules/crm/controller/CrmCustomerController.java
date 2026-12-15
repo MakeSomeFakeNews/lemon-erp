@@ -9,6 +9,7 @@ import com.lemon.erp.modules.crm.dto.CrmAnalysis;
 import com.lemon.erp.modules.crm.dto.CrmCustomerRequest;
 import com.lemon.erp.modules.crm.entity.CrmContact;
 import com.lemon.erp.modules.crm.entity.CrmCustomer;
+import com.lemon.erp.modules.crm.model.CrmConstants;
 import com.lemon.erp.modules.crm.service.CrmCustomerService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +38,7 @@ public class CrmCustomerController {
 
     /**
      * @param scope    mine 我的客户 / team 团队客户（数据权限）/ pool 公海
+     * @param region   地区（客户主数据的地区）
      * @param dueToday 只看今天需要跟进的
      */
     @GetMapping("/customer")
@@ -47,12 +49,13 @@ public class CrmCustomerController {
                                            @RequestParam(required = false) String keyword,
                                            @RequestParam(required = false) String stage,
                                            @RequestParam(required = false) String industry,
+                                           @RequestParam(required = false) String region,
                                            @RequestParam(required = false) Long ownerId,
                                            @RequestParam(defaultValue = "false") boolean dueToday) {
-        if ("pool".equals(scope)) {
-            return R.ok(customerService.pool(current, size, keyword, stage, industry));
+        if (CrmConstants.SCOPE_POOL.equals(scope)) {
+            return R.ok(customerService.pool(current, size, keyword, stage, industry, region));
         }
-        return R.ok(customerService.page(current, size, "mine".equals(scope), keyword, stage, industry, ownerId, dueToday));
+        return R.ok(customerService.page(current, size, CrmConstants.SCOPE_MINE.equals(scope), keyword, stage, industry, region, ownerId, dueToday));
     }
 
     @GetMapping("/customer/{customerId}")

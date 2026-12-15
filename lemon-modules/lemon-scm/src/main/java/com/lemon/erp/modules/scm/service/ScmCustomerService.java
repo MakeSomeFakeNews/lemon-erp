@@ -18,6 +18,7 @@ import com.lemon.erp.modules.scm.dto.PartnerOption;
 import com.lemon.erp.modules.scm.entity.ScmCustomer;
 import com.lemon.erp.modules.scm.entity.ScmOrder;
 import com.lemon.erp.modules.scm.entity.ScmSupplier;
+import com.lemon.erp.modules.scm.event.CustomerContactChangedEvent;
 import com.lemon.erp.modules.scm.mapper.ScmCustomerMapper;
 import com.lemon.erp.modules.scm.mapper.ScmOrderMapper;
 import com.lemon.erp.modules.scm.mapper.ScmSupplierMapper;
@@ -25,6 +26,7 @@ import com.lemon.erp.modules.scm.model.OrderKind;
 import com.lemon.erp.modules.scm.model.SalesChannel;
 import com.lemon.erp.modules.wms.service.DocNoService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -42,7 +44,7 @@ public class ScmCustomerService {
 
     /** 记录变更历史的字段 */
     private static final Map<String, String> CHANGE_FIELDS = ChangeLogger.fields("code", "客户编码", "name", "客户名称", "level", "客户等级", "priceLevel", "价格等级", "contact", "联系人", "phone", "联系电话", // i18n-ignore
-            "address", "收货地址", "taxNo", "纳税人识别号", "creditLimit", "信用额度", "paymentDays", "账期", "region", "区域", "remark", "备注"); // i18n-ignore
+            "address", "收货地址", "taxNo", "纳税人识别号", "creditLimit", "信用额度", "paymentDays", "账期", "region", "区域", "website", "网站", "remark", "备注"); // i18n-ignore
 
     /** 下拉搜索每页最多返回的条数 */
     public static final int OPTION_LIMIT = 50;
@@ -59,6 +61,7 @@ public class ScmCustomerService {
     private final FlowIdentityProvider identityProvider;
     private final DictLookup dictLookup;
     private final SearchKeyTable<ScmCustomer> searchKeys;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * @param keyword 编码、名称、联系人、电话、拼音首字母或去掉分隔符的缩写，规则见 {@link SearchKeys}
@@ -239,11 +242,18 @@ public class ScmCustomerService {
         if (customer.getChannel() == null) customer.setChannel(SalesChannel.DIRECT);
         if (customer.getPriceLevel() == null) customer.setPriceLevel(0);
         customerMapper.insert(customer);
+        if (StringUtils.hasText(customer.getContact())) {
+            eventPublisher.publishEvent(new CustomerContactChangedEvent(customer.getId(), customer.getContact(), customer.getPhone()));
+        }
     }
 
+    /**
+     * 修改客户资料：编码以外的基本信息按传入的值保存（为空即清空）。联系人、联系电话变化时发布
+     * {@link CustomerContactChangedEvent}，同步 CRM 的首要联系人
+     */
     @Transactional
     public void update(Long id, ScmCustomer customer) {
-        Object before = customerMapper.selectById(id);
+        ScmCustomer before = customerMapper.selectById(id);
         ScmCustomer old = get(id);
         checkCodeUnique(customer.getCode(), id);
         customer.setRegion(normalizeRegion(customer.getRegion(), old.getRegion()));
@@ -259,17 +269,39 @@ public class ScmCustomerService {
         ScmCustomer after = customerMapper.selectById(id);
         searchKeys.refresh(after);
         changeLogger.log("scm_customer", id, before, after, CHANGE_FIELDS);
+        if (!Objects.equals(before.getContact(), after.getContact()) || !Objects.equals(before.getPhone(), after.getPhone())) {
+            eventPublisher.publishEvent(new CustomerContactChangedEvent(id, after.getContact(), after.getPhone()));
+        }
     }
 
+    /**
+     * CRM 的首要联系人变化（设为首要、修改、删除）时同步客户资料的联系人、联系电话，不再发布
+     * {@link CustomerContactChangedEvent}
+     *
+     * @param contact 首要联系人姓名，没有首要联系人时为空（清空）
+     */
+    @Transactional
+    public void syncPrimaryContact(Long id, String contact, String phone) {
+        ScmCustomer before = get(id);
+        String c = StringUtils.hasText(contact) ? contact.trim() : null;
+        String p = StringUtils.hasText(phone) ? phone.trim() : null;
+        if (Objects.equals(before.getContact(), c) && Objects.equals(before.getPhone(), p)) {
+            return;
+        }
+        customerMapper.update(Wrappers.<ScmCustomer>lambdaUpdate()
+                .set(ScmCustomer::getContact, c).set(ScmCustomer::getPhone, p).eq(ScmCustomer::getId, id));
+        ScmCustomer after = customerMapper.selectById(id);
+        searchKeys.refresh(after);
+        changeLogger.log("scm_customer", id, before, after, CHANGE_FIELDS);
+    }
+
+    /** 启用 / 停用：只更新状态（实体中按原值保存的字段不能经 updateById 部分更新，否则会被清空） */
     public void changeStatus(Long id, EnableStatus status) {
         ScmCustomer old = detail(id);
         if (old.getMergedTo() != null && status == EnableStatus.ENABLED) {
             throw new BizException("scm.error.mergedCannotEnable", old.getName(), old.getMergedToName());
         }
-        ScmCustomer entity = new ScmCustomer();
-        entity.setId(id);
-        entity.setStatus(status);
-        customerMapper.updateById(entity);
+        customerMapper.update(Wrappers.<ScmCustomer>lambdaUpdate().set(ScmCustomer::getStatus, status).eq(ScmCustomer::getId, id));
     }
 
     /** 有订单的客户不能删除，可以停用；删除时解除供应商对它的关联 */

@@ -16,6 +16,7 @@
                 <when test="q.row == 'warehouse'">f.warehouse_id</when>
                 <when test="q.row == 'dept'">f.dept_id</when>
                 <when test="q.row == 'level'">c.level</when>
+                <when test="q.row == 'region'">c.region</when>
                 <when test="q.row == 'industry'">x.industry</when>
                 <otherwise>'-'</otherwise>
             </choose> AS "r",
@@ -30,6 +31,7 @@
                 <when test="q.col == 'warehouse'">f.warehouse_id</when>
                 <when test="q.col == 'dept'">f.dept_id</when>
                 <when test="q.col == 'level'">c.level</when>
+                <when test="q.col == 'region'">c.region</when>
                 <when test="q.col == 'industry'">x.industry</when>
                 <otherwise>'-'</otherwise>
             </choose> AS "c",
@@ -60,6 +62,7 @@
                             <when test="key == 'warehouse'">f.warehouse_id</when>
                             <when test="key == 'dept'">f.dept_id</when>
                             <when test="key == 'level'">c.level</when>
+                            <when test="key == 'region'">c.region</when>
                             <when test="key == 'industry'">x.industry</when>
                             <otherwise>'-'</otherwise>
                         </choose>
@@ -80,6 +83,7 @@
                 <when test="q.row == 'warehouse'">f.warehouse_id</when>
                 <when test="q.row == 'dept'">f.dept_id</when>
                 <when test="q.row == 'level'">c.level</when>
+                <when test="q.row == 'region'">c.region</when>
                 <when test="q.row == 'industry'">x.industry</when>
                 <otherwise>'-'</otherwise>
             </choose>,
@@ -94,6 +98,7 @@
                 <when test="q.col == 'warehouse'">f.warehouse_id</when>
                 <when test="q.col == 'dept'">f.dept_id</when>
                 <when test="q.col == 'level'">c.level</when>
+                <when test="q.col == 'region'">c.region</when>
                 <when test="q.col == 'industry'">x.industry</when>
                 <otherwise>'-'</otherwise>
             </choose>

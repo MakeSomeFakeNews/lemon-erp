@@ -1312,6 +1312,8 @@ export default {
     contact: '联系人',
     phone: '联系电话',
     taxNo: '纳税人识别号',
+    website: '网站',
+    contactTip: '即客户关系中的首要联系人，两边修改时同步',
     extInfo: '扩展信息',
     address: '地址',
     codePattern: '只能包含字母、数字、下划线和短横线',

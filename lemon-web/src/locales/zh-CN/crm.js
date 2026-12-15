@@ -27,6 +27,7 @@ export default {
       region: '地区',
       contact: '联系人',
       website: '网站',
+      taxNo: '纳税人识别号',
       address: '地址',
       lastFollow: '最近跟进',
       nextFollow: '下次跟进',
@@ -160,7 +161,7 @@ export default {
   },
   contactPanel: {
     primaryTip: '首要联系人用',
-    primaryTipSuffix: '标记',
+    primaryTipSuffix: '标记，即客户资料（往来单位）中的联系人、联系电话，修改后两边同步',
     add: '新增联系人',
     editTitle: '编辑联系人',
     confirmDelete: '确定删除联系人「{name}」？',
@@ -324,7 +325,13 @@ export default {
     },
     add: '新增客户',
     editTitle: '编辑客户',
-    createTip: '新增的客户负责人为你本人；填写了联系人时同时建立首要联系人',
+    createTip: '新增的客户负责人为你本人。基本信息保存为客户资料，与「供应链 → 往来单位 → 客户」共用同一份',
+    editTip: '基本信息与「供应链 → 往来单位 → 客户」是同一份资料，在这里修改后两边同步；信用额度、账期、价格等级等交易条件在往来单位中维护',
+    contactTip: '即首要联系人，客户详情中可以维护更多联系人',
+    section: {
+      basic: '基本信息（客户资料）',
+      biz: '经营信息'
+    },
     codePh: '如：C010',
     name: '客户名称',
     stage: '客户阶段',

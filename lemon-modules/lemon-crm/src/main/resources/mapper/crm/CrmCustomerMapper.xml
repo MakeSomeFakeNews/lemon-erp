@@ -3,8 +3,9 @@
 <mapper namespace="com.lemon.erp.modules.crm.mapper.CrmCustomerMapper">
 
     <sql id="baseColumns">
-        c.id AS customer_id, c.code, c.name, c.level, c.contact, c.phone, c.address, c.credit_limit, c.payment_days, c.status,
-        x.id, x.owner_id, x.dept_id, x.industry, x.source, COALESCE(x.stage, 'POTENTIAL') AS stage, x.region, x.website,
+        c.id AS customer_id, c.code, c.name, c.level, c.contact, c.phone, c.address, c.region, c.tax_no, c.website,
+        c.credit_limit, c.payment_days, c.status,
+        x.id, x.owner_id, x.dept_id, x.industry, x.source, COALESCE(x.stage, 'POTENTIAL') AS stage,
         x.last_follow_time, x.next_follow_time, x.claim_time, COALESCE(x.create_time, c.create_time) AS create_time,
         x.update_time, u.nickname AS owner_name,
         (SELECT COUNT(*) FROM crm_contact ct WHERE ct.customer_id = c.id) AS contact_count,
@@ -19,6 +20,7 @@
         </if>
         <if test="stage != null and stage != ''">AND COALESCE(x.stage, 'POTENTIAL') = #{stage}</if>
         <if test="industry != null and industry != ''">AND x.industry = #{industry}</if>
+        <if test="region != null and region != ''">AND c.region = #{region}</if>
     </sql>
 
     <select id="selectOwnedPage" resultType="com.lemon.erp.modules.crm.entity.CrmCustomer">

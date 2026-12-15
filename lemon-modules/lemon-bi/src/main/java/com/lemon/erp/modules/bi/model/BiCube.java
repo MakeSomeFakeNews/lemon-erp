@@ -19,6 +19,7 @@ public enum BiCube {
             new BiDim("warehouse", "bi.label.warehouse2", "warehouse", null),
             new BiDim("dept", "bi.label.dept", "dept", null),
             new BiDim("level", "bi.label.customerLevel", null, "scm_customer_level"),
+            new BiDim("region", "bi.label.customerRegion", null, "scm_region"),
             new BiDim("industry", "bi.label.customerIndustry", null, "crm_industry")),
             List.of(BiMeasure.sum("qty", "bi.label.quantity", MeasureFormat.QTY), BiMeasure.sum("amount", "bi.label.salesAmount", MeasureFormat.MONEY),
                     BiMeasure.sum("cost", "bi.label.costOfSales", MeasureFormat.MONEY), BiMeasure.sum("profit", "bi.label.grossProfit", MeasureFormat.MONEY),

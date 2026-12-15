@@ -13,7 +13,8 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
- * 客户经营信息（客户主数据在 scm_customer）
+ * 客户经营信息：负责人、行业、来源、阶段、跟进时间。客户的基本信息（编码、名称、等级、联系人、电话、地址、地区、税号、网站）
+ * 只保存在客户主数据 scm_customer（「供应链 → 往来单位 → 客户」），查询时关联读取
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -37,12 +38,6 @@ public class CrmCustomer extends BaseEntity {
 
     /** 客户阶段(字典 crm_customer_stage) POTENTIAL潜在 INTENT意向 DEAL成交 LOST流失 */
     private CustomerStage stage;
-
-    /** 所在地区 */
-    private String region;
-
-    /** 网站 */
-    private String website;
 
     /** 最近跟进时间 */
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
@@ -69,6 +64,13 @@ public class CrmCustomer extends BaseEntity {
     private String phone;
     @TableField(exist = false)
     private String address;
+    /** 地区（scm_customer.region，业务字典 scm_region） */
+    @TableField(exist = false)
+    private String region;
+    @TableField(exist = false)
+    private String taxNo;
+    @TableField(exist = false)
+    private String website;
     @TableField(exist = false)
     private BigDecimal creditLimit;
     @TableField(exist = false)
