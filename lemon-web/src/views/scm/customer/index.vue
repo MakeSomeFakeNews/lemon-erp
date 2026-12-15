@@ -157,7 +157,7 @@
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12">
-            <a-form-item :label="$t('scm.customer.contact')" name="contact">
+            <a-form-item :label="$t('scm.customer.contact')" name="contact" :extra="$t('scm.customer.contactTip')">
               <a-input v-model:value="form.contact" :maxlength="64" />
             </a-form-item>
           </a-col>
@@ -174,6 +174,11 @@
           <a-col :xs="24" :sm="12">
             <a-form-item :label="$t('scm.customer.taxNo')" name="taxNo" :class="ai.cls('taxNo')">
               <a-input v-model:value="form.taxNo" :maxlength="32" />
+            </a-form-item>
+          </a-col>
+          <a-col :xs="24" :sm="12">
+            <a-form-item :label="$t('scm.customer.website')" name="website">
+              <a-input v-model:value="form.website" :maxlength="128" />
             </a-form-item>
           </a-col>
           <a-col :span="24">
@@ -298,6 +303,7 @@ const importColumns = [
   { title: t('scm.customer.phone'), key: 'phone' },
   { title: t('scm.customer.shipAddress'), key: 'address' },
   { title: t('scm.customer.taxNo'), key: 'taxNo' },
+  { title: t('scm.customer.website'), key: 'website' },
   { title: t('scm.customer.creditLimit'), key: 'creditLimit', type: 'number' },
   { title: t('scm.customer.paymentDaysCol'), key: 'paymentDays', type: 'int' },
   { title: t('pricing.level.priceLevelImport'), key: 'priceLevel', type: 'int' },
@@ -347,8 +353,8 @@ const rules = {
   ],
   name: [{ required: true, whitespace: true, message: t('scm.customer.nameRequired') }]
 }
-const FIELDS = ['code', 'name', 'level', 'priceLevel', 'contact', 'phone', 'address', 'taxNo', 'creditLimit', 'paymentDays', 'remark', 'channel', 'region',
-  'ownerId']
+const FIELDS = ['code', 'name', 'level', 'priceLevel', 'contact', 'phone', 'address', 'taxNo', 'website', 'creditLimit', 'paymentDays', 'remark', 'channel',
+  'region', 'ownerId']
 const drawer = useFormDrawer(
   cf.wrap({
     emptyForm: () => ({ id: undefined, ...Object.fromEntries(FIELDS.map((f) => [f, undefined])), paymentDays: 30, channel: 'DIRECT', priceLevel: 0 }),

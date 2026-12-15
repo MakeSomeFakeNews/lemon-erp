@@ -18,6 +18,7 @@
           <a-descriptions-item :label="$t('crm.common.f.source')"><DictTag type="crm_source" :value="detail.source" /><span v-if="!detail.source">-</span></a-descriptions-item>
           <a-descriptions-item :label="$t('crm.common.f.region')"><DictTag v-if="detail.region" type="scm_region" :value="detail.region" /><span v-else>-</span></a-descriptions-item>
           <a-descriptions-item :label="$t('crm.common.f.contact')">{{ detail.contact || '-' }} {{ detail.phone || '' }}</a-descriptions-item>
+          <a-descriptions-item :label="$t('crm.common.f.taxNo')">{{ detail.taxNo || '-' }}</a-descriptions-item>
           <a-descriptions-item :label="$t('crm.common.f.website')">{{ detail.website || '-' }}</a-descriptions-item>
           <a-descriptions-item :label="$t('crm.common.f.address')">{{ detail.address || '-' }}</a-descriptions-item>
           <a-descriptions-item :label="$t('crm.common.f.lastFollow')">{{ detail.lastFollowTime || '-' }}</a-descriptions-item>

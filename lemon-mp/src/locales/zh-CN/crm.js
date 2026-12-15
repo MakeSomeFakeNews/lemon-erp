@@ -27,6 +27,8 @@ export default {
     contact: '联系人',
     phone: '电话',
     address: '地址',
+    taxNo: '纳税人识别号',
+    website: '网站',
     lastFollow: '最近跟进',
     nextFollow: '下次跟进',
     creditLimit: '信用额度',

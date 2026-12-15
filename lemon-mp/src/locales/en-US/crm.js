@@ -27,6 +27,8 @@ export default {
     contact: 'Contact',
     phone: 'Phone',
     address: 'Address',
+    taxNo: 'Taxpayer ID',
+    website: 'Website',
     lastFollow: 'Last follow-up',
     nextFollow: 'Next follow-up',
     creditLimit: 'Credit limit',

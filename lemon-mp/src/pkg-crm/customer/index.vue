@@ -10,7 +10,7 @@
         <l-tag v-if="c.stage" :text="dictText(dict.crm_customer_stage, c.stage)" :color="dictColor(dict.crm_customer_stage, c.stage)" />
       </view>
       <view class="l-item__desc">
-        {{ [c.code, dictText(dict.scm_customer_level, c.level), c.ownerName].filter(Boolean).join(' · ') }}
+        {{ [c.code, dictText(dict.scm_customer_level, c.level), dictText(dict.scm_region, c.region), c.ownerName].filter(Boolean).join(' · ') }}
       </view>
       <view v-if="c.contact || c.phone" class="l-item__desc">{{ [c.contact, c.phone].filter(Boolean).join(' ') }}</view>
       <view v-if="c.nextFollowTime" class="l-item__desc">{{ t('crm.customer.nextFollow') }} {{ shortTime(c.nextFollowTime) }}</view>
@@ -32,7 +32,7 @@ import { shortTime } from '@/utils/format'
 
 const { t } = useI18n()
 useTitle('crm.customer.title')
-const dict = useDict('crm_customer_stage', 'scm_customer_level')
+const dict = useDict('crm_customer_stage', 'scm_customer_level', 'scm_region')
 const scope = ref('mine')
 const keyword = ref('')
 const scopes = computed(() => [

@@ -1707,14 +1707,15 @@ CREATE TABLE scm_customer (
     name         VARCHAR(128)   NOT NULL COMMENT '客户名称',
     level        VARCHAR(16)             DEFAULT NULL COMMENT '客户等级(字典 scm_customer_level)',
     price_level  INT            NOT NULL DEFAULT 0 COMMENT '价格等级：开单默认价取物料的价格列 0零售价 1-8批发价1-8',
-    contact      VARCHAR(64)             DEFAULT NULL COMMENT '联系人',
-    phone        VARCHAR(32)             DEFAULT NULL COMMENT '联系电话',
+    contact      VARCHAR(64)             DEFAULT NULL COMMENT '联系人：即 CRM 的首要联系人（crm_contact.is_primary），两边修改时同步',
+    phone        VARCHAR(32)             DEFAULT NULL COMMENT '联系电话：首要联系人的电话',
     address      VARCHAR(255)            DEFAULT NULL COMMENT '收货地址',
     tax_no       VARCHAR(32)             DEFAULT NULL COMMENT '纳税人识别号',
+    website      VARCHAR(128)            DEFAULT NULL COMMENT '网站',
     credit_limit DECIMAL(18, 2)          DEFAULT NULL COMMENT '信用额度，审核销售订单时校验未完成订单金额',
     payment_days INT            NOT NULL DEFAULT 0 COMMENT '账期（天），应收单到期日 = 单据日期 + 账期',
     channel      VARCHAR(16)    NOT NULL DEFAULT 'DIRECT' COMMENT '渠道(字典 scm_channel) DIRECT直销 DEALER经销商',
-    region       VARCHAR(128)            DEFAULT NULL COMMENT '区域(业务字典 scm_region)，经销商为授权区域，进销存报表按区域汇总',
+    region       VARCHAR(128)            DEFAULT NULL COMMENT '区域(业务字典 scm_region)，经销商为授权区域；CRM 客户的地区也是此列，进销存报表、多维分析按区域汇总',
     owner_id     BIGINT                  DEFAULT NULL COMMENT '负责销售：经销商门户订单以其为制单人（按其数据权限可见）',
     merged_to    BIGINT                  DEFAULT NULL COMMENT '已合并到的客户（资料合并后本资料停用，业务数据已改为指向该客户）',
     status       TINYINT        NOT NULL DEFAULT 1 COMMENT '状态 1启用 0停用',
@@ -1724,7 +1725,7 @@ CREATE TABLE scm_customer (
     update_time  DATETIME                DEFAULT NULL COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_customer_code (code, tenant_id)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '客户';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '客户（客户主数据：往来单位与 CRM 共用，CRM 的经营信息在 crm_customer）';
 
 CREATE TABLE scm_order (
     id               BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
@@ -4785,8 +4786,6 @@ CREATE TABLE crm_customer (
     industry         VARCHAR(32)           DEFAULT NULL COMMENT '行业(字典 crm_industry)',
     source           VARCHAR(16)           DEFAULT NULL COMMENT '来源(字典 crm_source)',
     stage            VARCHAR(16)  NOT NULL DEFAULT 'POTENTIAL' COMMENT '客户阶段(字典 crm_customer_stage) POTENTIAL潜在 INTENT意向 DEAL成交 LOST流失',
-    region           VARCHAR(64)           DEFAULT NULL COMMENT '所在地区(业务字典 scm_region)',
-    website          VARCHAR(128)          DEFAULT NULL COMMENT '网站',
     last_follow_time DATETIME              DEFAULT NULL COMMENT '最近跟进时间',
     next_follow_time DATETIME              DEFAULT NULL COMMENT '下次跟进时间',
     claim_time       DATETIME              DEFAULT NULL COMMENT '领取 / 分配时间',
@@ -4796,7 +4795,7 @@ CREATE TABLE crm_customer (
     UNIQUE KEY uk_crm_customer (customer_id, tenant_id),
     KEY idx_crm_customer_owner (owner_id),
     KEY idx_crm_customer_dept (dept_id)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '客户经营信息（客户主数据在 scm_customer）';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '客户经营信息（编码、名称、联系人、地址、地区、税号、网站等基本信息只在客户主数据 scm_customer）';
 
 CREATE TABLE crm_contact (
     id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
@@ -4807,7 +4806,7 @@ CREATE TABLE crm_contact (
     phone       VARCHAR(32)           DEFAULT NULL COMMENT '电话',
     email       VARCHAR(128)          DEFAULT NULL COMMENT '邮箱',
     wechat      VARCHAR(64)           DEFAULT NULL COMMENT '微信',
-    is_primary  TINYINT      NOT NULL DEFAULT 0 COMMENT '是否首要联系人',
+    is_primary  TINYINT      NOT NULL DEFAULT 0 COMMENT '是否首要联系人：每个客户一个，姓名、电话与客户资料的联系人、联系电话（scm_customer.contact / phone）同步',
     birthday    DATE                  DEFAULT NULL COMMENT '生日',
     remark      VARCHAR(255)          DEFAULT NULL COMMENT '备注',
     create_time DATETIME              DEFAULT NULL COMMENT '创建时间',

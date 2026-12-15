@@ -37,6 +37,7 @@ public class ScmCustomer extends BaseEntity implements Searchable {
     private String name;
 
     /** 客户等级，字典 scm_customer_level */
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String level;
 
     /** 价格等级：开单默认价取物料的价格列，0 零售价，1-8 批发价1-8 */
@@ -44,17 +45,27 @@ public class ScmCustomer extends BaseEntity implements Searchable {
     @Max(value = 8, message = "{scm.valid.priceLevelInvalid}")
     private Integer priceLevel;
 
+    /** 联系人：即 CRM 的首要联系人，两边修改时同步（见 {@link com.lemon.erp.modules.scm.event.CustomerContactChangedEvent}） */
     @Size(max = 64, message = "{scm.valid.contactCannotExceedCharacters}")
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String contact;
 
     @Size(max = 32, message = "{scm.valid.contactPhoneCannotExceedCharacters}")
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String phone;
 
     @Size(max = 255, message = "{scm.valid.shippingAddressCannotExceedCharacters}")
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String address;
 
     @Size(max = 32, message = "{scm.valid.taxpayerIdCannotExceedCharacters}")
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String taxNo;
+
+    /** 网站 */
+    @Size(max = 128, message = "{scm.valid.websiteCannotExceedCharacters}")
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String website;
 
     /** 信用额度：审核销售订单时，该客户未完成订单的金额合计不能超过额度；为空不限制 */
     @DecimalMin(value = "0", message = "{scm.valid.creditLimitCannotLess}")
@@ -69,6 +80,7 @@ public class ScmCustomer extends BaseEntity implements Searchable {
     private EnableStatus status;
 
     @Size(max = 255, message = "{scm.valid.remarkCannotExceedCharacters}")
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String remark;
 
     /** 检索列：由编码、名称、联系人、电话计算（{@link SearchKeys}），下拉搜索、列表关键字按它匹配拼音首字母和去掉分隔符的缩写 */

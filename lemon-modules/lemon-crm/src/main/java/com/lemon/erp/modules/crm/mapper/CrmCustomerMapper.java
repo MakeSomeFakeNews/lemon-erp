@@ -16,14 +16,16 @@ public interface CrmCustomerMapper extends BaseMapper<CrmCustomer> {
      *
      * @param ownerId 只看该负责人的客户
      * @param keyword 编码、名称、联系人或电话
+     * @param region  地区（客户主数据 scm_customer.region）
      */
     IPage<CrmCustomer> selectOwnedPage(IPage<CrmCustomer> page, @Param("ownerId") Long ownerId, @Param("keyword") String keyword,
                                        @Param("stage") String stage, @Param("industry") String industry,
-                                       @Param("dueBefore") LocalDateTime dueBefore);
+                                       @Param("region") String region, @Param("dueBefore") LocalDateTime dueBefore);
 
     /** 公海：没有负责人的启用客户（含还没有 CRM 信息的客户） */
     IPage<CrmCustomer> selectPoolPage(IPage<CrmCustomer> page, @Param("keyword") String keyword,
-                                      @Param("stage") String stage, @Param("industry") String industry);
+                                      @Param("stage") String stage, @Param("industry") String industry,
+                                      @Param("region") String region);
 
     /** 客户主数据 + 经营信息，customerId 为客户 ID */
     CrmCustomer selectDetail(@Param("customerId") Long customerId);

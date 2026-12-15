@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.common.result.PageResult;
+import com.lemon.erp.framework.dict.DictLookup;
 import com.lemon.erp.framework.org.UserLookup;
 import com.lemon.erp.framework.security.LoginUser;
 import com.lemon.erp.framework.security.SecurityUtils;
@@ -11,7 +12,6 @@ import com.lemon.erp.framework.security.datascope.DataPermission;
 import com.lemon.erp.modules.crm.dto.LeadConvertRequest;
 import com.lemon.erp.modules.crm.dto.LeadRequest;
 import com.lemon.erp.modules.crm.dto.OpportunityRequest;
-import com.lemon.erp.modules.crm.entity.CrmContact;
 import com.lemon.erp.modules.crm.entity.CrmCustomer;
 import com.lemon.erp.modules.crm.entity.CrmLead;
 import com.lemon.erp.modules.crm.mapper.CrmLeadMapper;
@@ -45,6 +45,7 @@ public class CrmLeadService {
     private final UserLookup userLookup;
     private final DocNoService docNoService;
     private final ScmCustomerService scmCustomerService;
+    private final DictLookup dictLookup;
 
     @DataPermission(table = "crm_lead", deptColumn = "dept_id", userColumn = "owner_id")
     public PageResult<CrmLead> page(long current, long size, String keyword, String status, String source, Long campaignId, Long ownerId) {
@@ -115,7 +116,8 @@ public class CrmLeadService {
     }
 
     /**
-     * 转化为客户：负责人沿用线索负责人，客户阶段为意向客户；可同时生成商机
+     * 转化为客户：公司名称、联系人、电话、地区写入客户主数据（联系人即首要联系人，补充职务、邮箱），
+     * 负责人沿用线索负责人，客户阶段为意向客户；可同时生成商机
      *
      * @return { customerId, opportunityId }
      */
@@ -127,25 +129,18 @@ public class CrmLeadService {
         sc.setName(l.getCompany());
         sc.setContact(l.getContactName());
         sc.setPhone(l.getPhone());
+        // 线索登记后地区字典值可能已停用，停用的不带入客户资料，避免转化失败
+        sc.setRegion(StringUtils.hasText(l.getRegion()) && dictLookup.contains(ScmCustomerService.REGION_DICT, l.getRegion()) ? l.getRegion() : null);
         sc.setLevel(CrmConstants.CUSTOMER_LEVEL_POTENTIAL);
         CrmCustomer ext = new CrmCustomer();
         ext.setOwnerId(l.getOwnerId());
         ext.setDeptId(l.getDeptId());
         ext.setIndustry(l.getIndustry());
         ext.setSource(l.getSource());
-        ext.setRegion(l.getRegion());
         ext.setStage(CustomerStage.INTENT);
         ext.setLastFollowTime(l.getLastFollowTime());
         ext.setClaimTime(l.getOwnerId() == null ? null : LocalDateTime.now());
-        CrmContact contact = null;
-        if (StringUtils.hasText(l.getContactName())) {
-            contact = new CrmContact();
-            contact.setName(l.getContactName());
-            contact.setTitle(l.getTitle());
-            contact.setPhone(l.getPhone());
-            contact.setEmail(l.getEmail());
-        }
-        Long customerId = customerService.createFromLead(sc, ext, contact);
+        Long customerId = customerService.createFromLead(sc, ext, l.getTitle(), l.getEmail());
         leadMapper.update(Wrappers.<CrmLead>lambdaUpdate()
                 .set(CrmLead::getStatus, LeadStatus.CONVERTED)
                 .set(CrmLead::getCustomerId, customerId)

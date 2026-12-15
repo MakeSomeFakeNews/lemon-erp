@@ -14,6 +14,10 @@ public final class CrmConstants {
     public static final BigDecimal SERVICE_TAX_RATE = BigDecimal.valueOf(6);
     /** 客户等级（业务字典 scm_customer_level）内置取值：潜在客户，线索转化的客户使用 */
     public static final String CUSTOMER_LEVEL_POTENTIAL = "POTENTIAL";
+    /** 客户列表的范围参数 scope：我的客户 */
+    public static final String SCOPE_MINE = "mine";
+    /** 客户列表的范围参数 scope：公海（团队客户为 team，按数据权限） */
+    public static final String SCOPE_POOL = "pool";
 
     private CrmConstants() {
     }

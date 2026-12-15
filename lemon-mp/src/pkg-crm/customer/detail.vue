@@ -33,6 +33,8 @@
       <l-cell :label="t('crm.customer.industry')" :value="dictText(dict.crm_industry, c.industry)" />
       <l-cell :label="t('crm.customer.region')" :value="dictText(dict.scm_region, c.region)" />
       <l-cell :label="t('crm.customer.address')" :value="c.address" />
+      <l-cell v-if="c.taxNo" :label="t('crm.customer.taxNo')" :value="c.taxNo" />
+      <l-cell v-if="c.website" :label="t('crm.customer.website')" :value="c.website" />
       <l-cell :label="t('crm.customer.lastFollow')" :value="shortTime(c.lastFollowTime)" />
       <l-cell :label="t('crm.customer.nextFollow')" :value="shortTime(c.nextFollowTime)" />
       <l-cell v-if="c.creditLimit" :label="t('crm.customer.creditLimit')" :value="money(c.creditLimit)" />
