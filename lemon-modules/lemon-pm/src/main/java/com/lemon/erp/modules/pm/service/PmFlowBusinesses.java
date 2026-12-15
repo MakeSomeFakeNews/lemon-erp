@@ -18,7 +18,8 @@ public class PmFlowBusinesses {
                 number("contractAmount", "pm.label.contractAmount"),
                 number("budgetAmount", "pm.label.costBudget"),
                 dict("type", "pm.label.projectType", "pm_project_type"),
-                text("projectCode", "pm.label.projectCode"));
+                text("projectCode", "pm.label.projectCode"))
+                .withRecord("pm_project", PmProjectService.FLOW);
     }
 
     @Bean

@@ -50,6 +50,8 @@
           <template v-if="column.key === 'amount'">{{ formatMoney(record.amount) }}</template>
         </template>
       </a-table>
+      <div class="section-title">{{ $t('fin.io.attachments') }}</div>
+      <AttachmentPanel biz-type="fin_io" :biz-id="detail.id" :editable="userStore.hasPerm(['fin:io:add', 'fin:io:edit', 'fin:io:confirm'])" thumbnails />
     </template>
     <VoucherDetail v-model:open="voucherOpen" :voucher-id="detail?.voucherId" @changed="reload" />
   </SubPage>
@@ -59,6 +61,7 @@
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { message } from 'ant-design-vue'
+import AttachmentPanel from '@/components/AttachmentPanel.vue'
 import DictTag from '@/components/DictTag.vue'
 import SubPage from '@/components/SubPage.vue'
 import VoucherDetail from '@/components/fin/VoucherDetail.vue'
@@ -68,10 +71,12 @@ import { formatMoney } from '@/components/fin/fin'
 import { useDict } from '@/composables/useDict'
 import { FundDirection, IoStatus, VoucherStatus } from '@/constants/enums'
 import { useIoActions } from './useIoActions'
+import { useUserStore } from '@/store/user'
 
 /** 收支单详情：待确认时可修改、确认、删除（由业务单据生成的只能确认）；已确认、凭证未记账时可取消确认 */
 const emit = defineEmits(['edit', 'changed'])
 const { t } = useI18n()
+const userStore = useUserStore()
 useDict('fin_fund_direction', 'fin_io_status', 'fin_io_partner_type', 'fin_settle_method', 'fin_voucher_status', 'fin_bill_source')
 const typeLabel = (d) => (d === FundDirection.IN ? t('fin.io.typeIn') : t('fin.io.typeOut'))
 const columns = [

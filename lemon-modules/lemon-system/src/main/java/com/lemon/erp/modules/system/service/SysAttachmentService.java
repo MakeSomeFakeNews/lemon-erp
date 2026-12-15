@@ -4,7 +4,9 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.common.i18n.Messages;
 import com.lemon.erp.framework.file.FileStorageService;
+import com.lemon.erp.framework.record.AttachmentLookup;
 import com.lemon.erp.framework.record.RecordType;
+import com.lemon.erp.framework.security.SecurityUtils;
 import com.lemon.erp.framework.setting.Setting;
 import com.lemon.erp.framework.setting.SettingService;
 import com.lemon.erp.modules.system.entity.SysAttachment;
@@ -25,11 +27,12 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * 业务附件：上传、列表、下载、删除。权限 = 业务类型登记的功能权限 + 业务记录的数据权限
+ * 业务附件：上传、列表、下载、删除。权限 = 业务类型登记的功能权限 + 业务记录的数据权限；
+ * 单据锁定附件后（{@link RecordType#lockAttachmentsWhen}）仍可追加，只能删除、修改本人上传的附件
  */
 @Service
 @RequiredArgsConstructor
-public class SysAttachmentService {
+public class SysAttachmentService implements AttachmentLookup {
 
     /** 每张单据的附件个数上限 */
     private static final int MAX_PER_BIZ = 50;
@@ -44,8 +47,17 @@ public class SysAttachmentService {
     private final SettingService settings;
 
     public List<SysAttachment> list(String bizType, Long bizId) {
-        checkAccess(bizType, bizId, false);
-        return attachmentMapper.selectByBiz(bizType, bizId);
+        Object record = recordAccessService.checkAttachment(bizType, bizId, false);
+        boolean locked = recordAccessService.type(bizType).attachmentLocked(record);
+        List<SysAttachment> list = attachmentMapper.selectByBiz(bizType, bizId);
+        list.forEach(a -> a.setLocked(locked && !own(a)));
+        return list;
+    }
+
+    @Override
+    public long count(String bizType, long bizId) {
+        return attachmentMapper.selectCount(Wrappers.<SysAttachment>lambdaQuery()
+                .eq(SysAttachment::getBizType, bizType).eq(SysAttachment::getBizId, bizId));
     }
 
     /**
@@ -70,8 +82,7 @@ public class SysAttachmentService {
     @Transactional
     public SysAttachment upload(String bizType, Long bizId, MultipartFile file, String remark) {
         checkAccess(bizType, bizId, true);
-        if (attachmentMapper.selectCount(Wrappers.<SysAttachment>lambdaQuery()
-                .eq(SysAttachment::getBizType, bizType).eq(SysAttachment::getBizId, bizId)) >= MAX_PER_BIZ) {
+        if (count(bizType, bizId) >= MAX_PER_BIZ) {
             throw new BizException("system.error.upAttachmentsPerDocument", MAX_PER_BIZ);
         }
         String name = file.getOriginalFilename();
@@ -99,6 +110,7 @@ public class SysAttachmentService {
         a.setStoragePath(path);
         a.setRemark(normalizeRemark(remark));
         attachmentMapper.insert(a);
+        a.setLocked(false);
         return a;
     }
 
@@ -116,7 +128,7 @@ public class SysAttachmentService {
     @Transactional
     public void delete(Long id) {
         SysAttachment a = get(id);
-        checkAccess(a.getBizType(), a.getBizId(), true);
+        checkModify(a);
         attachmentMapper.deleteById(id);
         String path = a.getStoragePath();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -130,7 +142,7 @@ public class SysAttachmentService {
     /** 修改附件备注（如证件有效期、合同签订日期），权限与上传、删除相同 */
     public void updateRemark(Long id, String remark) {
         SysAttachment a = get(id);
-        checkAccess(a.getBizType(), a.getBizId(), true);
+        checkModify(a);
         attachmentMapper.update(Wrappers.<SysAttachment>lambdaUpdate()
                 .set(SysAttachment::getRemark, normalizeRemark(remark))
                 .eq(SysAttachment::getId, id));
@@ -157,5 +169,17 @@ public class SysAttachmentService {
 
     private void checkAccess(String bizType, Long bizId, boolean write) {
         recordAccessService.checkAttachment(bizType, bizId, write);
+    }
+
+    /** 删除、修改备注：需要上传权限；单据已锁定附件时只能处理本人上传的 */
+    private void checkModify(SysAttachment a) {
+        Object record = recordAccessService.checkAttachment(a.getBizType(), a.getBizId(), true);
+        if (!own(a) && recordAccessService.type(a.getBizType()).attachmentLocked(record)) {
+            throw new BizException("system.error.attachmentLocked", a.getFileName());
+        }
+    }
+
+    private static boolean own(SysAttachment a) {
+        return a.getCreateBy() != null && a.getCreateBy().equals(SecurityUtils.getUserId());
     }
 }

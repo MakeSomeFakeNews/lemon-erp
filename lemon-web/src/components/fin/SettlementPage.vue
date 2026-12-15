@@ -107,6 +107,8 @@
             </template>
           </template>
         </a-table>
+        <div class="attach-title">{{ $t('fin.settlementPage.attachments') }}</div>
+        <AttachmentPanel :biz-type="`fin_${kind}`" :biz-id="detail.id" :editable="userStore.hasPerm([`fin:${kind}:add`, `fin:${kind}:confirm`])" thumbnails />
       </template>
       <template v-if="detail && editable(detail)" #footer>
         <div class="drawer-footer">
@@ -127,6 +129,7 @@ import SubPage from '@/components/SubPage.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { Modal, message } from 'ant-design-vue'
 import { FileAddOutlined, PlusOutlined } from '@ant-design/icons-vue'
+import AttachmentPanel from '@/components/AttachmentPanel.vue'
 import DictTag from '@/components/DictTag.vue'
 import PartnerSelect from '@/components/scm/PartnerSelect.vue'
 import VoucherDetail from './VoucherDetail.vue'
@@ -146,12 +149,14 @@ import { settlementConf } from './settlementConf'
 import { useAction } from '@/composables/useAction'
 
 import { ApproveStatus } from '@/constants/enums'
+import { useUserStore } from '@/store/user'
 /** 收款单 / 付款单，kind = receipt | payment */
 const props = defineProps({
   kind: { type: String, required: true }
 })
 
 const conf = settlementConf(props.kind)
+const userStore = useUserStore()
 useDict('fin_settle_method', 'fin_bill_source', 'sys_approve_status')
 
 // 列宽合计 + 勾选列不超过 1440 宽屏幕的内容区（约 1140px），右侧固定的操作列不遮挡其他列
@@ -259,6 +264,10 @@ function openVoucher(id) {
 </script>
 
 <style scoped>
+.attach-title {
+  margin: 16px 0 8px;
+  font-weight: 500;
+}
 .toolbar {
   display: flex;
   justify-content: space-between;

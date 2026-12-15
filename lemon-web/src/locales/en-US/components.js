@@ -92,7 +92,10 @@ export default {
     tooLarge: '{name} exceeds {n} MB',
     preview: 'Preview',
     editRemark: 'Edit remark',
-    remarkPlaceholder: 'E.g. document expiry date, contract signing date, purpose'
+    remarkPlaceholder: 'E.g. document expiry date, contract signing date, purpose',
+    pasteHint: 'Click here and press {key} + V to paste a screenshot, or drop files here',
+    pending: 'To upload',
+    flushFailed: '{n} attachment(s) failed to upload. You can upload them again in the details'
   },
   icon: {
     search: 'Search icons, e.g. user',

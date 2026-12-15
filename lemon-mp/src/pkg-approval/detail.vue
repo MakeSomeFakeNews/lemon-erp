@@ -25,6 +25,14 @@
       </l-cell>
     </l-card>
 
+    <!-- 单据的附件（报销票据、付款截图等）：图片显示缩略图，点击预览；其他文件点击打开 -->
+    <l-card v-if="files.length" :title="t('approval.attachments')">
+      <view v-if="images.length" class="dt__photos">
+        <image v-for="(img, i) in images" :key="img.id" :src="img.path || ''" mode="aspectFill" class="dt__photo" @click="previewImage(i)" />
+      </view>
+      <l-cell v-for="f in others" :key="f.id" :label="f.fileName" arrow @click="openFile(f)" />
+    </l-card>
+
     <l-card :title="t('approval.records')">
       <view v-for="(r, i) in detail.records" :key="i" class="dt__record">
         <view class="dt__rail">
@@ -130,6 +138,7 @@ import { dictColor, dictText, useDict } from '@/store/dict'
 import { hasPerm, userState } from '@/store/user'
 import { ensureLogin } from '@/utils/session'
 import { shortTime } from '@/utils/format'
+import { downloadAttachment, isImageAttachment, listAttachments, openAttachmentFile } from '@/utils/attachment'
 
 /**
  * 流程实例详情：基本信息、业务信息或表单、审批记录；当前用户有待办时可同意 / 拒绝 / 转交，发起人在审批中可撤回
@@ -175,11 +184,36 @@ async function load() {
     const types = [...new Set((data.business || []).map((b) => b.dictType).filter(Boolean))]
     if (types.length) useDict(...types)
     detail.value = data
+    loadFiles(data)
   } catch {
     // 错误已提示
   } finally {
     uni.hideLoading()
   }
+}
+
+// 单据的附件：审批人没有单据权限也能查看（后端按是否参与审批校验）
+const files = ref([])
+const images = ref([])
+const others = computed(() => files.value.filter((f) => !isImageAttachment(f)))
+async function loadFiles(data) {
+  files.value = []
+  images.value = []
+  if (!data.recordType || !data.recordId) return
+  files.value = (await listAttachments(data.recordType, data.recordId).catch(() => null)) || []
+  images.value = files.value.filter(isImageAttachment).map((f) => ({ id: f.id, path: null }))
+  images.value.forEach(async (img) => (img.path = await downloadAttachment(img.id)))
+}
+function previewImage(index) {
+  const urls = images.value.map((i) => i.path).filter(Boolean)
+  const current = images.value[index]?.path
+  if (current) uni.previewImage({ urls, current })
+}
+async function openFile(f) {
+  uni.showLoading({ title: t('common.loading'), mask: true })
+  const ok = await openAttachmentFile(f)
+  uni.hideLoading()
+  if (!ok) uni.showToast({ title: t('approval.openFailed'), icon: 'none' })
 }
 
 const display = (v) => (v === null || v === undefined || v === '' ? '-' : typeof v === 'object' ? JSON.stringify(v) : String(v))
@@ -263,6 +297,18 @@ function toast(title) {
 </script>
 
 <style lang="scss">
+.dt__photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  padding: 16rpx 0;
+}
+.dt__photo {
+  width: 150rpx;
+  height: 150rpx;
+  border-radius: 8rpx;
+  background: #f5f5f5;
+}
 .dt {
   &__none {
     font-size: 26rpx;

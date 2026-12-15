@@ -6,7 +6,9 @@ import com.lemon.erp.framework.record.RecordType;
 import com.lemon.erp.framework.record.RecordTypeProvider;
 import com.lemon.erp.framework.security.PermissionService;
 import com.lemon.erp.framework.security.datascope.DataScopes;
+import com.lemon.erp.framework.workflow.FlowApi;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -25,6 +27,8 @@ public class SysRecordAccessService {
 
     private final PermissionService permissionService;
     private final List<RecordTypeProvider> providers;
+    /** 工作流模块提供；审批人没有单据查看权限时按是否参与审批判断能否查看附件 */
+    private final ObjectProvider<FlowApi> flowApi;
 
     private volatile Map<String, RecordType> types;
 
@@ -59,10 +63,28 @@ public class SysRecordAccessService {
         check(type, bizId, write ? type.editPerm() : type.viewPerm(), write, what);
     }
 
-    /** 附件的访问校验：业务类型设置了附件单独的权限时按其校验（如员工档案），否则与 {@link #check} 相同 */
-    public void checkAttachment(String bizType, Long bizId, boolean write) {
+    /**
+     * 附件的访问校验：业务类型设置了附件单独的权限时按其校验（如员工档案），否则与 {@link #check} 相同。
+     * 查看时，没有查看权限但参与过单据审批流程（发起、审批、抄送，流程登记了单据类型）的用户也可以查看，不受数据权限限制
+     *
+     * @return 业务记录（loader 的返回值）
+     */
+    public Object checkAttachment(String bizType, Long bizId, boolean write) {
         RecordType type = type(bizType);
-        check(type, bizId, write ? type.attachmentEdit() : type.attachmentView(), write, "system.label.attachments");
+        String perm = write ? type.attachmentEdit() : type.attachmentView();
+        if (!write && bizId != null && !hasAny(perm) && isFlowParticipant(type, bizId)) {
+            Object record = type.loader().apply(bizId);
+            if (record == null) {
+                throw new BizException("system.error.doesNotExistAccessDenied", Messages.get(type.name()));
+            }
+            return record;
+        }
+        return check(type, bizId, perm, write, "system.label.attachments");
+    }
+
+    private boolean isFlowParticipant(RecordType type, long bizId) {
+        FlowApi api = flowApi.getIfAvailable();
+        return api != null && api.isParticipant(type.code(), bizId);
     }
 
     /** 是否有其中一个权限（逗号分隔）；为空表示登录即可 */
@@ -70,7 +92,7 @@ public class SysRecordAccessService {
         return !StringUtils.hasText(perm) || Arrays.stream(perm.split(",")).map(String::trim).anyMatch(permissionService::hasPerm);
     }
 
-    private void check(RecordType type, Long bizId, String perm, boolean write, String what) {
+    private Object check(RecordType type, Long bizId, String perm, boolean write, String what) {
         if (bizId == null) {
             throw new BizException("system.error.unsupportedBusinessType");
         }
@@ -86,5 +108,6 @@ public class SysRecordAccessService {
         if (record == null) {
             throw new BizException("system.error.doesNotExistAccessDenied", Messages.get(type.name()));
         }
+        return record;
     }
 }

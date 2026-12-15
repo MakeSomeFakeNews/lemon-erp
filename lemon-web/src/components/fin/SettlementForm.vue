@@ -125,6 +125,9 @@
       </template>
     </a-table>
     <SettlementAdvances v-model:checked="advanceChecked" :rows="advances" :currency="settleCurrency" :need="advanceNeed" :conf="conf" />
+    <!-- 附件（银行回单、付款截图）：新增时先暂存，保存后上传 -->
+    <div class="attach-title">{{ $t('fin.settlementPage.attachments') }}</div>
+    <AttachmentPanel ref="attachRef" :biz-type="`fin_${kind}`" :biz-id="editId" editable deferred thumbnails />
     <template #footer>
       <div class="drawer-footer">
         <a-button @click="visible = false">{{ $t('common.action.cancel') }}</a-button>
@@ -142,6 +145,7 @@
 import { computed, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import SubPage from '@/components/SubPage.vue'
+import AttachmentPanel from '@/components/AttachmentPanel.vue'
 import DictTag from '@/components/DictTag.vue'
 import PartnerSelect from '@/components/scm/PartnerSelect.vue'
 import CashAccountSelect from '@/components/fin/CashAccountSelect.vue'
@@ -167,6 +171,7 @@ const props = defineProps({
   conf: { type: Object, required: true }
 })
 const emit = defineEmits(['saved'])
+const attachRef = ref()
 const { rules } = useBizRules({ 'fin.settlement.draft': false })
 const draftMode = computed(() => rules['fin.settlement.draft'] === true)
 
@@ -422,6 +427,7 @@ async function submit(confirm) {
       confirm
     }
     const id = editId.value ? (await updateSettlement(props.kind, editId.value, data), editId.value) : await addSettlement(props.kind, data)
+    await attachRef.value?.flush(id)
     const saved = await getSettlement(props.kind, id).catch(() => null)
     message.success(
       saved?.status === ApproveStatus.APPROVING ? props.conf.submitted : saved?.status === ApproveStatus.DRAFT ? t('fin.settlementForm.draftSaved') : props.conf.success
@@ -437,6 +443,10 @@ defineExpose({ open })
 </script>
 
 <style scoped>
+.attach-title {
+  margin: 16px 0 8px;
+  font-weight: 500;
+}
 .pay-bar {
   display: flex;
   align-items: center;

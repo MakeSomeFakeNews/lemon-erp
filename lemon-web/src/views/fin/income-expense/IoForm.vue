@@ -80,6 +80,9 @@
         </template>
       </template>
     </LineItemsTable>
+    <!-- 附件：新建时先暂存，保存后上传；修改时直接上传 -->
+    <div class="section-title attach-title">{{ $t('fin.io.attachments') }}</div>
+    <AttachmentPanel ref="attachRef" biz-type="fin_io" :biz-id="form.id" editable deferred thumbnails />
   </FormDrawer>
 </template>
 
@@ -87,6 +90,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PlusOutlined } from '@ant-design/icons-vue'
+import AttachmentPanel from '@/components/AttachmentPanel.vue'
 import FormDrawer from '@/components/FormDrawer.vue'
 import LineItemsTable from '@/components/common/LineItemsTable.vue'
 import CashAccountSelect from '@/components/fin/CashAccountSelect.vue'
@@ -135,6 +139,7 @@ const rules = {
   docDate: [{ required: true, message: t('fin.io.dateRequired') }],
   accountId: [{ required: true, message: t('fin.io.accountRequired') }]
 }
+const attachRef = ref()
 const drawer = useFormDrawer({
   emptyForm: () => ({
     id: undefined, docDate: today(), ticketNo: '', partnerType: undefined, partnerId: undefined, partnerName: '', partnerLabel: undefined,
@@ -161,9 +166,10 @@ const drawer = useFormDrawer({
       items: d.items.map((i) => ({ key: rowKey(), categoryId: i.categoryId, amount: Number(i.amount), remark: i.remark || '' }))
     }
   },
-  create: async (data) => emit('saved', await addIo(data)),
-  update: async (id, data) => {
-    await updateIo(id, data)
+  create: addIo,
+  update: updateIo,
+  afterSave: async (id) => {
+    await attachRef.value?.flush(id)
     emit('saved', id)
   },
   toPayload: (f) => ({
@@ -229,6 +235,10 @@ defineExpose({
 }
 .section-title {
   font-weight: 500;
+}
+.attach-title {
+  display: block;
+  margin: 16px 0 8px;
 }
 .total {
   font-size: 16px;

@@ -264,6 +264,7 @@ export default {
     over90: '90 天以上'
   },
   settlementPage: {
+    attachments: '附件（银行回单、付款截图等）',
     noteMethodHint: '{label}（由票据业务自动生成）',
     receipt: {
       partner: '客户',
@@ -804,6 +805,8 @@ export default {
     skipped: '{n} 条流水号重复，已跳过'
   },
   claim: {
+    attachments: '附件（发票、车票等票据照片或截图，可多张）',
+    attachmentRequired: '（提交审批时必须上传）',
     keywordPh: '单号、报销人或事由',
     mine: '只看我的',
     add: '新增报销',
@@ -848,6 +851,7 @@ export default {
     paid: '已付款，凭证已生成'
   },
   advance: {
+    attachments: '附件（银行回单、付款截图等）',
     keywordPh: '单号或备注',
     onlyOpen: '只看有余额的',
     tipReceipt: '收到客户预付的款项登记为预收（借 银行存款 / 贷 预收账款）；开出应收单后在这里冲抵（借 预收账款 / 贷 应收账款）。',
@@ -1350,6 +1354,7 @@ export default {
     rateRequired: '请填写提成比例'
   },
   loan: {
+    attachments: '附件（借款依据、付款截图等）',
     addLoan: '新增借款',
     outstanding: '未还',
     confirmDelete: '删除借款单 {no}？',
@@ -1820,6 +1825,7 @@ export default {
     sent: '已发送，供应商可在门户确认'
   },
   transfer: {
+    attachments: '附件（转账回单、截图等）',
     keywordPh: '单号、票据号码、备注',
     add: '新增调拨',
     confirmDelete: '删除 {no}？生成的凭证（须未审核）一并删除',
@@ -1964,6 +1970,7 @@ export default {
     amountRequired: '请填写冲账金额'
   },
   io: {
+    attachments: '附件（发票、收据、付款截图等）',
     docsTab: '收支单',
     summaryTab: '收支汇总',
     categoryTab: '收支类别',

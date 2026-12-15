@@ -64,7 +64,7 @@
     </a-card>
 
     <!-- 登记 -->
-    <a-modal v-model:open="createOpen" :title="conf.addLabel" :confirm-loading="saving" @ok="submit">
+    <a-modal v-model:open="createOpen" :title="conf.addLabel" :confirm-loading="saving" destroy-on-close @ok="submit">
       <a-form ref="formRef" :model="form" layout="vertical">
         <a-form-item :label="conf.partnerLabel" name="partnerId" :rules="[{ required: true, message: $t('common.rule.requiredSelect', { name: conf.partnerLabel }) }]">
           <PartnerSelect v-model:value="form.partnerId" :type="conf.partner" />
@@ -104,6 +104,9 @@
         </a-row>
         <a-form-item :label="$t('common.field.remark')" name="remark">
           <a-input v-model:value="form.remark" :maxlength="255" :placeholder="$t('fin.advance.remarkPh')" />
+        </a-form-item>
+        <a-form-item :label="$t('fin.advance.attachments')">
+          <AttachmentPanel ref="attachRef" biz-type="fin_advance" editable deferred thumbnails />
         </a-form-item>
       </a-form>
     </a-modal>
@@ -183,6 +186,8 @@
             </template>
           </template>
         </a-table>
+        <div class="section-title block-title">{{ $t('fin.advance.attachments') }}</div>
+        <AttachmentPanel biz-type="fin_advance" :biz-id="detail.id" :editable="userStore.hasPerm('fin:advance:add')" thumbnails />
       </template>
     </SubPage>
 
@@ -196,6 +201,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import { InteractionOutlined, PlusOutlined } from '@ant-design/icons-vue'
+import AttachmentPanel from '@/components/AttachmentPanel.vue'
 import DictTag from '@/components/DictTag.vue'
 import PartnerSelect from '@/components/scm/PartnerSelect.vue'
 import CashAccountSelect from '@/components/fin/CashAccountSelect.vue'
@@ -287,12 +293,14 @@ async function refreshRate() {
   const rate = await fetchRate(f.currency, f.advanceDate)
   if (rate != null) f.exchangeRate = rate
 }
+const attachRef = ref()
 async function submit() {
   await formRef.value.validate()
   saving.value = true
   try {
     const f = form.value
-    await addAdvance({ ...f, remark: f.remark || null, exchangeRate: isForeign(f.currency) ? f.exchangeRate : null })
+    const id = await addAdvance({ ...f, remark: f.remark || null, exchangeRate: isForeign(f.currency) ? f.exchangeRate : null })
+    await attachRef.value?.flush(id)
     message.success(t('fin.advance.created'))
     createOpen.value = false
     load()

@@ -19,6 +19,8 @@ export default {
   currentNode: 'Current step',
   result: 'Result',
   business: 'Business information',
+  attachments: 'Attachments',
+  openFailed: 'Failed to open the attachment',
   form: 'Request',
   noForm: 'No form data',
   records: 'Approval history',

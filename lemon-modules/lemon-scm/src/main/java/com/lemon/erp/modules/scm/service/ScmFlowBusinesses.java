@@ -18,7 +18,8 @@ public class ScmFlowBusinesses {
         return FlowBusiness.of("scm_purchase_order", "scm.label.purchaseOrderApproval",
                 number("amount", "scm.label.orderAmount"),
                 number("wholeDiscount", "scm.label.flowWholeDiscount"),
-                text("orderNo", "scm.label.orderNo"));
+                text("orderNo", "scm.label.orderNo"))
+                .withRecord("scm_purchase", ScmOrderService.flowOf(OrderKind.PURCHASE));
     }
 
     /** 变量与 {@link ScmPurchaseContractService#submit} 发起时传入的一致 */
@@ -42,7 +43,8 @@ public class ScmFlowBusinesses {
                 number("lineDiscount", "scm.label.flowLineDiscount"),
                 number("belowMinPrice", "scm.label.flowBelowMinPrice"),
                 number("belowCost", "scm.label.flowBelowCost"),
-                text("orderNo", "scm.label.orderNo"));
+                text("orderNo", "scm.label.orderNo"))
+                .withRecord("scm_sales", ScmOrderService.flowOf(OrderKind.SALES));
     }
 
     @Bean

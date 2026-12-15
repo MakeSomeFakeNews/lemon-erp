@@ -19,6 +19,8 @@ export default {
   currentNode: '当前节点',
   result: '处理结果',
   business: '业务信息',
+  attachments: '附件',
+  openFailed: '附件打开失败',
   form: '申请内容',
   noForm: '没有表单数据',
   records: '审批记录',

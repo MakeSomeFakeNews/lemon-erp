@@ -39,7 +39,7 @@ import java.util.Map;
 public class FinLoanService {
 
     public static final String PROCESS_KEY = "fin_loan";
-    private static final ApprovalFlow FLOW = new ApprovalFlow(PROCESS_KEY, "fin_loan:");
+    static final ApprovalFlow FLOW = new ApprovalFlow(PROCESS_KEY, "fin_loan:");
 
     private final FinLoanMapper loanMapper;
     private final FinLoanRepayMapper repayMapper;

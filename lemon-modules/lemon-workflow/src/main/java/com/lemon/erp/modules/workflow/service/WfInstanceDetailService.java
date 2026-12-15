@@ -76,7 +76,9 @@ public class WfInstanceDetailService {
         List<Comment> comments = taskService.getProcessInstanceComments(processInstanceId);
         List<WfCopy> copies = copyService.listByInstance(processInstanceId);
         Long userId = SecurityUtils.getUserId();
-        checkViewable(instance, tasks, comments, copies, userId);
+        if (!viewable(instance, tasks, comments, copies, userId)) {
+            throw new BizException(R.FORBIDDEN, "workflow.error.noPermissionViewProcess");
+        }
 
         FlowDefinitionMeta meta = metaService.get(instance.getProcessDefinitionId());
         FlowDesign design = meta.design();
@@ -86,6 +88,7 @@ public class WfInstanceDetailService {
                 .filter(t -> t.getEndTime() == null && String.valueOf(userId).equals(t.getAssignee()))
                 .map(HistoricTaskInstance::getId).findFirst().orElse(null);
         FlowStatus status = FlowStatus.of(instance.getBusinessStatus());
+        FlowBusiness business = business(instance.getProcessDefinitionKey());
         boolean running = status == FlowStatus.RUNNING;
 
         return new InstanceDetail(instance.getId(), instance.getName(), instance.getProcessDefinitionKey(),
@@ -93,23 +96,49 @@ public class WfInstanceDetailService {
                 toLocalDateTime(instance.getStartTime()), toLocalDateTime(instance.getEndTime()),
                 design.form(), formData(processInstanceId, design.form()),
                 businessData(processInstanceId, instance.getProcessDefinitionKey()), businessVariables(instance.getProcessDefinitionKey()),
+                business == null || business.recordId(instance.getBusinessKey()) == null ? null : business.recordType(),
+                business == null ? null : business.recordId(instance.getBusinessKey()),
                 design.flow(),
                 nodeStatus(processInstanceId, meta, tasks), records(instance, meta, tasks, comments, copies, names),
                 todoTaskId, running && userId.equals(startUserId));
     }
 
     /** 发起人、审批人（含转交过的）、抄送人、有流程管理权限的用户可以查看 */
-    private void checkViewable(HistoricProcessInstance instance, List<HistoricTaskInstance> tasks,
-                               List<Comment> comments, List<WfCopy> copies, Long userId) {
+    private boolean viewable(HistoricProcessInstance instance, List<HistoricTaskInstance> tasks,
+                             List<Comment> comments, List<WfCopy> copies, Long userId) {
         String uid = String.valueOf(userId);
-        boolean viewable = uid.equals(instance.getStartUserId())
+        return uid.equals(instance.getStartUserId())
                 || tasks.stream().anyMatch(t -> uid.equals(t.getAssignee()))
                 || comments.stream().anyMatch(c -> uid.equals(c.getUserId()))
                 || copies.stream().anyMatch(c -> userId.equals(c.getUserId()))
                 || permissionService.hasPerm(VIEW_ALL_PERM);
-        if (!viewable) {
-            throw new BizException(R.FORBIDDEN, "workflow.error.noPermissionViewProcess");
+    }
+
+    /**
+     * 当前用户能否查看单据的某个审批流程（与流程详情的查看范围一致），用于审批人查看单据的附件。
+     * 只判断登记了单据类型（{@link FlowBusiness#withRecord}）的流程
+     */
+    public boolean isParticipant(String recordType, long recordId) {
+        Long userId = SecurityUtils.getUserId();
+        for (FlowBusiness b : businesses) {
+            if (b.recordType() == null || !b.recordType().equals(recordType)) {
+                continue;
+            }
+            for (HistoricProcessInstance instance : historyService.createHistoricProcessInstanceQuery()
+                    .processDefinitionKey(b.processKey()).processInstanceBusinessKey(b.keyPrefix() + recordId)
+                    .processInstanceTenantId(FlowTenant.current()).list()) {
+                String id = instance.getId();
+                if (viewable(instance, historyService.createHistoricTaskInstanceQuery().processInstanceId(id).list(),
+                        taskService.getProcessInstanceComments(id), copyService.listByInstance(id), userId)) {
+                    return true;
+                }
+            }
         }
+        return false;
+    }
+
+    private FlowBusiness business(String processKey) {
+        return businesses.stream().filter(b -> b.processKey().equals(processKey)).findFirst().orElse(null);
     }
 
     /** 业务单据的流程：全部业务变量的定义（名称按请求语言翻译），不是业务单据的流程返回空列表 */

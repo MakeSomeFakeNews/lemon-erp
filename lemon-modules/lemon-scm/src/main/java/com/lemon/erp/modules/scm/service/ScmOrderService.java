@@ -429,7 +429,7 @@ public class ScmOrderService {
     }
 
     /** 订单的审批流程按订单种类区分，业务标识前缀相同 */
-    private static ApprovalFlow flowOf(OrderKind kind) {
+    static ApprovalFlow flowOf(OrderKind kind) {
         return new ApprovalFlow(kind.getProcessKey(), BUSINESS_KEY_PREFIX);
     }
 

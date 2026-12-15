@@ -59,6 +59,7 @@ const running = ref(false)
 const startedAt = ref(0)
 const hasImages = ref(false)
 const result = ref(null)
+let lastFiles = []
 
 function openModal() {
   result.value = null
@@ -72,6 +73,7 @@ async function run() {
     return
   }
   const { text, files } = input.collect()
+  lastFiles = files
   hasImages.value = files.some((f) => f.type.startsWith('image/'))
   running.value = true
   startedAt.value = Date.now()
@@ -84,7 +86,8 @@ async function run() {
 }
 
 function fill() {
-  emit('result', result.value)
+  // 附带识别用的文件：报销等单据可把票据图片保存为附件
+  emit('result', { ...result.value, files: lastFiles })
   open.value = false
 }
 </script>
