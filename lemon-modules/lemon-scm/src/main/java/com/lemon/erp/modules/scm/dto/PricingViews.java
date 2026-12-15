@@ -89,4 +89,27 @@ public final class PricingViews {
     /** 价格参考的查询条件 */
     public record ReferenceQuery(Long materialId, Long partnerId, String keyword, LocalDate start, LocalDate end, int limit) {
     }
+
+    /**
+     * 价格管控检查（订单、开单页面提示用）：单价为行折扣后、本位币、基本单位的含税单价
+     *
+     * @param items 各行，赠品不传
+     */
+    public record PriceCheckRequest(Long customerId, @jakarta.validation.constraints.NotNull java.util.List<PriceCheckLine> items) {
+    }
+
+    public record PriceCheckLine(Long materialId, BigDecimal qty, BigDecimal price, BigDecimal taxRate) {
+    }
+
+    /**
+     * 一项超限
+     *
+     * @param index   对应请求中的行（从 0 开始）
+     * @param kind    MIN_PRICE 低于最低售价 / COST 低于成本价
+     * @param mode    控制方式 WARN / BLOCK / APPROVE
+     * @param exempt  当前用户有豁免权限（不受控制）
+     * @param message 说明（成本价只对有「查看成本」权限的人员显示金额）
+     */
+    public record PriceCheckRow(int index, String kind, String mode, boolean exempt, String message) {
+    }
 }

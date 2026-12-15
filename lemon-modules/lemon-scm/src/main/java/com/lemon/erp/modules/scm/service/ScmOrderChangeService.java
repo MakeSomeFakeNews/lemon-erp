@@ -272,7 +272,10 @@ public class ScmOrderChangeService {
         if (items.isEmpty()) {
             throw new BizException("scm.error.orderMustHaveLeastOneLine");
         }
+        refreshWeightsAndDiscounts(items, changes);
         orderMapper.update(Wrappers.<ScmOrder>lambdaUpdate()
+                .set(ScmOrder::getLineDiscount, Decimals.sum(items, i -> Decimals.nz(i.getDiscountAmount())))
+                .set(ScmOrder::getTotalWeight, Decimals.sum(items, i -> Decimals.nz(i.getWeight())))
                 .set(ScmOrder::getTotalQty, Decimals.sum(items, ScmOrderItem::getQty))
                 .set(ScmOrder::getTotalAmount, Decimals.sum(items, ScmOrderItem::getAmount))
                 .set(ScmOrder::getTaxAmount, Decimals.sum(items, ScmOrderItem::getTaxAmount))
@@ -340,6 +343,47 @@ public class ScmOrderChangeService {
     }
 
     /** 数量、优惠前单价都没有变化（只改交期） */
+    /**
+     * 变更生效后重算行重量（数量变化）和改了数量 / 单价的行的行折扣额：原价（折前单价）不变，
+     * 折扣额 = round2(数量 × 原价) − 优惠前金额（行金额 + 整单优惠分摊），不小于 0；没有行折扣的行不处理
+     *
+     * @param items 变更后的订单行（会更新其中的重量、折扣字段）
+     */
+    private void refreshWeightsAndDiscounts(List<ScmOrderItem> items, List<ScmOrderChangeItem> changes) {
+        Set<Long> touched = new HashSet<>();
+        changes.forEach(ci -> {
+            if (ci.getOrderItemId() != null) {
+                touched.add(ci.getOrderItemId());
+            }
+        });
+        Map<Long, WmsMaterial> materials = materialService.mapByIds(items.stream().map(ScmOrderItem::getMaterialId).distinct().toList());
+        for (ScmOrderItem item : items) {
+            BigDecimal weight = ScmOrderAssembler.weightOf(item.getQty(), materials.get(item.getMaterialId()));
+            BigDecimal discount = Decimals.nz(item.getDiscountAmount());
+            BigDecimal rate = item.getDiscountRate();
+            if (touched.contains(item.getId()) && discount.signum() > 0 && item.getOrigPrice() != null) {
+                BigDecimal gross = com.lemon.erp.modules.scm.model.ScmConstants.amount(item.getQty(), item.getOrigPrice());
+                discount = gross.subtract(item.getAmount().add(Decimals.nz(item.getDiscountShare())));
+                if (discount.signum() < 0) {
+                    discount = BigDecimal.ZERO;
+                }
+                rate = gross.signum() == 0 || discount.signum() == 0 ? null
+                        : discount.multiply(Decimals.HUNDRED).divide(gross, 2, java.math.RoundingMode.HALF_UP);
+            }
+            if (weight.compareTo(Decimals.nz(item.getWeight())) == 0 && discount.compareTo(Decimals.nz(item.getDiscountAmount())) == 0) {
+                continue;
+            }
+            item.setWeight(weight);
+            item.setDiscountAmount(discount);
+            item.setDiscountRate(rate);
+            orderItemMapper.update(Wrappers.<ScmOrderItem>lambdaUpdate()
+                    .set(ScmOrderItem::getWeight, weight)
+                    .set(ScmOrderItem::getDiscountAmount, discount)
+                    .set(ScmOrderItem::getDiscountRate, rate)
+                    .eq(ScmOrderItem::getId, item.getId()));
+        }
+    }
+
     private static boolean unchanged(ScmOrderChangeItem ci, ScmOrderItem item) {
         return ci.getNewQty().compareTo(item.getQty()) == 0 && ci.getNewPrice().compareTo(OrderLineAmounts.grossPrice(item)) == 0;
     }

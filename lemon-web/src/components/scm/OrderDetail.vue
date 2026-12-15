@@ -34,6 +34,10 @@
             {{ detail.currency }} @{{ Number(detail.exchangeRate) }}
             <span class="sub-text">（≈ ¥{{ formatMoney(Number(detail.totalAmount) * Number(detail.exchangeRate || 0)) }}）</span>
           </a-descriptions-item>
+          <a-descriptions-item v-if="Number(detail.lineDiscount)" :label="$t('scm.lineDiscount.lineTotal')">
+            {{ symbol }}{{ formatMoney(detail.lineDiscount) }}
+          </a-descriptions-item>
+          <a-descriptions-item v-if="Number(detail.totalWeight)" :label="$t('scm.weight.totalTitle')">{{ formatWeight(detail.totalWeight) }}</a-descriptions-item>
           <a-descriptions-item v-if="Number(detail.discountAmount) || Number(detail.rebateAmount) || Number(detail.wholeDiscount)" :label="$t('scm.order.discount')">
             <span v-if="Number(detail.discountAmount)">{{ $t('scm.order.promotionAmount', { amount: symbol + formatMoney(detail.discountAmount) }) }}</span>
             <span v-if="Number(detail.discountAmount) && Number(detail.rebateAmount)">{{ $t('scm.order.comma') }}</span>
@@ -89,19 +93,28 @@
 
         <a-tabs v-model:active-key="tab" size="small">
           <a-tab-pane key="items" :tab="$t('scm.order.tabItems')">
-            <a-table row-key="id" size="small" :columns="itemColumns" :data-source="detail.items" :pagination="false" :scroll="{ x: 950 }">
+            <a-table row-key="id" size="small" :columns="itemColumns" :data-source="detail.items" :pagination="false" :scroll="{ x: 1060 }">
               <template #bodyCell="{ column, record }">
                 <template v-if="column.key === 'material'">
                   <div>{{ record.materialCode }} {{ record.materialName }}</div>
                   <div class="sub-text">{{ record.spec }}</div>
                 </template>
-                <template v-else-if="column.key === 'qty'">{{ qtyText(record) }}</template>
+                <template v-else-if="column.key === 'qty'">
+                  {{ qtyText(record) }}
+                  <div v-if="Number(record.weight)" class="sub-text">{{ $t('scm.weight.line', { weight: formatWeight(record.weight) }) }}</div>
+                </template>
+                <template v-else-if="column.key === 'discount'">
+                  <template v-if="Number(record.discountAmount)">
+                    <div>{{ symbol }}{{ formatMoney(record.discountAmount) }}</div>
+                    <div v-if="Number(record.discountRate)" class="sub-text">{{ Number(record.discountRate) }}%</div>
+                  </template>
+                </template>
                 <template v-else-if="column.key === 'price'">
                   <!-- 整单优惠只在合计处扣减：明细显示优惠前的单价；划线价只表示促销、返利抵扣 -->
                   <div>{{ symbol }}{{ formatMoney(grossPrice(record)) }}</div>
                   <div v-if="record.gift" class="sub-text"><a-tag color="magenta">{{ $t('scm.order.gift') }}</a-tag>{{ record.promotionName }}</div>
                   <div v-else-if="promoted(record)" class="sub-text">
-                    <del>{{ symbol }}{{ formatMoney(record.origPrice) }}</del> {{ record.promotionName || $t('scm.order.discountAllocation') }}
+                    <del>{{ symbol }}{{ formatMoney(record.origPrice) }}</del> {{ record.promotionName || (Number(record.discountAmount) ? $t('scm.lineDiscount.title') : $t('scm.order.discountAllocation')) }}
                   </div>
                   <div v-if="hasUnit(record)" class="sub-text">{{ $t('scm.order.perUnit', { unit: record.unitName, price: symbol + formatMoney(grossPrice(record) * record.unitRatio) }) }}</div>
                   <div class="sub-text">{{ $t('scm.order.taxRateValue', { rate: Number(record.taxRate) }) }}</div>
@@ -224,6 +237,7 @@ import { useUserStore } from '@/store/user'
 import { formatQty } from '@/components/wms/wms'
 import { ORDER_KINDS, TRADE_KINDS, formatMoney, grossAmount, grossPrice, netQty } from './scm'
 import { materialColumns, printDocs } from '@/utils/print'
+import { formatWeight } from './lineDiscount'
 
 import { OrderSource, OrderStatus } from '@/constants/enums'
 /**
@@ -247,6 +261,7 @@ const itemColumns = [
   { title: t('scm.order.material'), key: 'material', width: 240 },
   { title: t('common.field.quantity'), key: 'qty', width: 150, align: 'right' },
   { title: t('scm.order.taxPrice'), key: 'price', width: 170, align: 'right' },
+  { title: t('scm.lineDiscount.title'), key: 'discount', width: 110, align: 'right' },
   { title: t('scm.order.totalAmount'), key: 'amount', width: 130, align: 'right' },
   { title: t('scm.order.deliveryDate'), dataIndex: 'deliveryDate', width: 120 },
   { title: t('scm.order.progress'), key: 'progress', width: 200 },
@@ -293,19 +308,26 @@ function print() {
       [t('scm.order.deliveryDate'), d.deliveryDate],
       [c.warehouseLabel, d.warehouseName],
       ...(d.invoiceKind ? [[t('print.name.invoiceKind'), findDict(invoiceKinds.scm_invoice_kind, d.invoiceKind)?.label || d.invoiceKind]] : []),
+      ...(Number(d.lineDiscount) ? [[t('print.name.lineDiscount'), `${currencySymbol(d.currency)}${formatMoney(d.lineDiscount)}`]] : []),
       ...(Number(d.wholeDiscount) ? [[t('print.name.grossTotal'), `${currencySymbol(d.currency)}${formatMoney(grossTotal.value)}`],
         [t('scm.wholeDiscount.label'), `${currencySymbol(d.currency)}${formatMoney(d.wholeDiscount)}`]] : []),
       [Number(d.wholeDiscount) ? t('print.name.discountedTotal') : t('scm.order.totalAmount'), `${currencySymbol(d.currency)}${formatMoney(d.totalAmount)}`],
       [t('scm.order.taxAmount'), `${currencySymbol(d.currency)}${formatMoney(d.taxAmount)}`],
+      ...(Number(d.totalWeight) ? [[t('print.name.totalWeight'), formatWeight(d.totalWeight)]] : []),
       ...(isForeign(d.currency) ? [[t('scm.order.currencyRate'), `${d.currency} @${Number(d.exchangeRate)}`]] : []),
       ...(d.version > 1 ? [[t('scm.order.version'), `V${d.version}`]] : [])
     ],
     columns: [
       ...materialColumns(),
       { title: t('common.field.quantity'), value: qtyText, align: 'right' },
+      // 行折扣（issue #160）：原价、折扣率、折扣额，没有行折扣的行为空
+      { title: t('print.name.origPrice'), value: (r) => (Number(r.discountAmount) ? formatMoney(r.origPrice) : ''), align: 'right' },
+      { title: t('print.name.discountRate'), value: (r) => (Number(r.discountAmount) && Number(r.discountRate) ? `${Number(r.discountRate)}%` : ''), align: 'right' },
+      { title: t('print.name.discountAmount'), value: (r) => (Number(r.discountAmount) ? formatMoney(r.discountAmount) : ''), align: 'right' },
       { title: t('scm.order.taxPrice'), value: (r) => formatMoney(grossPrice(r)), align: 'right' },
       { title: t('scm.order.taxRate'), value: (r) => `${Number(r.taxRate)}%`, align: 'right' },
       { title: t('scm.order.totalAmount'), key: 'amount', value: (r) => formatMoney(grossAmount(r)), align: 'right' },
+      { title: t('print.name.weight'), value: (r) => (Number(r.weight) ? formatWeight(r.weight) : ''), align: 'right' },
       { title: t('scm.order.deliveryDate'), key: 'deliveryDate' }
     ],
     rows: d.items,
@@ -424,7 +446,7 @@ const actions = computed(() => {
       run: () => confirmAction(t('scm.order.withdrawTitle'), t('scm.order.withdrawContent'), withdrawOrder, t('scm.order.withdrawn'))
     })
   }
-  if (!direct && d.status === OrderStatus.APPROVED && can(`${k}:approve`)) {
+  if (!direct && d.status === OrderStatus.APPROVED && can(`${k}:unapprove`)) {
     list.push({
       key: 'unapprove',
       label: t('common.action.unaudit'),

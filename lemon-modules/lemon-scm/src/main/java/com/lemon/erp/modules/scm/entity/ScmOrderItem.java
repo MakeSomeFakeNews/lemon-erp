@@ -72,8 +72,21 @@ public class ScmOrderItem extends BaseEntity {
     /** 录入单位的换算率：1 录入单位 = unitRatio 基本单位 */
     private BigDecimal unitRatio;
 
-    /** 原价（促销、返利抵扣前的含税单价），没有优惠时为空 */
+    /** 原价（行折扣、促销、返利抵扣前的含税单价），没有优惠时为空 */
     private BigDecimal origPrice;
+
+    /** 行折扣率（%，如 10 表示优惠 10%），没有行折扣时为空 */
+    private BigDecimal discountRate;
+
+    /** 行折扣额（含税，订单币种）：round2(数量 × 原价) − round2(数量 × 折后单价)，没有时为 0 */
+    private BigDecimal discountAmount;
+
+    /** 行重量（千克）= 数量 × 物料单位重量，保存时计算 */
+    private BigDecimal weight;
+
+    /** 折后单价：行折扣后、促销和整单优惠前（只在保存时计算，用于价格控制） */
+    @TableField(exist = false)
+    private BigDecimal netPrice;
 
     /** 应用的折扣促销 / 赠品来源的买赠促销 */
     private Long promotionId;

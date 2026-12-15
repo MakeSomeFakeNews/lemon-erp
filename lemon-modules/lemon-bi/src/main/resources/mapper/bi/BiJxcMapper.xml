@@ -53,6 +53,8 @@
 
     <!-- 本行分摊的整单优惠（不含税）：含税的分摊额按行税率折算、每行舍入到分（issue #93），各层合计都由行累加、彼此一致；货款（优惠前，不含税）= 不含税金额 + 本项 -->
     <sql id="lineDiscount">ROUND(i.discount_share * 100 / (100 + i.tax_rate), 2)</sql>
+    <!-- 明细行折扣（不含税，issue #160）：只用于查看，货款、净额已是行折扣后的金额 -->
+    <sql id="itemLineDiscount">ROUND(i.discount_amount * 100 / (100 + i.tax_rate), 2)</sql>
     <sql id="lineGoods">(i.amount - i.tax_amount + <include refid="lineDiscount"/>)</sql>
 
     <!-- 销售成本单价：实时出库成本 → 期间核算单价 → 参考成本价 -->
@@ -108,6 +110,7 @@
         SUM(CASE WHEN d.kind = <include refid="fwdKind"/> THEN 0 ELSE <include refid="lineGoods"/> END) AS "returnAmount",
         SUM(<include refid="sign"/> * <include refid="lineDiscount"/>) AS "discount",
         SUM(<include refid="sign"/> * i.discount_share) AS "discountTaxed",
+        SUM(<include refid="sign"/> * <include refid="itemLineDiscount"/>) AS "lineDiscount",
         SUM(<include refid="sign"/> * (i.amount - i.tax_amount)) AS "netAmount",
         SUM(<include refid="sign"/> * i.amount) AS "taxedAmount",
         <choose>
@@ -179,6 +182,7 @@
                <include refid="sign"/> * i.amount AS "taxedAmount",
                <include refid="sign"/> * <include refid="lineDiscount"/> AS "discount",
                <include refid="sign"/> * i.discount_share AS "discountTaxed",
+               <include refid="sign"/> * <include refid="itemLineDiscount"/> AS "lineDiscount",
                <if test="sales">
                    <include refid="sign"/> * i.qty * <include refid="saleUnitCost"/> AS "cost",
                    CASE WHEN fc.amount IS NULL AND mc.unit_cost IS NULL THEN 0 ELSE 1 END AS "costed",

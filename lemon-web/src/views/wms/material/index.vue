@@ -14,6 +14,9 @@
           <a-form-item :label="$t('pricing.goods.brand')" name="brand">
             <a-select v-model:value="query.brand" :placeholder="$t('common.placeholder.all')" allow-clear :options="toOptions(dict.wms_material_brand)" />
           </a-form-item>
+          <a-form-item :label="$t('wms.material.productType')" name="productType">
+            <a-select v-model:value="query.productType" :placeholder="$t('common.placeholder.all')" allow-clear :options="toOptions(dict.wms_product_type)" />
+          </a-form-item>
           <a-form-item :label="$t('common.field.status')" name="status">
             <a-select v-model:value="query.status" :placeholder="$t('common.placeholder.all')" allow-clear :options="toOptions(dict.sys_common_status, true)" />
           </a-form-item>
@@ -97,6 +100,10 @@
             <template v-else-if="column.key === 'brand'">
               <DictTag type="wms_material_brand" :value="record.brand" />
             </template>
+            <template v-else-if="column.key === 'productType'">
+              <DictTag type="wms_product_type" :value="record.productType" />
+            </template>
+            <template v-else-if="column.key === 'weight'">{{ qty(record.weight, 6) }}</template>
             <template v-else-if="column.priceLevel != null">{{ record[column.key] == null ? '-' : price(record[column.key]) }}</template>
             <template v-else-if="column.key === 'tracking'">
               <a-tag v-if="record.batchEnabled === 1" color="blue" :bordered="false">{{ $t('wms.common.batch') }}</a-tag>
@@ -182,6 +189,24 @@
                   :options="toOptions(dict.wms_material_brand)"
                   :disabled="basicReadonly"
                 />
+              </a-form-item>
+            </a-col>
+            <a-col :xs="24" :sm="colSpan">
+              <a-form-item :label="$t('wms.material.productType')" name="productType">
+                <a-select
+                  v-model:value="form.productType"
+                  :placeholder="$t('wms.common.optional')"
+                  allow-clear
+                  show-search
+                  option-filter-prop="label"
+                  :options="toOptions(dict.wms_product_type)"
+                  :disabled="basicReadonly"
+                />
+              </a-form-item>
+            </a-col>
+            <a-col :xs="24" :sm="colSpan">
+              <a-form-item :label="$t('wms.material.weight')" name="weight" :extra="$t('wms.material.weightTip')">
+                <a-input-number v-model:value="form.weight" :min="0" :precision="6" addon-after="kg" class="full" :placeholder="$t('wms.common.optional')" :disabled="basicReadonly" />
               </a-form-item>
             </a-col>
             <a-col :xs="24" :sm="colSpan">
@@ -492,7 +517,7 @@ import { toOptions } from '@/utils/dict'
 import CustomFieldsForm from '@/components/common/CustomFieldsForm.vue'
 import { useCustomColumns, useCustomFields } from '@/composables/useCustomFields'
 import { PRICE_FIELDS, usePriceLevels } from '@/components/wms/priceLevels'
-import { price } from '@/utils/number'
+import { price, qty } from '@/utils/number'
 import PriceLevelModal from './PriceLevelModal.vue'
 import MaterialImagesModal from './MaterialImagesModal.vue'
 import MaterialTrackingModal from './MaterialTrackingModal.vue'
@@ -521,7 +546,7 @@ watch(showCategory, (v) => savePref('material-page:show-category', v))
 const categoryTreeRef = ref()
 /** 物料有增删改、导入后刷新分类树上的物料数 */
 const refreshCounts = () => categoryTreeRef.value?.refresh()
-const dict = useDict('sys_common_status', 'wms_material_category', 'wms_material_brand', 'mes_supply_type', 'mes_wo_status', 'wms_cost_method', 'wms_stock_alert_mode')
+const dict = useDict('sys_common_status', 'wms_material_category', 'wms_material_brand', 'wms_product_type', 'mes_supply_type', 'mes_wo_status', 'wms_cost_method', 'wms_stock_alert_mode')
 const UNITS = (isZh() ? ['个', '件', '台', '箱', '包', '桶', '瓶', '袋', 'kg', 'g', 'L', 'm'] : ['pcs', 'set', 'box', 'pack', 'bag', 'bottle', 'drum', 'kg', 'g', 'L', 'm']).map((value) => ({ value })) // i18n-ignore
 const SUPPLY_HINTS = {
   AUTO: t('wms.material.supplyHint.AUTO'),
@@ -594,6 +619,8 @@ const importColumns = computed(() => [
   // 分类可填编码、完整路径（如「电子元器件/电阻」）或不重名的分类名称，由后端匹配
   { title: t('wms.inout.category'), key: 'category' },
   { title: t('pricing.goods.brand'), key: 'brand', dict: 'wms_material_brand' },
+  { title: t('wms.material.productType'), key: 'productType', dict: 'wms_product_type' },
+  { title: t('wms.material.weight') + ' (kg)', key: 'weight', type: 'number' },
   { title: t('wms.material.batchManaged'), key: 'batchEnabled', type: 'bool' },
   { title: t('wms.material.serialManaged'), key: 'serialEnabled', type: 'bool' },
   { title: t('wms.material.iqc'), key: 'iqcRequired', type: 'bool' },
@@ -610,6 +637,8 @@ const columns = [
   { title: t('wms.units.barcode'), key: 'barcode', width: 140, ellipsis: true },
   { title: t('wms.inout.category'), key: 'category', width: 160, dict: 'wms_material_category' },
   { title: t('pricing.goods.brand'), key: 'brand', width: 100, dict: 'wms_material_brand' },
+  { title: t('wms.material.productType'), key: 'productType', width: 100, dict: 'wms_product_type' },
+  { title: t('wms.material.weight') + ' (kg)', key: 'weight', dataIndex: 'weight', width: 110, align: 'right' },
   ...PRICE_FIELDS.map((key, level) => ({ title: key, key, dataIndex: key, priceLevel: level, width: 100, align: 'right' })),
   { title: t('wms.material.tracking'), key: 'tracking', width: 120 },
   { title: t('wms.material.supplyType'), key: 'supplyType', width: 110 },
@@ -642,7 +671,7 @@ async function fetchPage(params) {
   return page
 }
 
-const query = reactive({ keyword: undefined, category: undefined, brand: undefined, status: undefined })
+const query = reactive({ keyword: undefined, category: undefined, brand: undefined, productType: undefined, status: undefined })
 const { list, loading, size, pagination, selectedKeys, rowSelection, load, search, onTableChange, exportAll } = useTable(fetchPage, query)
 // 自定义字段：表单中填写，勾选「列表显示」的作为列
 const cf = useCustomFields('wms_material')
@@ -655,7 +684,7 @@ const tableColumns = computed(() => {
 })
 
 function resetQuery() {
-  Object.assign(query, { keyword: undefined, category: undefined, brand: undefined, status: undefined })
+  Object.assign(query, { keyword: undefined, category: undefined, brand: undefined, productType: undefined, status: undefined })
   search()
 }
 
@@ -686,6 +715,8 @@ const MATERIAL_FIELDS = [
   'unit',
   'category',
   'brand',
+  'productType',
+  'weight',
   ...PRICE_FIELDS,
   'batchEnabled',
   'serialEnabled',
@@ -713,6 +744,8 @@ const drawerOptions = cf.wrap({
     unit: undefined,
     category: undefined,
     brand: undefined,
+    productType: undefined,
+    weight: null,
     ...Object.fromEntries(PRICE_FIELDS.map((k) => [k, null])),
     batchEnabled: 0,
     serialEnabled: 0,
@@ -743,7 +776,7 @@ const drawerOptions = cf.wrap({
     const [m, p] = await Promise.all([getMaterial(record.id), canEditPlan.value ? getMaterialPlan(record.id) : null])
     const form = { ...m, safetyStock: num(m.safetyStock), maxStock: num(m.maxStock), alertMode: m.alertMode || StockAlertMode.TOTAL,
       warehouseLimits: (m.warehouseLimits || []).map((r) => ({ key: rowKey(), warehouseId: r.warehouseId, minQty: num(r.minQty), maxQty: num(r.maxQty) })),
-      reorderPoint: num(m.reorderPoint), reorderQty: num(m.reorderQty), refCost: num(m.refCost), barcode: m.barcode || '' }
+      reorderPoint: num(m.reorderPoint), reorderQty: num(m.reorderQty), refCost: num(m.refCost), weight: num(m.weight), barcode: m.barcode || '' }
     PRICE_FIELDS.forEach((k) => (form[k] = num(m[k])))
     if (p) {
       Object.assign(form, {
@@ -788,6 +821,8 @@ const drawerOptions = cf.wrap({
       refCost: f.refCost ?? null,
       ...Object.fromEntries(PRICE_FIELDS.map((k) => [k, f[k] ?? null])),
       brand: f.brand || null,
+      productType: f.productType || null,
+      weight: f.weight ?? null,
       barcode: f.barcode?.trim() || null,
       defaultLocationId: f.defaultWarehouseId ? f.defaultLocationId || null : null
     },

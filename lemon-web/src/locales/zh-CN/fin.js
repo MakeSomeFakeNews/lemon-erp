@@ -1074,6 +1074,8 @@ export default {
     salesAmount: '销售金额',
     goodsAmount: '货款',
     discount: '整单优惠',
+    lineDiscount: '行折扣',
+    lineDiscountTip: '明细行的折扣（不含税，退货为负），仅供参考：货款、销售收入已是行折扣后的金额，不再扣减',
     adjustBottom: '调整项汇总到底部',
     adjustAllocate: '分摊到各行',
     adjustTip: '整单优惠、本公司运费、收款折让、坏账核销的显示方式，两种方式合计相同',

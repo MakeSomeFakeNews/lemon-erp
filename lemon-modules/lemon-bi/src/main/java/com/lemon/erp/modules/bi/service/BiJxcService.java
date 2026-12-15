@@ -271,6 +271,7 @@ public class BiJxcService {
         r.setNetAmount(Decimals.money(r.getNetAmount()));
         r.setDiscount(Decimals.money(r.getDiscount()));
         r.setDiscountTaxed(Decimals.money(r.getDiscountTaxed()));
+        r.setLineDiscount(Decimals.money(r.getLineDiscount()));
         // 货款由净额 + 整单优惠得出（各自舍入后相加），保证 货款 − 优惠 = 净额
         r.setGoodsAmount(r.getNetAmount().add(r.getDiscount()));
         r.setTaxedAmount(Decimals.money(r.getTaxedAmount()));
@@ -309,6 +310,7 @@ public class BiJxcService {
         r.setAmount(Decimals.money(r.getAmount()));
         r.setTaxedAmount(Decimals.money(r.getTaxedAmount()));
         r.setDiscount(Decimals.money(r.getDiscount()));
+        r.setLineDiscount(Decimals.money(r.getLineDiscount()));
         r.setGoodsAmount(r.getAmount().add(r.getDiscount()));
         r.setSettleDiscount(Decimals.money(r.getSettleDiscount()));
         if (sales) {

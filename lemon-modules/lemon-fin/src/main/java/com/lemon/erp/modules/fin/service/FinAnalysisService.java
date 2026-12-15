@@ -60,6 +60,7 @@ public class FinAnalysisService {
             r.setGoodsAmount(a.goodsAmount());
             r.setDiscount(a.discount());
             r.setRevenue(a.revenue());
+            r.setLineDiscount(Decimals.money(r.getLineDiscount()));
             r.setFreight(a.freight());
             r.setSettleDiscount(a.settleDiscount());
             r.setBadDebt(a.badDebt());
@@ -89,6 +90,7 @@ public class FinAnalysisService {
             sum.add(a);
             r.setGoodsAmount(a.goodsAmount());
             r.setRevenue(a.revenue());
+            r.setLineDiscount(Decimals.money(r.getLineDiscount()));
             r.setCost(a.cost());
             if (bottom) {
                 // 行上不分摊调整项：销售金额 = 货款，调整项在底部

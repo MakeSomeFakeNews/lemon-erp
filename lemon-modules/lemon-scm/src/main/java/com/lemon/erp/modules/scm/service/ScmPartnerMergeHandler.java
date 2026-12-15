@@ -62,10 +62,14 @@ public class ScmPartnerMergeHandler implements PartnerMergeHandler {
         boolean customer = type == PartnerType.CUSTOMER;
         List<MergeImpact> list = new ArrayList<>(customer ? mergeMapper.customerImpacts(sourceIds) : mergeMapper.supplierImpacts(sourceIds));
         if (customer) {
-            List<Long> source = customerPriceMapper.selectList(customerPrices(sourceIds)).stream().map(ScmCustomerPrice::getMaterialId).toList();
-            Set<Long> target = customerPriceMapper.selectList(customerPrices(List.of(targetId))).stream()
-                    .map(ScmCustomerPrice::getMaterialId).collect(Collectors.toSet());
-            list.add(new MergeImpact("scm.merge.customerPrice", source.size(), duplicates(source, target)));
+            // 执行价可有多个有效期段：同一物料保留一个客户的全部价格段（规则同 mergeCustomerPrices），其余客户的删除
+            Map<Long, Long> owner = new HashMap<>();
+            customerPriceMapper.selectList(customerPrices(List.of(targetId))).forEach(p -> owner.put(p.getMaterialId(), targetId));
+            List<ScmCustomerPrice> source = latestFirst(customerPriceMapper.selectList(customerPrices(sourceIds)), ScmCustomerPrice::getUpdateTime,
+                    ScmCustomerPrice::getId);
+            source.forEach(p -> owner.putIfAbsent(p.getMaterialId(), p.getCustomerId()));
+            list.add(new MergeImpact("scm.merge.customerPrice", source.size(),
+                    source.stream().filter(p -> !p.getCustomerId().equals(owner.get(p.getMaterialId()))).count()));
         } else {
             List<Long> source = supplierPriceMapper.selectList(supplierPrices(sourceIds)).stream().map(ScmSupplierPrice::getMaterialId).toList();
             Set<Long> target = supplierPriceMapper.selectList(supplierPrices(List.of(targetId))).stream()
@@ -119,12 +123,15 @@ public class ScmPartnerMergeHandler implements PartnerMergeHandler {
     }
 
     private void mergeCustomerPrices(List<Long> sourceIds, Long targetId) {
-        Set<Long> taken = customerPriceMapper.selectList(customerPrices(List.of(targetId))).stream()
-                .map(ScmCustomerPrice::getMaterialId).collect(Collectors.toSet());
+        // 同一物料只保留一个客户的执行价（可有多个有效期段）：保留资料的优先，其次被合并资料中最近修改的那个客户
+        Map<Long, Long> owner = new HashMap<>();
+        customerPriceMapper.selectList(customerPrices(List.of(targetId))).forEach(p -> owner.put(p.getMaterialId(), targetId));
+        List<ScmCustomerPrice> sources = latestFirst(customerPriceMapper.selectList(customerPrices(sourceIds)), ScmCustomerPrice::getUpdateTime,
+                ScmCustomerPrice::getId);
+        sources.forEach(p -> owner.putIfAbsent(p.getMaterialId(), p.getCustomerId()));
         List<Long> drop = new ArrayList<>();
-        for (ScmCustomerPrice p : latestFirst(customerPriceMapper.selectList(customerPrices(sourceIds)), ScmCustomerPrice::getUpdateTime,
-                ScmCustomerPrice::getId)) {
-            if (!taken.add(p.getMaterialId())) {
+        for (ScmCustomerPrice p : sources) {
+            if (!p.getCustomerId().equals(owner.get(p.getMaterialId()))) {
                 drop.add(p.getId());
             }
         }
@@ -211,7 +218,7 @@ public class ScmPartnerMergeHandler implements PartnerMergeHandler {
 
     private static com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<ScmCustomerPrice> customerPrices(List<Long> ids) {
         return Wrappers.<ScmCustomerPrice>lambdaQuery()
-                .select(ScmCustomerPrice::getId, ScmCustomerPrice::getMaterialId, ScmCustomerPrice::getUpdateTime)
+                .select(ScmCustomerPrice::getId, ScmCustomerPrice::getCustomerId, ScmCustomerPrice::getMaterialId, ScmCustomerPrice::getUpdateTime)
                 .in(ScmCustomerPrice::getCustomerId, ids);
     }
 

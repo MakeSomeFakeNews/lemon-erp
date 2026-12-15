@@ -56,7 +56,7 @@ import java.util.stream.Collectors;
 public class WmsMaterialService {
 
     /** 记录变更历史的字段 */
-    private static final Map<String, String> CHANGE_FIELDS = ChangeLogger.fields("code", "物料编码", "name", "物料名称", "spec", "规格型号", "unit", "计量单位", "category", "分类", "brand", "品牌", // i18n-ignore 字段名写入变更记录
+    private static final Map<String, String> CHANGE_FIELDS = ChangeLogger.fields("code", "物料编码", "name", "物料名称", "spec", "规格型号", "unit", "计量单位", "category", "分类", "brand", "品牌", "productType", "产品类型", "weight", "单位重量", // i18n-ignore 字段名写入变更记录
             "batchEnabled", "批次管理", "serialEnabled", "序列号管理", "iqcRequired", "来料检验", "safetyStock", "安全库存", "maxStock", "库存上限", "alertMode", "库存预警方式", "reorderPoint", "再订货点", "reorderQty", "再订货量", "barcode", "条码", "defaultWarehouseId", "默认仓库", "refCost", "参考成本价", "costMethod", "计价方法", "remark", "备注", // i18n-ignore
             "retailPrice", "零售价", "wholesalePrice1", "批发价1", "wholesalePrice2", "批发价2", "wholesalePrice3", "批发价3", // i18n-ignore
             "wholesalePrice4", "批发价4", "wholesalePrice5", "批发价5", "wholesalePrice6", "批发价6", "wholesalePrice7", "批发价7", // i18n-ignore
@@ -67,6 +67,9 @@ public class WmsMaterialService {
 
     /** 品牌字典（业务字典） */
     public static final String BRAND_DICT = "wms_material_brand";
+
+    /** 产品类型字典（业务字典） */
+    public static final String PRODUCT_TYPE_DICT = "wms_product_type";
 
     /** 下拉搜索每页最多返回的条数 */
     public static final int OPTION_LIMIT = 50;
@@ -95,18 +98,26 @@ public class WmsMaterialService {
      * @param templateId 只看某个款式的 SKU
      */
     public PageResult<WmsMaterial> page(long current, long size, String keyword, String category, EnableStatus status, Long templateId) {
-        return page(current, size, keyword, category, null, status, templateId);
+        return page(current, size, keyword, category, null, null, status, templateId);
+    }
+
+    /** @see #page(long, long, String, String, String, String, EnableStatus, Long) */
+    public PageResult<WmsMaterial> page(long current, long size, String keyword, String category, String brand, EnableStatus status, Long templateId) {
+        return page(current, size, keyword, category, brand, null, status, templateId);
     }
 
     /**
      * @param category 分类编码，包含其下级分类的物料；为空不限
      * @param brand    品牌，为空不限
+     * @param productType 产品类型，为空不限
      */
-    public PageResult<WmsMaterial> page(long current, long size, String keyword, String category, String brand, EnableStatus status, Long templateId) {
+    public PageResult<WmsMaterial> page(long current, long size, String keyword, String category, String brand, String productType,
+                                        EnableStatus status, Long templateId) {
         Page<WmsMaterial> page = materialMapper.selectPage(Page.of(current, size), Wrappers.<WmsMaterial>lambdaQuery()
                 .and(StringUtils.hasText(keyword), keywordMatch(keyword))
                 .in(StringUtils.hasText(category), WmsMaterial::getCategory, categoryCodes(category))
                 .eq(StringUtils.hasText(brand), WmsMaterial::getBrand, brand)
+                .eq(StringUtils.hasText(productType), WmsMaterial::getProductType, productType)
                 .eq(status != null, WmsMaterial::getStatus, status)
                 .eq(templateId != null, WmsMaterial::getTemplateId, templateId)
                 .orderByDesc(WmsMaterial::getId));
@@ -209,7 +220,7 @@ public class WmsMaterialService {
                 .select(WmsMaterial::getId, WmsMaterial::getCode, WmsMaterial::getName, WmsMaterial::getSpec,
                         WmsMaterial::getUnit, WmsMaterial::getBatchEnabled, WmsMaterial::getSerialEnabled,
                         WmsMaterial::getBarcode, WmsMaterial::getDefaultWarehouseId, WmsMaterial::getDefaultLocationId,
-                        WmsMaterial::getImageUrl);
+                        WmsMaterial::getImageUrl, WmsMaterial::getWeight);
     }
 
     /**
@@ -348,6 +359,8 @@ public class WmsMaterialService {
                 .set(WmsMaterial::getDefaultLocationId, material.getDefaultLocationId())
                 .set(WmsMaterial::getRefCost, material.getRefCost())
                 .set(WmsMaterial::getBrand, material.getBrand())
+                .set(WmsMaterial::getProductType, material.getProductType())
+                .set(WmsMaterial::getWeight, material.getWeight())
                 .set(WmsMaterial::getCategory, material.getCategory())
                 .set(WmsMaterial::getRetailPrice, material.getRetailPrice())
                 .set(WmsMaterial::getWholesalePrice1, material.getWholesalePrice1())
@@ -411,6 +424,8 @@ public class WmsMaterialService {
     private void checkExtras(WmsMaterial material, Long id) {
         material.setBrand(StringUtils.hasText(material.getBrand()) ? material.getBrand().trim() : null);
         dictLookup.check(BRAND_DICT, material.getBrand(), "wms.label.brand");
+        material.setProductType(StringUtils.hasText(material.getProductType()) ? material.getProductType().trim() : null);
+        dictLookup.check(PRODUCT_TYPE_DICT, material.getProductType(), "wms.label.productType");
         material.setBarcode(StringUtils.hasText(material.getBarcode()) ? material.getBarcode().trim() : null);
         if (material.getBarcode() != null) {
             WmsMaterial exist = Queries.first(materialMapper, Wrappers.<WmsMaterial>lambdaQuery().eq(WmsMaterial::getBarcode, material.getBarcode())

@@ -38,6 +38,32 @@ export default {
     less: 'less',
     refundAfter: 'Refund amount'
   },
+  // Line discounts and price control (issue #160)
+  lineDiscount: {
+    title: 'Discount',
+    rate: 'Rate',
+    amount: 'Amount',
+    netPrice: 'Net Price',
+    lineAmount: 'Amount',
+    amountTitle: 'Net Price / Amount',
+    total: 'Line discounts {amount}',
+    lineTotal: 'Line Discounts',
+    lineValue: 'Discount {rate}% · {amount}',
+    priceLocked: 'System price (no permission to change)',
+    discountAmount: 'Discount',
+    discountRatio: 'Discount %'
+  },
+  weight: {
+    total: 'Total weight {weight}',
+    line: 'Weight {weight}',
+    totalTitle: 'Total Weight'
+  },
+  priceCheck: {
+    exempt: '{text} (exempted by your permission)',
+    block: '{text}, cannot be saved',
+    approve: '{text}, needs approval',
+    separator: '; '
+  },
   freight: {
     label: 'Freight',
     value: 'Freight {amount}',

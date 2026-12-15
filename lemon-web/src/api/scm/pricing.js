@@ -26,6 +26,12 @@ export const defaultPrices = (params) =>
  */
 export const priceReference = (params) => request.get('/scm/pricing/reference', { params })
 
+/**
+ * 价格管控检查（销售订单、直接开单的页面提示，issue #160）：items [{ materialId, qty, price（行折扣后、本位币、基本单位的含税单价）, taxRate }]
+ * → [{ index, kind: 'MIN_PRICE' | 'COST', mode: 'WARN' | 'BLOCK' | 'APPROVE', exempt, message }]，保存时后端会再校验
+ */
+export const checkSalesPrices = (items) => request.post('/scm/pricing/check', { items })
+
 /** 商品价格批量维护 */
 export const pageGoodsPrice = (params) => request.get('/scm/goods-price', { params })
 /** [{ id, 要修改的价格列（retailPrice、wholesalePrice1..8） }] → 价格有变化的物料数。只更新出现的字段，清空须显式传 null */

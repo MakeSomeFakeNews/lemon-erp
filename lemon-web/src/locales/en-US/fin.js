@@ -1074,6 +1074,8 @@ export default {
     salesAmount: 'Sales Amount',
     goodsAmount: 'Goods Amount',
     discount: 'Order Discount',
+    lineDiscount: 'Line Discount',
+    lineDiscountTip: 'Discount on document lines (excl. tax, negative for returns), for reference only: goods amount and sales revenue are already after line discounts and are not reduced again',
     adjustBottom: 'Adjustments at the bottom',
     adjustAllocate: 'Allocated to lines',
     adjustTip: 'How the order discount, company freight, receipt discounts and bad debts are shown; both give the same totals',

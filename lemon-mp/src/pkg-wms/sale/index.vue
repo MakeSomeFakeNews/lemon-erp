@@ -49,6 +49,8 @@
         :warehouses="warehouses"
         :warehouse-id="rowWarehouse(row)"
         :promo-line="promoLine(row)"
+        :price-locked="priceLocked"
+        :discount-locked="discountLocked"
         @activate="activeRow = row"
         @remove="removeRow(row)"
         @remove-serial="(s) => removeSerial(row, s)"
@@ -88,9 +90,9 @@
         </view>
         <view class="m-input">
           <text class="m-input__label">{{ t('wms.sale.wholeDiscount') }}</text>
-          <input :value="wholeDiscount" type="digit" :placeholder="t('wms.sale.wholeDiscountPh')" placeholder-class="l-placeholder" @blur="(e) => changeDiscount(e.detail.value)" />
+          <input :value="wholeDiscount" type="digit" :disabled="discountLocked" :placeholder="t('wms.sale.wholeDiscountPh')" placeholder-class="l-placeholder" @blur="(e) => changeDiscount(e.detail.value)" />
         </view>
-        <view class="sale__rounds">
+        <view v-if="!discountLocked" class="sale__rounds">
           <text class="sale__round" @click="roundDown(0.1)">{{ t('wms.sale.roundFen') }}</text>
           <text class="sale__round" @click="roundDown(1)">{{ t('wms.sale.roundJiao') }}</text>
           <text class="sale__round" @click="roundDown(10)">{{ t('wms.sale.roundYuan') }}</text>
@@ -154,7 +156,7 @@ import { ensureLogin } from '@/utils/session'
 import { fileUrl } from '@/utils/request'
 import { money, qty, today } from '@/utils/format'
 import { qty4, resolveScan, rowKey, useScanTip } from '../mobile'
-import { baseQty, basePrice, lineAmount, loadSlots, loadUnits, overStock, ratioOf } from './lines'
+import { baseQty, basePrice, lineAmount, loadSlots, loadUnits, netBasePrice, overStock, ratioOf } from './lines'
 import { useGiftRows } from './gifts'
 import SaleRow from './SaleRow.vue'
 import SaleFreight from './SaleFreight.vue'
@@ -359,7 +361,7 @@ function newRow(m, extra) {
   return {
     key: rowKey(), materialId: m.id, materialCode: m.code, materialName: m.name, spec: m.spec, unit: m.unit,
     batchEnabled: m.batchEnabled, serialEnabled: m.serialEnabled, qty: 0, price: null, taxRate: newRowTaxRate(),
-    unitName: null, unitRatio: 1, units: [], warehouseId: null,
+    unitName: null, unitRatio: 1, units: [], warehouseId: null, discountRate: null,
     priceSource: null, priceAuto: true, slots: [], slotIndex: 0, slotsLoading: false, serials: [], gift: false,
     ...extra
   }
@@ -454,7 +456,7 @@ const promoPending = ref(false)
 let promoTimer
 let promoSeq = 0
 watch(
-  () => JSON.stringify([customer.value?.id, bizDate.value, rows.value.map((r) => [r.materialId, baseQty(r), basePrice(r)])]),
+  () => JSON.stringify([customer.value?.id, bizDate.value, rows.value.map((r) => [r.materialId, baseQty(r), netBasePrice(r)])]),
   () => {
     clearTimeout(promoTimer)
     const ready = customer.value && rows.value.length && rows.value.every((r) => baseQty(r) > 0 && r.price != null)
@@ -469,7 +471,7 @@ watch(
       const res = await previewPromotion({
         customerId: customer.value.id,
         orderDate: bizDate.value,
-        items: rows.value.map((r) => ({ materialId: r.materialId, qty: baseQty(r), price: basePrice(r) }))
+        items: rows.value.map((r) => ({ materialId: r.materialId, qty: baseQty(r), price: netBasePrice(r) }))
       }).catch(() => null)
       if (seq !== promoSeq) return
       setPromo(res)
@@ -490,6 +492,9 @@ function setPromo(res) {
 
 /** 促销预览的权限（与后端 /scm/promotion/preview 一致）；没有时不显示赠品，由后端保存时计算并自动补上赠品 */
 const canPreview = () => hasPerm(['scm:sales:add', 'scm:sales:edit', 'scm:salesOut:add'])
+/** 没有「修改销售单价」权限时单价锁定为开单默认价，没有「修改销售折扣」权限时不能填写折扣和整单优惠（后端同样校验，issue #160） */
+const priceLocked = computed(() => !hasPerm('scm:sales:price'))
+const discountLocked = computed(() => !hasPerm('scm:sales:discount'))
 
 const totalAmount = computed(() => Math.round(rows.value.reduce((s, r) => s + lineAmount(r), 0) * 100) / 100)
 const promoDiscount = computed(() => Number(promo.value?.discountAmount) || 0)
@@ -523,6 +528,7 @@ function toItem(r, slot = r.slots[r.slotIndex], qtyOverride) {
     materialId: r.materialId,
     qty: qtyOverride ?? baseQty(r),
     price: r.gift ? 0 : basePrice(r),
+    discountRate: r.gift || !(Number(r.discountRate) > 0) ? null : Number(r.discountRate),
     taxRate: r.gift ? null : r.taxRate,
     unitName: r.gift ? null : r.unitName || null,
     gift: r.gift || null,

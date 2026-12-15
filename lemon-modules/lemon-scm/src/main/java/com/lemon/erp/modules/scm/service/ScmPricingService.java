@@ -36,7 +36,7 @@ import java.util.Set;
 
 /**
  * 开单默认价与价格参考。
- * <p>销售默认价：客户执行价 → 销售价目表（有效期、起订量）→ 客户价格等级的价格列 → 零售价 → 该客户最近售价（价格记忆）；
+ * <p>销售默认价：客户执行价（单据日期有效的价格段） → 销售价目表（有效期、起订量）→ 客户价格等级的价格列 → 零售价 → 该客户最近售价（价格记忆）；
  * 停用的价格列不参与。采购默认价：供应商在单据日期有效的采购合同价 → 供货价格（阶梯价）→ 最近进价 → 参考成本价。
  * 价格均为含税、基本单位、本位币
  */
@@ -80,7 +80,7 @@ public class ScmPricingService {
         List<DefaultPrice> result = new ArrayList<>(materialIds.size());
         if (kind == OrderKind.SALES) {
             ScmCustomer customer = partnerId == null ? null : customerService.get(partnerId);
-            Map<Long, ScmCustomerPrice> customerPrices = customerPriceService.ofMaterials(partnerId, ids);
+            Map<Long, ScmCustomerPrice> customerPrices = customerPriceService.ofMaterials(partnerId, ids, day);
             Set<Integer> enabledLevels = priceLevelService.enabledLevels();
             int level = customer == null || customer.getPriceLevel() == null ? PriceLevels.RETAIL : customer.getPriceLevel();
             for (int i = 0; i < materialIds.size(); i++) {

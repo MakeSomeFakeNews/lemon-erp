@@ -22,6 +22,8 @@
     </sql>
     <!-- 本行分摊的整单优惠（不含税）：含税的分摊额按行税率折算、每行舍入到分（issue #93），货款 = 不含税金额 + 本项 -->
     <sql id="lineDiscount">ROUND(i.discount_share * 100 / (100 + i.tax_rate), 2)</sql>
+    <!-- 明细行折扣（不含税，issue #160）：只用于查看，货款、销售收入已是行折扣后的金额 -->
+    <sql id="itemLineDiscount">ROUND(i.discount_amount * 100 / (100 + i.tax_rate), 2)</sql>
     <sql id="badDebtFreightJoins">
         LEFT JOIN (SELECT source_id, SUM(bad_debt_amount * (amount - tax_amount) / amount) AS amount FROM fin_bill
                    WHERE kind = 'AR' AND source_type = 'SALES_OUT' AND bad_debt_amount &lt;&gt; 0 AND amount &lt;&gt; 0 GROUP BY source_id) bd ON d.kind = 'SALES_OUT' AND bd.source_id = d.id
@@ -40,6 +42,7 @@
             SUM(CASE WHEN d.kind = 'SALES_OUT' THEN i.qty ELSE -i.qty END) AS "qty",
             SUM(CASE WHEN d.kind = 'SALES_OUT' THEN 1 ELSE -1 END * (i.amount - i.tax_amount)) AS "revenue",
             SUM(CASE WHEN d.kind = 'SALES_OUT' THEN 1 ELSE -1 END * <include refid="lineDiscount"/>) AS "discount",
+            SUM(CASE WHEN d.kind = 'SALES_OUT' THEN 1 ELSE -1 END * <include refid="itemLineDiscount"/>) AS "lineDiscount",
             SUM(CASE WHEN d.kind = 'SALES_OUT' THEN 1 ELSE -1 END * i.qty * COALESCE(mc.unit_cost, m.ref_cost, 0)) AS "cost",
             SUM(CASE WHEN mc.unit_cost IS NULL THEN 1 ELSE 0 END) AS "missingCost",
             SUM(COALESCE(bd.amount, 0) * <include refid="docShare"/>) AS "badDebt",
@@ -76,6 +79,7 @@
                CASE WHEN d.kind = 'SALES_OUT' THEN i.qty ELSE -i.qty END AS "qty",
                CASE WHEN d.kind = 'SALES_OUT' THEN 1 ELSE -1 END * (i.amount - i.tax_amount) AS "revenue",
                CASE WHEN d.kind = 'SALES_OUT' THEN 1 ELSE -1 END * <include refid="lineDiscount"/> AS "discount",
+               CASE WHEN d.kind = 'SALES_OUT' THEN 1 ELSE -1 END * <include refid="itemLineDiscount"/> AS "lineDiscount",
                CASE WHEN d.kind = 'SALES_OUT' THEN 1 ELSE -1 END * i.qty * COALESCE(mc.unit_cost, m.ref_cost, 0) AS "cost",
                CASE WHEN mc.unit_cost IS NULL THEN 0 ELSE 1 END AS "costed",
                COALESCE(bd.amount, 0) * <include refid="docShare"/> AS "badDebt",

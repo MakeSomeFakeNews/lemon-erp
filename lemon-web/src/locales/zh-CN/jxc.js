@@ -92,7 +92,9 @@ export default {
     remark: '备注',
     kind: '单据类型',
     lineCount: '行数',
-    discount: '整单优惠'
+    discount: '整单优惠',
+    lineDiscount: '行折扣',
+    lineDiscountTip: '明细行的折扣（不含税，退货为负），仅供参考：货款、净额已是行折扣后的金额，不再扣减'
   },
   sales: {
     title: '销售报表',

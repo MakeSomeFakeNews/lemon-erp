@@ -38,6 +38,32 @@ export default {
     less: '少',
     refundAfter: '退款金额'
   },
+  // 明细行折扣、价格管控（issue #160）
+  lineDiscount: {
+    title: '折扣',
+    rate: '折扣率',
+    amount: '折扣额',
+    netPrice: '折后单价',
+    lineAmount: '金额',
+    amountTitle: '折后单价 / 金额',
+    total: '行折扣 {amount}',
+    lineTotal: '行折扣合计',
+    lineValue: '折扣 {rate}% · {amount}',
+    priceLocked: '系统价格（无改价权限）',
+    discountAmount: '折扣金额',
+    discountRatio: '折扣比例'
+  },
+  weight: {
+    total: '合计重量 {weight}',
+    line: '重量 {weight}',
+    totalTitle: '合计重量'
+  },
+  priceCheck: {
+    exempt: '{text}（有权限，不受限制）',
+    block: '{text}，不能保存',
+    approve: '{text}，需审批',
+    separator: '；'
+  },
   freight: {
     label: '运费',
     value: '运费 {amount}',

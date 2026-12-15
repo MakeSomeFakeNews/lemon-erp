@@ -8,6 +8,7 @@ import com.lemon.erp.common.validation.Update;
 import com.lemon.erp.framework.data.SearchKeys;
 import com.lemon.erp.framework.data.Searchable;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -51,6 +52,15 @@ public class WmsMaterial extends BaseEntity implements Searchable {
     /** 品牌，业务字典 wms_material_brand */
     @Size(max = 64, message = "{wms.valid.brandTooLong}")
     private String brand;
+
+    /** 产品类型，业务字典 wms_product_type（每个租户自行维护取值，如标准品、定制品、配件、服务） */
+    @Size(max = 32, message = "{wms.valid.productTypeTooLong}")
+    private String productType;
+
+    /** 单位重量（千克 / 基本单位）：单据明细按 数量 × 单位重量 计算重量，表头合计；为空表示未维护（按 0 计） */
+    @DecimalMin(value = "0", message = "{wms.valid.weightCannotLess}")
+    @Digits(integer = 12, fraction = 6, message = "{wms.valid.weightDigits}")
+    private BigDecimal weight;
 
     /** 是否启用批次管理：出入库必须填写批次号。产生库存业务后不能修改 */
     private Integer batchEnabled;

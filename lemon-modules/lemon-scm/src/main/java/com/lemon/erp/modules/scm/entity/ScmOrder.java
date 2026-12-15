@@ -74,6 +74,12 @@ public class ScmOrder extends BaseEntity {
     /** 促销优惠合计（原价 - 成交价） */
     private BigDecimal discountAmount;
 
+    /** 行折扣合计（含税，订单币种） */
+    private BigDecimal lineDiscount;
+
+    /** 合计重量（千克） */
+    private BigDecimal totalWeight;
+
     /** 使用返利抵扣的金额 */
     private BigDecimal rebateAmount;
 

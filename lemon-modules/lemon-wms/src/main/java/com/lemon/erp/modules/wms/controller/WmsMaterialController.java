@@ -55,9 +55,10 @@ public class WmsMaterialController {
                                            @RequestParam(required = false) String keyword,
                                            @RequestParam(required = false) String category,
                                            @RequestParam(required = false) String brand,
+                                           @RequestParam(required = false) String productType,
                                            @RequestParam(required = false) EnableStatus status,
                                            @RequestParam(required = false) Long templateId) {
-        return R.ok(materialService.page(current, size, keyword, category, brand, status, templateId));
+        return R.ok(materialService.page(current, size, keyword, category, brand, productType, status, templateId));
     }
 
     /** 登录即可访问：各单据页面的物料下拉，按关键字分页搜索（每页最多 50 条，滚动加载下一页）；ids 按 ID 取已选物料的名称 */

@@ -37,7 +37,7 @@
           :actions="[
             { type: 'edit', perm: `scm:${kind}:add`, onClick: () => emit('edit', record) },
             { type: 'audit', label: $t('scm.trade.post'), perm: `scm:${kind}:post`, onClick: () => post(record) },
-            { type: 'delete', perm: `scm:${kind}:add`, onClick: () => remove(record) }
+            { type: 'delete', perm: `scm:${kind}:remove`, onClick: () => remove(record) }
           ]"
         />
       </template>

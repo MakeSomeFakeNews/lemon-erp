@@ -41,6 +41,12 @@ public class ScmTradeDraftItem extends BaseEntity {
     /** 直接开单：税率（%） */
     private BigDecimal taxRate;
 
+    /** 直接开单：行折扣率（%） */
+    private BigDecimal discountRate;
+
+    /** 直接开单：行折扣额（含税） */
+    private BigDecimal discountAmount;
+
     /** 1 买赠的赠品行（直接开单的销售出库） */
     private Integer gift;
 
@@ -73,4 +79,8 @@ public class ScmTradeDraftItem extends BaseEntity {
 
     @TableField(exist = false)
     private String locationCode;
+
+    /** 物料的单位重量（千克，表单显示重量用） */
+    @TableField(exist = false)
+    private BigDecimal unitWeight;
 }

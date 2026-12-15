@@ -36,6 +36,12 @@
       :pagination="data.rows?.length > 20 ? { pageSize: 20, showTotal: (n) => $t('common.table.total', { total: n }) } : false"
       :scroll="{ x: scrollX }"
     >
+      <template #headerCell="{ column }">
+        <template v-if="column.tip">
+          {{ column.title }}
+          <a-tooltip :title="column.tip"><QuestionCircleOutlined class="help" /></a-tooltip>
+        </template>
+      </template>
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'docNo'">
           {{ record.docNo }} <DictTag type="scm_trade_kind" :value="record.kind" />
@@ -55,6 +61,10 @@
           <a-tooltip v-if="Number(record.missingCost) > 0" :title="$t('fin.analysis.missingCostTip', { n: record.missingCost })">
             <a-tag color="orange" :bordered="false" class="hint">{{ $t('fin.analysis.hasRefCost') }}</a-tag>
           </a-tooltip>
+        </template>
+        <template v-else-if="column.key === 'lineDiscount'">
+          <span v-if="Number(record.lineDiscount)" :class="{ neg: Number(record.lineDiscount) < 0 }">{{ formatMoney(record.lineDiscount) }}</span>
+          <span v-else class="sub-text">-</span>
         </template>
         <template v-else-if="ADJUST_KEYS.includes(column.key)">
           <span v-if="Number(record[column.key])">{{ formatMoney(record[column.key]) }}</span>
@@ -95,6 +105,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import dayjs from 'dayjs'
+import { QuestionCircleOutlined } from '@ant-design/icons-vue'
 import DictTag from '@/components/DictTag.vue'
 import PartnerSelect from '@/components/scm/PartnerSelect.vue'
 import { grossMargin, grossMarginDetail } from '@/api/fin'
@@ -147,9 +158,11 @@ const cards = computed(() => {
 })
 
 const money = (key, titleKey, width = 130) => ({ title: t(titleKey), key, width, align: 'right', money: true })
-/** 完整口径的金额列：货款、整单优惠、销售收入、运费、折让、坏账、销售金额、成本、毛利、毛利率 */
+/** 完整口径的金额列：货款、行折扣（参考）、整单优惠、销售收入、运费、折让、坏账、销售金额、成本、毛利、毛利率 */
 const fullColumns = () => [
   money('goodsAmount', 'fin.analysis.goodsAmount'),
+  // 行折扣只是参考（货款已是行折扣后的金额），合计中没有
+  { title: t('fin.analysis.lineDiscount'), key: 'lineDiscount', width: 110, align: 'right', tip: t('fin.analysis.lineDiscountTip') },
   { title: t('fin.analysis.discount'), key: 'discount', width: 110, align: 'right' },
   money('revenue', 'fin.analysis.revenue'),
   { title: t('fin.analysis.freight'), key: 'freight', width: 110, align: 'right' },
@@ -220,6 +233,11 @@ onMounted(load)
 }
 .cards {
   margin-bottom: 16px;
+}
+.help {
+  margin-left: 4px;
+  color: var(--app-text-3);
+  cursor: help;
 }
 .hint {
   margin-left: 6px;

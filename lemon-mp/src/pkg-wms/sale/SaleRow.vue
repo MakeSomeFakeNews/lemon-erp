@@ -25,15 +25,25 @@
       </view>
       <view v-if="!row.gift" class="m-input sale-row__half">
         <text class="m-input__label">{{ t('wms.sale.price') }}</text>
-        <input :value="row.price" type="digit" :placeholder="t('common.pleaseInput')" placeholder-class="l-placeholder" @blur="(e) => changePrice(e.detail.value)" />
+        <input :value="row.price" type="digit" :disabled="priceLocked" :placeholder="t('common.pleaseInput')" placeholder-class="l-placeholder" @blur="(e) => changePrice(e.detail.value)" />
       </view>
+    </view>
+    <!-- 行折扣（%）：没有「修改销售折扣」权限时不能填写 -->
+    <view v-if="!row.gift" class="m-row">
+      <view class="m-input sale-row__half" :class="{ 'm-input--disabled': discountLocked }">
+        <text class="m-input__label">{{ t('wms.sale.discountRate') }}</text>
+        <input :value="row.discountRate ?? ''" type="digit" :disabled="discountLocked" :placeholder="t('wms.sale.discountRatePh')"
+          placeholder-class="l-placeholder" @blur="(e) => changeDiscountRate(e.detail.value)" />
+        <text class="l-muted">%</text>
+      </view>
+      <text v-if="lineDiscount(row) > 0" class="m-sub">{{ t('wms.sale.discountValue', { amount: money(lineDiscount(row)) }) }}</text>
     </view>
     <view v-if="row.unitName" class="m-sub">
       {{ t('wms.sale.baseEquals', { qty: qty(baseQty(row)), unit: row.unit || '', price: row.price == null ? '-' : price(basePrice(row)) }) }}
     </view>
     <view v-if="!row.gift" class="m-row m-sub">
-      <text>{{ row.priceSource && row.priceAuto ? t('wms.sale.priceSource', { source: t('wms.sale.source.' + row.priceSource) }) : '' }}</text>
-      <text class="m-link" @click.stop="$emit('reference')">{{ t('wms.sale.priceRef') }}</text>
+      <text>{{ priceLocked ? t('wms.sale.priceLocked') : row.priceSource && row.priceAuto ? t('wms.sale.priceSource', { source: t('wms.sale.source.' + row.priceSource) }) : '' }}</text>
+      <text v-if="!priceLocked" class="m-link" @click.stop="$emit('reference')">{{ t('wms.sale.priceRef') }}</text>
     </view>
     <view v-if="promoLine" class="sale-row__promo">
       {{ t('wms.sale.promoPrice', { price: price(promoLine.price) }) }}{{ promoLine.promotionName ? ` (${promoLine.promotionName})` : '' }}
@@ -82,7 +92,7 @@ import { computed } from 'vue'
 import { useI18n } from '@/locales'
 import { money, price, qty } from '@/utils/format'
 import { toNumber } from '../mobile'
-import { baseQty, basePrice, changeUnit, lineAmount, overStock, unitRange } from './lines'
+import { baseQty, basePrice, changeUnit, lineAmount, lineDiscount, overStock, unitRange } from './lines'
 
 /**
  * 快速开单的一行明细：数量（可选辅助单位）、单价、明细仓库、库位批次、序列号。直接修改 row；
@@ -105,7 +115,11 @@ const props = defineProps({
   /** 赠品已拆成多行（数量可在行之间调整） */
   giftSplit: Boolean,
   /** 赠品组的第一行（不能删除） */
-  giftFirst: Boolean
+  giftFirst: Boolean,
+  /** 没有「修改销售单价」权限：单价锁定为开单默认价（issue #160） */
+  priceLocked: Boolean,
+  /** 没有「修改销售折扣」权限：不能填写折扣 */
+  discountLocked: Boolean
 })
 const emit = defineEmits(['activate', 'remove', 'remove-serial', 'reference', 'changed', 'warehouse', 'split', 'gift-qty'])
 const { t } = useI18n()
@@ -128,6 +142,13 @@ function pickUnit(e) {
 function changeQty(v) {
   if (props.row.gift) return emit('gift-qty', v)
   props.row.qty = toNumber(v, 0) || 0
+  emit('changed')
+}
+
+/** 折扣率（%，0 ~ 100），清空为不打折 */
+function changeDiscountRate(v) {
+  const n = Number(v)
+  props.row.discountRate = v === '' || !Number.isFinite(n) || n <= 0 ? null : Math.min(Math.round(n * 100) / 100, 100)
   emit('changed')
 }
 

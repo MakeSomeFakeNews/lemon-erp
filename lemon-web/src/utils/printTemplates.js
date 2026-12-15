@@ -52,8 +52,8 @@ const order = (key, name, partner, warehouse, confirm) => ({
   key,
   module: n.modScm,
   name,
-  fields: [partner, n.orderDate, n.deliveryDate, warehouse, n.invoiceKind, n.grossTotal, n.wholeDiscount, n.discountedTotal, n.totalAmount, n.taxAmount, n.currencyRate, n.version],
-  columns: [...MATERIAL_COLUMNS, num(n.quantity), num(n.taxPrice), num(n.taxRate), num(n.totalAmount), n.deliveryDate],
+  fields: [partner, n.orderDate, n.deliveryDate, warehouse, n.invoiceKind, n.lineDiscount, n.grossTotal, n.wholeDiscount, n.discountedTotal, n.totalAmount, n.taxAmount, n.totalWeight, n.currencyRate, n.version],
+  columns: [...MATERIAL_COLUMNS, num(n.quantity), num(n.origPrice), num(n.discountRate), num(n.discountAmount), num(n.taxPrice), num(n.taxRate), num(n.totalAmount), num(n.weight), n.deliveryDate],
   signs: [n.prepared, n.approved, confirm],
   note: true
 })
@@ -62,8 +62,8 @@ const trade = (key, name, partner, sign, lineWarehouse = false) => ({
   key,
   module: n.modScm,
   name,
-  fields: [n.orderNo, partner, n.warehouse, n.bizDate, n.wmsDocNo, n.invoiceKind, n.grossTotal, n.wholeDiscount, n.discountShare, n.discountedTotal, n.totalAmount, n.freight, n.freightBearer, n.advanceTotal, n.originalCurrency],
-  columns: [...MATERIAL_COLUMNS, ...(lineWarehouse ? [n.warehouse] : []), n.location, n.batch, num(n.quantity), num(n.taxPrice), num(n.taxRate), num(n.totalAmount), n.serialNo],
+  fields: [n.orderNo, partner, n.warehouse, n.bizDate, n.wmsDocNo, n.invoiceKind, n.lineDiscount, n.grossTotal, n.wholeDiscount, n.discountShare, n.discountedTotal, n.totalAmount, n.freight, n.freightBearer, n.advanceTotal, n.totalWeight, n.originalCurrency],
+  columns: [...MATERIAL_COLUMNS, ...(lineWarehouse ? [n.warehouse] : []), n.location, n.batch, num(n.quantity), num(n.origPrice), num(n.discountRate), num(n.discountAmount), num(n.taxPrice), num(n.taxRate), num(n.totalAmount), num(n.weight), n.serialNo],
   signs: [n.prepared, n.storekeeper, sign],
   note: true
 })

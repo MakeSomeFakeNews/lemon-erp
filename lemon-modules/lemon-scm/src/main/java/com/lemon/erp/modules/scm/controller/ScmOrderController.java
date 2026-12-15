@@ -89,8 +89,9 @@ public class ScmOrderController {
         return R.ok();
     }
 
+    /** 反审核（已审核、还没有出入库的订单回到草稿后可修改、删除）：独立的按钮权限，与审核分开授权 */
     @PostMapping("/{id}/unapprove")
-    @PreAuthorize("@ss.hasPerm('scm:' + #kind + ':approve')")
+    @PreAuthorize("@ss.hasPerm('scm:' + #kind + ':unapprove')")
     @OperLog(title = "订单-反审核", type = OperType.UPDATE) // i18n-ignore
     public R<Void> unapprove(@PathVariable String kind, @PathVariable Long id) {
         orderService.unapprove(OrderKind.ofPath(kind), id);

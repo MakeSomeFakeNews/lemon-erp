@@ -76,9 +76,16 @@ public class ScmOrderAssembler {
             ScmOrderItem item = new ScmOrderItem();
             item.setMaterialId(r.materialId());
             item.setQty(r.qty());
-            item.setPrice(r.price());
+            // 行折扣：price 为折前单价，折后单价参与促销、整单优惠和金额计算
+            LineDiscounts.Result d = LineDiscounts.apply(r.qty(), r.price(), r.discountRate(), r.discountAmount());
+            item.setPrice(d.price());
+            item.setNetPrice(d.price());
+            item.setOrigPrice(d.origPrice());
+            item.setDiscountRate(d.rate());
+            item.setDiscountAmount(d.discount());
+            item.setWeight(weightOf(r.qty(), material));
             item.setTaxRate(r.taxRate() == null ? fallbackRate : r.taxRate());
-            item.setAmount(amount(r.qty(), r.price()));
+            item.setAmount(amount(r.qty(), d.price()));
             item.setTaxAmount(tax(item.getAmount(), item.getTaxRate()));
             item.setDeliveryDate(r.deliveryDate() != null ? r.deliveryDate() : req.deliveryDate());
             item.setRemark(r.remark());
@@ -91,6 +98,12 @@ public class ScmOrderAssembler {
             }
             return item;
         }).toList();
+    }
+
+    /** 行重量（千克）= 数量 × 物料单位重量，物料没有维护重量时为 0 */
+    public static BigDecimal weightOf(BigDecimal qty, WmsMaterial material) {
+        return material == null || material.getWeight() == null || qty == null ? BigDecimal.ZERO
+                : qty.multiply(material.getWeight()).setScale(4, java.math.RoundingMode.HALF_UP);
     }
 
     /** 币种、汇率（外币没有填写时取汇率表），往来单位等表头字段和合计 */
@@ -115,5 +128,7 @@ public class ScmOrderAssembler {
         order.setTotalQty(Decimals.sum(items, ScmOrderItem::getQty));
         order.setTotalAmount(Decimals.sum(items, ScmOrderItem::getAmount));
         order.setTaxAmount(Decimals.sum(items, ScmOrderItem::getTaxAmount));
+        order.setLineDiscount(Decimals.sum(items, i -> Decimals.nz(i.getDiscountAmount())));
+        order.setTotalWeight(Decimals.sum(items, i -> Decimals.nz(i.getWeight())));
     }
 }

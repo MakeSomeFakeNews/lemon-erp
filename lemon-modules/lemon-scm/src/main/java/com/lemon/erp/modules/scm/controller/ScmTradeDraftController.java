@@ -66,8 +66,9 @@ public class ScmTradeDraftController {
         return R.ok();
     }
 
+    /** 删除草稿：独立的按钮权限（已审核的出入库单不能删除，通过退货冲回） */
     @DeleteMapping("/{ids}")
-    @PreAuthorize("@ss.hasPerm('scm:' + #kind + ':add')")
+    @PreAuthorize("@ss.hasPerm('scm:' + #kind + ':remove')")
     @OperLog(title = "出入库草稿", type = OperType.DELETE) // i18n-ignore
     public R<Void> delete(@PathVariable String kind, @PathVariable List<Long> ids) {
         draftService.delete(TradeKind.ofPath(kind), ids);

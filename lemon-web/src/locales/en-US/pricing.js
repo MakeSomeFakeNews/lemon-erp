@@ -106,7 +106,13 @@ export default {
     unit: 'Unit',
     taxRateCol: 'Tax rate (%)',
     exportName: 'Customer prices',
-    exportOneName: 'Customer prices_{name}'
+    exportOneName: 'Customer prices_{name}',
+    beginDate: 'Start Date',
+    endDate: 'End Date',
+    validity: 'Status',
+    beginUnlimited: 'No limit',
+    endUnlimited: 'Open-ended',
+    periodTip: 'A material can have several price periods (periods must not overlap). Documents use the period valid on the document date, and expired prices are no longer used. You can set future prices in advance. Empty start / end date means no limit.'
   },
   lookup: {
     keyword: 'Name, spec, code or initials',

@@ -84,6 +84,15 @@
             <div v-if="isForeign(record.currency)" class="sub-text">{{ record.currency }} @{{ Number(record.exchangeRate) }}</div>
             <div v-if="Number(record.wholeDiscount)" class="sub-text">{{ $t('scm.wholeDiscount.value', { amount: currencySymbol(record.currency) + formatMoney(record.wholeDiscount) }) }}</div>
           </template>
+          <template v-else-if="column.key === 'discount'">
+            <span v-if="orderDiscount(record)">{{ currencySymbol(record.currency) }}{{ formatMoney(orderDiscount(record)) }}</span>
+          </template>
+          <template v-else-if="column.key === 'discountRatio'">
+            <span v-if="discountRatio(orderDiscount(record), record.totalAmount) != null">{{ discountRatio(orderDiscount(record), record.totalAmount) }}%</span>
+          </template>
+          <template v-else-if="column.key === 'totalWeight'">
+            <span v-if="Number(record.totalWeight)">{{ formatWeight(record.totalWeight) }}</span>
+          </template>
           <template v-else-if="column.key === 'progress'">
             <a-progress :percent="progress(record)" size="small" :show-info="false" :status="progress(record) >= 100 ? 'success' : 'normal'" />
             <div class="sub-text">{{ formatQty(record.doneQty) }} / {{ formatQty(record.totalQty) }} · {{ progress(record) }}%</div>
@@ -146,7 +155,8 @@ import { useDict } from '@/composables/useDict'
 import { useTable } from '@/composables/useTable'
 import { toOptions } from '@/utils/dict'
 import { formatQty } from '@/components/wms/wms'
-import { ORDER_KINDS, formatMoney } from './scm'
+import { ORDER_KINDS, discountRatio, formatMoney, orderDiscount } from './scm'
+import { formatWeight } from './lineDiscount'
 import { currencySymbol, isForeign, useCurrencies } from '@/components/fin/currency'
 
 import { OrderSource, OrderStatus } from '@/constants/enums'
@@ -211,6 +221,16 @@ const columns = [
       { title: t('scm.wholeDiscount.label'), exportValue: (r) => (Number(r.wholeDiscount) ? Number(r.wholeDiscount) : '') }
     ]
   },
+  // 折扣金额 = 行折扣 + 促销优惠 + 整单优惠，折扣比例 = 折扣金额 / 折前合计（issue #160）
+  { title: t('scm.lineDiscount.discountAmount'), key: 'discount', width: 120, align: 'right', sortable: true, exportValue: (r) => orderDiscount(r) || '' },
+  {
+    title: t('scm.lineDiscount.discountRatio'),
+    key: 'discountRatio',
+    width: 100,
+    align: 'right',
+    exportValue: (r) => discountRatio(orderDiscount(r), r.totalAmount) ?? ''
+  },
+  { title: t('scm.weight.totalTitle'), key: 'totalWeight', width: 110, align: 'right', sortable: true, exportValue: (r) => Number(r.totalWeight) || '' },
   { title: t('common.field.status'), key: 'status', width: 120, sortable: true, dict: 'scm_order_status' },
   {
     title: props.kind === 'purchase' ? t('scm.order.inProgress') : t('scm.order.outProgress'),

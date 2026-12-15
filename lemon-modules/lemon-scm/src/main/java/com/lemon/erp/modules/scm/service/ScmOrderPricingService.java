@@ -76,9 +76,11 @@ public class ScmOrderPricingService {
         return Decimals.money(req.rebateAmount());
     }
 
-    /** 限价：控制方式为禁止保存的物料，销售单价不能低于最低销售价、采购单价不能高于最高采购价 */
+    /** 限价：控制方式为禁止保存的物料，采购单价不能高于最高采购价（销售的最低售价由 {@link ScmSalesPriceGuard} 按权限控制） */
     public void checkPriceLimit(OrderKind kind, List<ScmOrderItem> items, BigDecimal exchangeRate) {
-        priceControl.check(kind, items, exchangeRate);
+        if (kind == OrderKind.PURCHASE) {
+            priceControl.check(kind, items, exchangeRate);
+        }
     }
 
     /** 订单保存后记录应用的促销（修改时先删除旧记录） */

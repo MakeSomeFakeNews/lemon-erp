@@ -64,6 +64,7 @@ public class ScmTradeDraftService {
     private final DocNoService docNoService;
     private final BizRules bizRules;
     private final ScmTaxRates taxRates;
+    private final ScmSalesPriceGuard priceGuard;
 
     /** 是否启用了「进销存单据先存草稿」（当前租户的业务参数） */
     public boolean enabled() {
@@ -205,6 +206,18 @@ public class ScmTradeDraftService {
             if (kind != TradeKind.SALES_OUT && req.items().stream().anyMatch(TradeDocItemRequest::isGift)) {
                 throw new BizException("scm.error.giftOnlySalesOut");
             }
+            if (kind == TradeKind.SALES_OUT) {
+                // 修改单价、折扣的权限按制单人（保存草稿的人）校验，审核时不再校验；修改时可以保留草稿原来的单价
+                Map<Long, java.util.Set<BigDecimal>> keep = new java.util.HashMap<>();
+                if (draft.getId() != null) {
+                    itemMapper.selectByDraftId(draft.getId()).stream().filter(i -> i.getPrice() != null)
+                            .forEach(i -> keep.computeIfAbsent(i.getMaterialId(), k -> new java.util.HashSet<>()).add(i.getPrice()));
+                }
+                priceGuard.checkEditPerms(req.partnerId(), req.bizDate(), BigDecimal.ONE, req.items().stream()
+                        .filter(r -> !r.isGift() && r.materialId() != null && r.price() != null)
+                        .map(r -> new ScmSalesPriceGuard.Line(r.materialId(), r.qty(), r.price(), r.discountRate(), r.discountAmount())).toList(),
+                        req.wholeDiscount(), keep);
+            }
         } else {
             order = orderService.getAccessible(kind.getOrderKind(), req.orderId());
             orderItems = orderItemMapper.selectByOrderId(order.getId()).stream()
@@ -235,7 +248,17 @@ public class ScmTradeDraftService {
                 item.setTaxRate(r.taxRate());
                 item.setGift(r.isGift() ? 1 : 0);
                 item.setUnitName(r.unitName());
-                amount = amount.add(r.isGift() ? BigDecimal.ZERO : Decimals.money(r.qty().multiply(Decimals.nz(r.price()))));
+                BigDecimal lineAmount = BigDecimal.ZERO;
+                if (!r.isGift() && r.price() != null) {
+                    // 行折扣：校验并按折后单价估算金额，保存录入的折扣率 / 折扣额（审核时按同样规则计算）
+                    LineDiscounts.Result d = LineDiscounts.apply(r.qty(), r.price(), r.discountRate(), r.discountAmount());
+                    if (d.discounted()) {
+                        item.setDiscountRate(r.discountRate() != null && r.discountRate().signum() > 0 ? r.discountRate() : null);
+                        item.setDiscountAmount(item.getDiscountRate() == null ? Decimals.money(r.discountAmount()) : null);
+                    }
+                    lineAmount = Decimals.money(r.qty().multiply(d.price()));
+                }
+                amount = amount.add(lineAmount);
             } else {
                 ScmOrderItem orderItem = orderItems.get(r.orderItemId());
                 if (orderItem == null) {
@@ -307,7 +330,8 @@ public class ScmTradeDraftService {
         List<TradeDocItemRequest> items = rows.stream().map(i -> new TradeDocItemRequest(direct ? null : i.getOrderItemId(),
                 i.getLocationId(), i.getBatchNo(), i.getProductionDate(), i.getExpiryDate(), i.getQty(), i.getSerialNos(), i.getRemark(),
                 direct ? i.getMaterialId() : null, direct ? i.getPrice() : null, direct ? i.getTaxRate() : null, i.getWarehouseId(),
-                direct && Integer.valueOf(1).equals(i.getGift()) ? Boolean.TRUE : null, direct ? i.getUnitName() : null)).toList();
+                direct && Integer.valueOf(1).equals(i.getGift()) ? Boolean.TRUE : null, direct ? i.getUnitName() : null,
+                direct ? i.getDiscountRate() : null, direct ? i.getDiscountAmount() : null)).toList();
         Long salesmanId = d.getSalesmanId();
         if (direct && kind == TradeKind.SALES_OUT && salesmanId == null) {
             salesmanId = assembler.salesmanOf(d.getPartnerId(), d.getCreateBy());

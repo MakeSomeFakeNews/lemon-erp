@@ -131,7 +131,12 @@ public final class PromotionCalculator {
             allocate(items, rebate);
             notes.add(Messages.get("scm.text.rebateDeduction", plain(rebate)));
         }
-        items.forEach(i -> i.setOrigPrice(i.getPrice().compareTo(origPrices.get(i)) == 0 ? null : origPrices.get(i)));
+        // 原价：有行折扣时保留折前单价（行折扣在促销之前），否则为促销、返利前的单价（没有变化时为空）
+        items.forEach(i -> {
+            if (Decimals.nz(i.getDiscountAmount()).signum() == 0 || i.getOrigPrice() == null) {
+                i.setOrigPrice(i.getPrice().compareTo(origPrices.get(i)) == 0 ? null : origPrices.get(i));
+            }
+        });
         return new Applied(result, discount, new ArrayList<>(usages.values()), notes);
     }
 
