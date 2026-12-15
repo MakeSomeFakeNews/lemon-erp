@@ -1,6 +1,6 @@
 <template>
-  <a-drawer :open="open" :title="$t('pricing.customerPrice.title', { name: customer?.name || '' })" width="min(880px, 100vw)" destroy-on-close @close="open = false">
-    <a-alert type="info" show-icon class="tip" :message="$t('pricing.customerPrice.tip')" />
+  <a-drawer :open="open" :title="$t('pricing.customerPrice.title', { name: customer?.name || '' })" width="min(1120px, 100vw)" destroy-on-close @close="open = false">
+    <a-alert type="info" show-icon class="tip" :message="$t('pricing.customerPrice.tip')" :description="$t('pricing.customerPrice.periodTip')" />
     <a-space class="tip">
       <a-button v-if="editable" size="small" @click="importOpen = true"><ImportOutlined />{{ $t('common.action.import') }}</a-button>
       <a-button size="small" :disabled="!form.items.length" @click="exportRows"><ExportOutlined />{{ $t('common.action.export') }}</a-button>
@@ -24,6 +24,32 @@
             <template v-else-if="column.key === 'taxRate'">
               <a-input-number v-if="editable" v-model:value="record.taxRate" :min="0" :max="100" :precision="2" addon-after="%" class="full" />
               <span v-else>{{ record.taxRate != null ? `${record.taxRate}%` : '-' }}</span>
+            </template>
+            <template v-else-if="column.key === 'beginDate'">
+              <a-date-picker
+                v-if="editable"
+                v-model:value="record.beginDate"
+                value-format="YYYY-MM-DD"
+                :placeholder="$t('pricing.customerPrice.beginUnlimited')"
+                :disabled-date="(d) => !!record.endDate && d.format('YYYY-MM-DD') > record.endDate"
+                class="full"
+              />
+              <span v-else>{{ record.beginDate || $t('pricing.customerPrice.beginUnlimited') }}</span>
+            </template>
+            <template v-else-if="column.key === 'endDate'">
+              <a-date-picker
+                v-if="editable"
+                v-model:value="record.endDate"
+                value-format="YYYY-MM-DD"
+                :placeholder="$t('pricing.customerPrice.endUnlimited')"
+                :disabled-date="(d) => !!record.beginDate && d.format('YYYY-MM-DD') < record.beginDate"
+                class="full"
+              />
+              <span v-else>{{ record.endDate || $t('pricing.customerPrice.endUnlimited') }}</span>
+            </template>
+            <template v-else-if="column.key === 'validity'">
+              <DictTag v-if="record.validity" type="scm_price_validity" :value="record.validity" />
+              <span v-else class="sub-text">-</span>
             </template>
             <template v-else-if="column.key === 'remark'">
               <a-input v-if="editable" v-model:value="record.remark" :maxlength="255" />
@@ -62,13 +88,20 @@ import ImportModal from '@/components/ImportModal.vue'
 import { CUSTOMER_PRICE_COLUMNS, exportCustomerPriceRows, priceImportSample } from './customerPrices'
 import LineItemsTable from '@/components/common/LineItemsTable.vue'
 import MaterialSelect from '@/components/wms/MaterialSelect.vue'
+import DictTag from '@/components/DictTag.vue'
 import { customerPrices, importCustomerPrices, saveCustomerPrices } from '@/api/scm/pricing'
 import { useLineItems } from '@/composables/useLineItems'
+import { useDict } from '@/composables/useDict'
 import { useUserStore } from '@/store/user'
 import { price } from '@/utils/number'
 
-/** 客户执行价：客户 × 物料的含税单价（基本单位），开单默认价最优先。open(customer) 打开 */
+/**
+ * 客户执行价：客户 × 物料的含税单价（基本单位），开单默认价最优先。open(customer) 打开。
+ * 同一物料可有多段价格（开始 / 结束日期为空表示不限，时间段不能重叠，由后端校验），开单按单据日期取有效的一段；
+ * 状态（未生效 / 生效中 / 已过期）由后端按当天日期计算，新加的行保存后才有
+ */
 const { t } = useI18n()
+useDict('scm_price_validity')
 const userStore = useUserStore()
 const editable = computed(() => userStore.hasPerm('scm:customer:edit'))
 const open = ref(false)
@@ -79,13 +112,16 @@ const saving = ref(false)
 const customer = ref()
 const formRef = ref()
 const form = ref({ items: [] })
-const lines = useLineItems(() => form.value.items, { newRow: () => ({ materialId: undefined, price: undefined, taxRate: undefined, remark: '' }) })
+const lines = useLineItems(() => form.value.items, { newRow: () => ({ materialId: undefined, price: undefined, taxRate: undefined, beginDate: undefined, endDate: undefined, remark: '' }) })
 
 const columns = computed(() => [
-  { title: t('pricing.customerPrice.material'), key: 'material', width: 300 },
-  { title: t('pricing.customerPrice.price'), key: 'price', width: 150 },
-  { title: t('pricing.customerPrice.taxRate'), key: 'taxRate', width: 130 },
-  { title: t('pricing.customerPrice.remark'), key: 'remark', width: 180 },
+  { title: t('pricing.customerPrice.material'), key: 'material', width: 260 },
+  { title: t('pricing.customerPrice.price'), key: 'price', width: 140 },
+  { title: t('pricing.customerPrice.taxRate'), key: 'taxRate', width: 110 },
+  { title: t('pricing.customerPrice.beginDate'), key: 'beginDate', width: 140 },
+  { title: t('pricing.customerPrice.endDate'), key: 'endDate', width: 140 },
+  { title: t('pricing.customerPrice.validity'), key: 'validity', width: 90 },
+  { title: t('pricing.customerPrice.remark'), key: 'remark', width: 160 },
   ...(editable.value ? [{ title: '', key: 'action', width: 50, fixed: 'right' }] : [])
 ])
 
@@ -95,7 +131,7 @@ async function show(record) {
   await reload()
 }
 
-// Excel 导入导出（只含当前客户，导入按物料新增或更新，直接保存；导入后重新读取，未保存的修改会丢弃）
+// Excel 导入导出（只含当前客户，导入按物料 + 开始日期新增或更新，直接保存；导入后重新读取，未保存的修改会丢弃）
 const importOpen = ref(false)
 const importColumns = CUSTOMER_PRICE_COLUMNS(false)
 const importRows = (data) =>
@@ -129,6 +165,8 @@ async function save() {
       materialId: i.materialId,
       price: i.price,
       taxRate: i.taxRate ?? null,
+      beginDate: i.beginDate || null,
+      endDate: i.endDate || null,
       remark: i.remark || null
     })))
     message.success(t('pricing.customerPrice.saved'))
@@ -150,6 +188,9 @@ defineExpose({ open: show })
 }
 .cell-item {
   margin-bottom: 0;
+}
+.sub-text {
+  color: var(--app-text-3);
 }
 .add-row {
   margin-top: 8px;

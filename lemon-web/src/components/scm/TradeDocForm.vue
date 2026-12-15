@@ -118,6 +118,7 @@ import { useBizRules } from '@/composables/useBizRules'
 import { useUserStore } from '@/store/user'
 import { locationText, rowKey, today } from '@/components/wms/wms'
 import { ORDER_KINDS, TRADE_KINDS, formatMoney, freightForm, freightPayload, grossPrice, netQty, newTradeRow, remainingQty } from './scm'
+import { discountFields, discountPayload } from './lineDiscount'
 import { OrderSource, OrderStatus, PurchaseFreightCost } from '@/constants/enums'
 
 /**
@@ -218,6 +219,7 @@ const drawer = useFormDrawer({
         orderItemId: byOrder ? i.orderItemId : null,
         materialId: byOrder ? null : i.materialId,
         price: byOrder ? null : i.price,
+        ...(byOrder || i.gift ? {} : discountPayload(i)),
         taxRate: byOrder ? null : i.taxRate,
         warehouseId: lineWarehouse.value ? i.warehouseId || null : null,
         locationId: i.locationId || null,
@@ -302,6 +304,7 @@ function searchSources(keyword) {
 const base = (i) => ({
   key: rowKey(), orderItemId: i.id, materialId: i.materialId, materialCode: i.materialCode, materialName: i.materialName,
   spec: i.spec, unit: i.unit, batchEnabled: i.batchEnabled, serialEnabled: i.serialEnabled, price: Number(i.price), grossPrice: grossPrice(i),
+  unitWeight: Number(i.qty) > 0 && Number(i.weight) > 0 ? Number(i.weight) / Number(i.qty) : undefined,
   warehouseId: null, locationId: null, batchNo: undefined, slot: undefined, slotLabel: undefined, available: undefined, serialNos: undefined
 })
 
@@ -412,7 +415,8 @@ async function loadDraft(id) {
       materialCode: i.materialCode, materialName: i.materialName, spec: i.spec, unit: i.unit, batchEnabled: i.batchEnabled,
       serialEnabled: i.serialEnabled, price: i.price != null ? Number(i.price) : undefined,
       taxRate: i.taxRate != null ? Number(i.taxRate) : i.gift === 1 ? undefined : tax.fallback(d.invoiceKind),
-      priceAuto: false, gift: i.gift === 1, unitName: i.unitName || undefined, ...draftSlot(i)
+      priceAuto: false, gift: i.gift === 1, unitName: i.unitName || undefined, ...draftSlot(i),
+      unitWeight: Number(i.unitWeight) || undefined, ...discountFields(i, { preferRate: true })
     }))
     return { ...head, items }
   }

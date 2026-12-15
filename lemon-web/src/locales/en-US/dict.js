@@ -68,6 +68,19 @@ export default {
     'TRANSFER': 'Transfer', // 转交
   },
   // 商品品牌
+  // 产品类型（issue #160）
+  wms_product_type: {
+    'STANDARD': 'Standard', // 标准品
+    'CUSTOM': 'Custom-made', // 定制品
+    'ACCESSORY': 'Accessory', // 配件
+    'SERVICE': 'Service', // 服务
+  },
+  // 客户执行价有效状态
+  scm_price_validity: {
+    'PENDING': 'Not Yet Effective', // 未生效
+    'ACTIVE': 'Effective', // 生效中
+    'EXPIRED': 'Expired', // 已过期
+  },
   wms_material_brand: {
     'OWN': 'Own Brand', // 自有品牌
     'OTHER': 'Other', // 其他
@@ -1212,6 +1225,7 @@ export default {
   scm_price_control_mode: {
     'WARN': 'Warn', // 提示
     'BLOCK': 'Block Saving', // 禁止保存
+    'APPROVE': 'Needs Approval', // 需审批
   },
   // 自定义字段类型
   sys_custom_field_type: {

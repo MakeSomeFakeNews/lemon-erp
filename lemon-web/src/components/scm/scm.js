@@ -1,5 +1,5 @@
 import { t } from '@/locales'
-import { money, round2, round4 } from '@/utils/number'
+import { money, nz, round2, round4 } from '@/utils/number'
 import { FreightBearer, FreightSettle } from '@/constants/enums'
 
 /** 订单种类（与后端 OrderKind 的路径一致） */
@@ -55,6 +55,18 @@ export const lineAmount = (qty, price) => Math.round((Number(qty) || 0) * (Numbe
 export const grossPrice = (i) => {
   if (i.grossPrice != null) return Number(i.grossPrice)
   return Number(i.discountShare) && Number(i.qty) ? round4((Number(i.amount) + Number(i.discountShare)) / Number(i.qty)) : Number(i.price)
+}
+
+/** 订单的折扣金额（含税，订单币种）：行折扣 + 促销优惠 + 整单优惠（issue #160，返利抵扣不计入） */
+export const orderDiscount = (o) => round2(nz(o.lineDiscount) + nz(o.discountAmount) + nz(o.wholeDiscount))
+
+/** 出入库单的折扣金额（含税，本位币）：行折扣 + 本单分摊的整单优惠 */
+export const tradeDiscount = (d) => round2(nz(d.lineDiscount) + nz(d.discountAmount))
+
+/** 折扣比例（%）= 折扣金额 / 折前合计（价税合计 + 折扣金额），没有折扣时为空 */
+export const discountRatio = (discount, total) => {
+  const gross = nz(total) + nz(discount)
+  return gross > 0 && nz(discount) > 0 ? round2((nz(discount) * 100) / gross) : null
 }
 
 /** 优惠前的金额 = 行金额 + 分摊的整单优惠（订单明细、出入库明细都适用） */

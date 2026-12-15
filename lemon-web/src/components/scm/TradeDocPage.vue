@@ -63,6 +63,15 @@
                 <div class="sub-text">{{ record.partnerCode }}</div>
               </template>
               <template v-else-if="column.key === 'totalQty'">{{ formatQty(record.totalQty) }}</template>
+              <template v-else-if="column.key === 'discount'">
+                <span v-if="tradeDiscount(record)">¥{{ formatMoney(tradeDiscount(record)) }}</span>
+              </template>
+              <template v-else-if="column.key === 'discountRatio'">
+                <span v-if="discountRatio(tradeDiscount(record), record.totalAmount) != null">{{ discountRatio(tradeDiscount(record), record.totalAmount) }}%</span>
+              </template>
+              <template v-else-if="column.key === 'totalWeight'">
+                <span v-if="Number(record.totalWeight)">{{ formatWeight(record.totalWeight) }}</span>
+              </template>
               <template v-else-if="column.key === 'totalAmount'">
                 ¥{{ formatMoney(record.totalAmount) }}
                 <div v-if="Number(record.discountAmount)" class="sub-text">{{ $t('scm.wholeDiscount.value', { amount: '¥' + formatMoney(record.discountAmount) }) }}</div>
@@ -122,7 +131,8 @@ import TableActions from '@/components/common/TableActions.vue'
 import { actionColumn } from '@/components/common/tableActions'
 import { useTable } from '@/composables/useTable'
 import { formatQty, warehouseText } from '@/components/wms/wms'
-import { ORDER_KINDS, TRADE_KINDS, formatMoney } from './scm'
+import { ORDER_KINDS, TRADE_KINDS, discountRatio, formatMoney, tradeDiscount } from './scm'
+import { formatWeight } from './lineDiscount'
 import { useI18n } from 'vue-i18n'
 import { OrderSource } from '@/constants/enums'
 
@@ -164,6 +174,16 @@ const columns = [
       { title: t('scm.freight.label'), exportValue: (r) => (Number(r.freight) ? Number(r.freight) : '') }
     ]
   },
+  // 折扣金额 = 行折扣 + 本单分摊的整单优惠，折扣比例 = 折扣金额 / 折前合计（issue #160）
+  { title: t('scm.lineDiscount.discountAmount'), key: 'discount', width: 120, align: 'right', sortable: true, exportValue: (r) => tradeDiscount(r) || '' },
+  {
+    title: t('scm.lineDiscount.discountRatio'),
+    key: 'discountRatio',
+    width: 100,
+    align: 'right',
+    exportValue: (r) => discountRatio(tradeDiscount(r), r.totalAmount) ?? ''
+  },
+  { title: t('scm.weight.totalTitle'), key: 'totalWeight', width: 110, align: 'right', sortable: true, exportValue: (r) => Number(r.totalWeight) || '' },
   { title: t('scm.trade.wmsDocNo'), dataIndex: 'wmsDocNo', width: 170, sortable: true },
   { title: t('scm.trade.createBy'), dataIndex: 'createByName', width: 120, sortable: true },
   { title: t('common.field.createTime'), dataIndex: 'createTime', width: 170, sortable: true },

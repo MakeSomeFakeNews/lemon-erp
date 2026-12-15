@@ -92,7 +92,9 @@ export default {
     remark: 'Remark',
     kind: 'Document type',
     lineCount: 'Lines',
-    discount: 'Order discount'
+    discount: 'Order discount',
+    lineDiscount: 'Line discount',
+    lineDiscountTip: 'Discount on document lines (excl. tax, negative for returns), for reference only: goods amount and net amount are already after line discounts and are not reduced again'
   },
   sales: {
     title: 'Sales report',

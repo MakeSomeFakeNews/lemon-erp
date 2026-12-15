@@ -86,6 +86,8 @@
         <span class="section-title">
           {{ $t('scm.orderForm.itemsTitle', { n: form.items.length, qty: formatQty(totalQty), amount: symbol + formatMoney(totalAmount) }) }}
           <span v-if="foreign && Number(form.exchangeRate)" class="sub-text">≈ ¥{{ formatMoney(totalAmount * Number(form.exchangeRate)) }}</span>
+          <span v-if="totalDiscount > 0" class="sub-text">{{ $t('scm.lineDiscount.total', { amount: symbol + formatMoney(totalDiscount) }) }}</span>
+          <span v-if="totalWeight > 0" class="sub-text">{{ $t('scm.weight.total', { weight: formatWeight(totalWeight) }) }}</span>
         </span>
         <a-space>
           <a-button @click="matrixOpen = true">
@@ -147,6 +149,7 @@
               </a-input-number>
             </a-form-item>
             <div v-if="record.unitName && record.unitQty != null" class="sub-text">= {{ formatQty(baseQty(record)) }} {{ record.unit }}</div>
+            <div v-if="lineWeight(record) > 0" class="sub-text">{{ $t('scm.weight.line', { weight: formatWeight(lineWeight(record)) }) }}</div>
             <div v-if="record.minQty && record.unitQty && baseQty(record) < record.minQty" class="warn-text">
               {{ $t('scm.orderForm.belowMoq', { qty: formatQty(record.minQty), unit: record.unit || '' }) }}
             </div>
@@ -159,29 +162,30 @@
                 :min="0"
                 :precision="4"
                 :prefix="symbol"
-                :disabled="contractPrices.has(record.materialId)"
+                :disabled="contractPrices.has(record.materialId) || priceLocked"
                 class="full"
                 @change="record.priceAuto = false"
               />
             </a-form-item>
             <div v-if="contractPrices.has(record.materialId)" class="sub-text">{{ $t('scm.orderForm.contractPrice') }}</div>
+            <div v-else-if="priceLocked" class="sub-text">{{ $t('scm.lineDiscount.priceLocked') }}</div>
             <div v-else-if="record.priceSource && record.priceAuto" class="sub-text">{{ $t(`pricing.source.${record.priceSource}`) }}</div>
             <div v-if="supplyPriceDiff(record) != null" class="sub-text">
               {{ $t('scm.orderForm.supplyPrice') }} <a @click="useSupplyPrice(record)">{{ symbol }}{{ formatQty(supplyPriceDiff(record)) }}</a>
             </div>
-            <div v-if="record.lastPrice" class="sub-text">
+            <div v-if="record.lastPrice && !priceLocked" class="sub-text">
               {{ $t('scm.orderForm.lastPrice') }} <a @click="useLastPrice(record)">{{ currencySymbol(record.lastPrice.currency) }}{{ formatQty(Number(record.lastPrice.price) * ratioOf(record)) }}</a>
               {{ $t('scm.orderForm.paren', { text: record.lastPrice.orderDate }) }}
             </div>
-            <div v-if="priceWarning(record)" class="warn-text">{{ priceWarning(record) }}</div>
+            <div v-if="priceWarning(record, index)" class="warn-text">{{ priceWarning(record, index) }}</div>
             <div v-else-if="form.contractId && record.materialId" class="warn-text">{{ $t('scm.orderForm.notInContract') }}</div>
             <div v-if="record.unitName" class="sub-text">{{ $t('scm.orderForm.perUnit', { unit: record.unitName }) }}</div>
-            <a v-if="record.materialId && canReference" class="atp-link" @click="openReference(record)">
+            <a v-if="record.materialId && canReference && !priceLocked" class="atp-link" @click="openReference(record)">
               <HistoryOutlined /> {{ $t('pricing.reference.open') }}
             </a>
             <PriceHint
               v-if="kind === 'sales'"
-              :price="record.unitPrice"
+              :price="lineUnitNet(record)"
               :list-price="record.listPrice != null ? fromBase(record.listPrice * ratioOf(record)) : undefined"
               :symbol="symbol"
             />
@@ -195,9 +199,11 @@
               <a-input-number v-model:value="record.taxRate" :min="0" :max="100" :precision="2" addon-after="%" class="full" />
             </div>
           </template>
+          <template v-else-if="column.key === 'discount'">
+            <LineDiscountCell :row="record" :symbol="symbol" :disabled="discountLocked || contractPrices.has(record.materialId)" />
+          </template>
           <template v-else-if="column.key === 'amount'">
-            <div class="amount">{{ symbol }}{{ formatMoney(lineAmount(record.unitQty, record.unitPrice)) }}</div>
-            <div class="sub-text">{{ $t('scm.orderForm.taxValue', { amount: formatMoney(lineTax(lineAmount(record.unitQty, record.unitPrice), record.taxRate)) }) }}</div>
+            <LineAmountCell :row="record" :symbol="symbol" :disabled="discountLocked || contractPrices.has(record.materialId)" />
           </template>
           <template v-else-if="column.key === 'deliveryDate'">
             <a-date-picker v-model:value="record.deliveryDate" value-format="YYYY-MM-DD" :placeholder="$t('scm.orderForm.sameAsOrder')" class="full" />
@@ -212,7 +218,7 @@
           </template>
         </template>
       </a-table>
-      <WholeDiscountBar v-if="form.items.length" v-model:value="form.wholeDiscount" :total="discountBase" :symbol="symbol" />
+      <WholeDiscountBar v-if="form.items.length" v-model:value="form.wholeDiscount" :total="discountBase" :symbol="symbol" :disabled="discountLocked" />
       <CustomFieldsForm :fields="cfFields" :values="form.cf || {}" :title="$t('scm.orderForm.extInfo')" :span="8" />
     </a-form>
     <VariantMatrixModal v-model:open="matrixOpen" @confirm="addVariantRows" />
@@ -242,6 +248,10 @@ import AtpModal from './AtpModal.vue'
 import PriceHint from './PriceHint.vue'
 import PriceReference from './PriceReference.vue'
 import WholeDiscountBar from './WholeDiscountBar.vue'
+import LineDiscountCell from './LineDiscountCell.vue'
+import LineAmountCell from './LineAmountCell.vue'
+import { discountFields, discountPayload, formatWeight, lineCalc, lineWeight } from './lineDiscount'
+import { useSalesPriceCheck } from './salesPriceCheck'
 import InvoiceKindSelect from './InvoiceKindSelect.vue'
 import TaxRateTitle from './TaxRateTitle.vue'
 import { applyTaxRate, useTaxRates } from './taxRate'
@@ -254,7 +264,7 @@ import { previewPromotion, priceControlsOf, priceHistory, rebateBalance as fetch
 import { activeContracts } from '@/api/scm/srm'
 import { useFormDrawer } from '@/composables/useFormDrawer'
 import { formatQty, rowKey, today } from '@/components/wms/wms'
-import { ORDER_KINDS, formatMoney, lineAmount, lineTax, qty4 } from './scm'
+import { ORDER_KINDS, formatMoney, lineAmount, qty4 } from './scm'
 import { BASE_CURRENCY, currencyOptions, currencySymbol, fetchRate, isForeign, useCurrencies } from '@/components/fin/currency'
 import CustomFieldsForm from '@/components/common/CustomFieldsForm.vue'
 import AiPrefillAlert from '@/components/ai/AiPrefillAlert.vue'
@@ -270,6 +280,8 @@ import { OrderKind, PriceControlMode, PriceSource, SupplierLevel } from '@/const
  * 提交时折算为基本单位的 qty / price（qty = unitQty × 换算率，price = unitPrice ÷ 换算率），并带上 unitName
  * 外币订单：单价、金额为订单币种的原币，按人民币维护的供货价格 / 价目价自动带出时除以汇率
  * 整单优惠（含抹零）：保存时在促销、返利之后按行金额分摊到各行；编辑时单价按原价（origPrice）录入，保存时重新分摊
+ * 行折扣（issue #160）：单价为折前单价，折扣率 / 折扣额、折后单价、金额联动（lineDiscount.js），在促销之前；
+ * 销售订单没有「修改销售单价」权限时单价锁定为开单默认价，没有「修改销售折扣」权限时不能填写折扣和整单优惠（后端同样校验）
  * 通过 ref 调用 openCreate(defaults) / openEdit(record)，保存成功后触发 success(id)
  */
 const props = defineProps({
@@ -286,8 +298,9 @@ const columns = [
   { title: t('scm.order.material'), key: 'material', width: 280 },
   { title: t('common.field.quantity'), key: 'qty', width: 150 },
   { title: t('scm.order.taxPrice'), key: 'price', width: 150 },
+  { title: t('scm.lineDiscount.title'), key: 'discount', width: 140 },
   { title: t('scm.order.taxRate'), key: 'taxRate', width: 130 },
-  { title: t('scm.order.totalAmount'), key: 'amount', width: 130, align: 'right' },
+  { title: t('scm.lineDiscount.amountTitle'), key: 'amount', width: 150 },
   { title: t('scm.order.deliveryDate'), key: 'deliveryDate', width: 140 },
   { title: t('common.field.remark'), key: 'remark', width: 150 },
   { title: '', key: 'action', width: 50, fixed: 'right' }
@@ -329,6 +342,8 @@ const toRow = (item) => {
     unitQty: item.qty != null ? qty4(Number(item.qty) / unitRatio) : undefined,
     unitPrice: item.price != null ? qty4(Number(item.price) * unitRatio) : undefined,
     taxRate: item.taxRate != null ? Number(item.taxRate) : undefined,
+    unitWeight: Number(item.qty) > 0 && Number(item.weight) > 0 ? Number(item.weight) / Number(item.qty) : undefined,
+    ...discountFields(item),
     units: []
   }
 }
@@ -471,6 +486,7 @@ const drawer = useFormDrawer(
         materialId: i.materialId,
         qty: baseQty(i),
         price: basePrice(i),
+        ...discountPayload(i),
         unitName: i.unitName || null,
         taxRate: i.taxRate ?? 0,
         deliveryDate: i.deliveryDate || null,
@@ -531,7 +547,14 @@ function onRateChange() {
 }
 
 const totalQty = computed(() => form.value.items.reduce((sum, i) => sum + baseQty(i), 0))
-const totalAmount = computed(() => form.value.items.reduce((sum, i) => sum + lineAmount(i.unitQty, i.unitPrice), 0))
+const totalAmount = computed(() => form.value.items.reduce((sum, i) => sum + lineCalc(i).amount, 0))
+const totalDiscount = computed(() => form.value.items.reduce((sum, i) => sum + lineCalc(i).discount, 0))
+const totalWeight = computed(() => form.value.items.reduce((sum, i) => sum + lineWeight(i), 0))
+/** 折后单价（录入单位），价目价折扣提示用 */
+const lineUnitNet = (row) => {
+  const net = lineCalc(row).netPrice
+  return net == null ? row.unitPrice : qty4(net * ratioOf(row))
+}
 
 // 按规格录入：款式的规格矩阵中填写的各 SKU 数量逐行加入明细（单价按物料自动带出）
 const matrixOpen = ref(false)
@@ -555,7 +578,10 @@ function addRow() {
     unitPrice: undefined,
     units: [],
     taxRate: tax.fallback(form.value.invoiceKind),
-    priceAuto: true
+    priceAuto: true,
+    discountBy: undefined,
+    discountRate: null,
+    discountAmount: null
   })
 }
 
@@ -705,8 +731,19 @@ watch(
     }, 300)
   }
 )
-/** 单价（含税、基本单位、折算本位币）超出价格控制时的提示 */
-function priceWarning(row) {
+/** 销售：最低售价、成本价按后端检查（行折扣后、折算本位币，带豁免）；采购：单价超出最高采购价时的提示 */
+const salesCheck = useSalesPriceCheck(() =>
+  props.kind === 'sales' && drawer.open.value
+    ? form.value.items.map((i) => ({
+        materialId: i.materialId,
+        qty: baseQty(i) || 1,
+        price: lineCalc(i).netPrice == null ? null : lineCalc(i).netPrice * (foreign.value ? Number(form.value.exchangeRate) || 1 : 1),
+        taxRate: i.taxRate
+      }))
+    : null
+)
+function priceWarning(row, index) {
+  if (props.kind === 'sales') return salesCheck.message(index)
   const c = priceControls.value.get(row.materialId)
   if (!c || row.unitPrice == null) return ''
   const rate = foreign.value ? Number(form.value.exchangeRate) || 1 : 1
@@ -728,6 +765,7 @@ function applyMaterial(row, material) {
     materialName: material.name,
     unit: material.unit,
     serialEnabled: material.serialEnabled,
+    unitWeight: Number(material.weight) || undefined,
     // 扫辅助单位条码时直接选该单位
     unitName: material.scanUnit || null,
     unitRatio: material.scanUnit ? Number(material.scanRatio) || 1 : 1,
@@ -758,7 +796,7 @@ let promoSeq = 0
 watch(
   () => props.kind === 'sales' && drawer.open.value
     ? JSON.stringify([form.value.partnerId, form.value.orderDate, form.value.rebateAmount,
-      form.value.items.map((i) => [i.materialId, baseQty(i), basePrice(i)])])
+      form.value.items.map((i) => [i.materialId, baseQty(i), lineCalc(i).netPrice])])
     : null,
   (key) => {
     clearTimeout(promoTimer)
@@ -773,7 +811,7 @@ watch(
       const seq = ++promoSeq
       const res = await previewPromotion({
         customerId: f.partnerId, orderDate: f.orderDate, rebateAmount: f.rebateAmount || null,
-        items: lines.map((i) => ({ materialId: i.materialId, qty: baseQty(i), price: basePrice(i) }))
+        items: lines.map((i) => ({ materialId: i.materialId, qty: baseQty(i), price: lineCalc(i).netPrice }))
       }).catch(() => undefined)
       if (seq === promoSeq) promo.value = res
     }, 500)
@@ -794,6 +832,9 @@ const promoTotal = computed(() => (promo.value?.lines || []).reduce((sum, l, i) 
 
 // 价格参考：点选的历史价格（基本单位、本位币）按当前单位、币种填入单价
 const userStore = useUserStore()
+/** 销售订单：没有修改单价权限时单价锁定为开单默认价，没有修改折扣权限时不能填写折扣（issue #160） */
+const priceLocked = computed(() => props.kind === 'sales' && !userStore.hasPerm('scm:sales:price'))
+const discountLocked = computed(() => props.kind === 'sales' && !userStore.hasPerm('scm:sales:discount'))
 const canReference = computed(() =>
   userStore.hasPerm(['scm:sales:list', 'scm:salesOut:list', 'scm:quotation:list', 'scm:purchase:list', 'scm:purchaseIn:list'])
 )

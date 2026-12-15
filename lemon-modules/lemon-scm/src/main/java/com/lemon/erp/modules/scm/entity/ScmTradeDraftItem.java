@@ -79,4 +79,8 @@ public class ScmTradeDraftItem extends BaseEntity {
 
     @TableField(exist = false)
     private String locationCode;
+
+    /** 物料的单位重量（千克，表单显示重量用） */
+    @TableField(exist = false)
+    private BigDecimal unitWeight;
 }

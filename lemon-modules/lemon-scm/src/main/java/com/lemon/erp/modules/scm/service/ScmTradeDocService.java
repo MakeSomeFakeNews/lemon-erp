@@ -101,7 +101,7 @@ public class ScmTradeDocService {
 
     /** 单据列表可排序的列（issue #160），与前端列的 sortField 一致 */
     public static final Sorts.Fields SORT_FIELDS = Sorts.fields("docNo", "orderNo", "partnerName", "bizDate", "totalQty", "totalAmount", "wmsDocNo",
-            "createByName", "createTime");
+            "createByName", "createTime", "discount", "totalWeight");
 
     /** sort 为列头排序（字段见 {@link #SORT_FIELDS}），为空时按新建顺序倒序 */
     @DataPermission(table = "scm_trade_doc", deptColumn = "dept_id", userColumn = "create_by")

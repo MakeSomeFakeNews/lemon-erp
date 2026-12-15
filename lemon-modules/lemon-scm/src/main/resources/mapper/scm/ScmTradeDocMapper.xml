@@ -35,6 +35,8 @@
                 <when test="sort.field == 'wmsDocNo'">d.wms_doc_no</when>
                 <when test="sort.field == 'createByName'">u.nickname</when>
                 <when test="sort.field == 'createTime'">d.create_time</when>
+                <when test="sort.field == 'discount'">d.line_discount + d.discount_amount</when>
+                <when test="sort.field == 'totalWeight'">d.total_weight</when>
             </choose><if test="sort.desc"> DESC</if>,
         </if>
     </sql>

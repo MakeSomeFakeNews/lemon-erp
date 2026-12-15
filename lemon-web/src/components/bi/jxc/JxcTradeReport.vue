@@ -91,6 +91,12 @@
         :custom-row="(r) => ({ onClick: () => drill(r), class: 'click-row' })"
         @change="(p, f, s) => sorter.change(s)"
       >
+        <template #headerCell="{ column }">
+          <template v-if="column.tip">
+            {{ column.title }}
+            <a-tooltip :title="column.tip"><QuestionCircleOutlined class="help" /></a-tooltip>
+          </template>
+        </template>
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'group'">
             <a>{{ groupLabel(groupBy, record, dict) }}</a>
@@ -138,7 +144,7 @@
 <script setup>
 import MaterialCategorySelect from '@/components/wms/MaterialCategorySelect.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
-import { DownloadOutlined } from '@ant-design/icons-vue'
+import { DownloadOutlined, QuestionCircleOutlined } from '@ant-design/icons-vue'
 import PartnerSelect from '@/components/scm/PartnerSelect.vue'
 import WarehouseSelect from '@/components/wms/WarehouseSelect.vue'
 import IdentityUserSelect from '@/components/common/IdentityUserSelect.vue'
@@ -196,6 +202,8 @@ const columns = computed(() => {
     m('bizAmount', s ? 'jxc.field.outAmount' : 'jxc.field.inAmount', 130),
     m('returnAmount', 'jxc.field.returnAmount'),
     m('goodsAmount', 'jxc.field.goodsAmount', 130),
+    // 行折扣只是参考（货款已是行折扣后的金额），后端不支持按它排序
+    { title: t('jxc.field.lineDiscount'), key: 'lineDiscount', width: 110, align: 'right', money: true, tip: t('jxc.field.lineDiscountTip') },
     m('discount', 'jxc.field.discount', 110),
     m('netAmount', 'jxc.field.netAmount', 130),
     ...(s
@@ -323,6 +331,11 @@ onMounted(load)
 }
 .alert {
   margin-bottom: 12px;
+}
+.help {
+  margin-left: 4px;
+  color: var(--app-text-3);
+  cursor: help;
 }
 .hint {
   margin-left: 6px;

@@ -3,6 +3,7 @@
     <div class="items-head">
       <span class="section-title">
         {{ $t('scm.trade.itemsSummary', { rows: form.items.length, qty: formatQty(totalQty), amount: formatMoney(totalAmount) }) }}
+        <span v-if="totalWeight > 0" class="sub-text">{{ $t('scm.weight.total', { weight: formatWeight(totalWeight) }) }}</span>
       </span>
       <a-space>
         <a-button v-if="inbound" size="small" :disabled="!form.warehouseId || !form.items.length" @click="putaway">{{ $t('scm.trade.suggestLocation') }}</a-button>
@@ -92,18 +93,21 @@
             />
           </a-form-item>
           <div v-if="record.gift" class="sub-text">{{ $t('scm.trade.giftExpected', { qty: formatQty(giftExpected(promo?.gifts, record.materialId)) }) }}</div>
+          <div v-if="lineWeight(record) > 0" class="sub-text">{{ $t('scm.weight.line', { weight: formatWeight(lineWeight(record)) }) }}</div>
         </template>
         <template v-else-if="column.key === 'price' && record.gift">
           <div class="promo-text">{{ $t('scm.trade.giftPrice') }}<span v-if="record.promotionName">（{{ record.promotionName }}）</span></div>
         </template>
         <template v-else-if="column.key === 'price'">
           <a-form-item :name="lines.itemName(record, 'price')" :rules="requiredRule($t('scm.trade.inputPrice'))" class="cell-item">
-            <a-input-number v-model:value="record.price" :min="0" :precision="4" prefix="¥" class="full" @change="record.priceAuto = false" />
+            <a-input-number v-model:value="record.price" :min="0" :precision="4" prefix="¥" class="full" :disabled="priceLocked" @change="record.priceAuto = false" />
           </a-form-item>
           <div class="sub-text price-links">
-            <span v-if="record.priceSource && record.priceAuto">{{ priceSourceText(record.priceSource) }}</span>
-            <a v-if="record.materialId" @click="openReference(record)">{{ $t('scm.trade.priceReference') }}</a>
+            <span v-if="priceLocked">{{ $t('scm.lineDiscount.priceLocked') }}</span>
+            <span v-else-if="record.priceSource && record.priceAuto">{{ priceSourceText(record.priceSource) }}</span>
+            <a v-if="record.materialId && !priceLocked" @click="openReference(record)">{{ $t('scm.trade.priceReference') }}</a>
           </div>
+          <div v-if="salesCheck.message(goodsRows().indexOf(record))" class="warn-text">{{ salesCheck.message(goodsRows().indexOf(record)) }}</div>
           <div v-if="promoLine(record)" class="promo-text">
             {{ $t('scm.trade.promoPrice', { price: formatMoney(promoLine(record).price) }) }}
             <span v-if="promoLine(record).promotionName">（{{ promoLine(record).promotionName }}）</span>
@@ -112,9 +116,12 @@
         <template v-else-if="column.key === 'taxRate'">
           <a-input-number v-model:value="record.taxRate" :min="0" :max="100" :precision="2" addon-after="%" class="full" :disabled="record.gift" />
         </template>
+        <template v-else-if="column.key === 'discount'">
+          <LineDiscountCell v-if="!record.gift" :row="record" :disabled="discountLocked" />
+        </template>
         <template v-else-if="column.key === 'amount'">
-          <div class="amount">¥{{ formatMoney(lineAmount(record.qty, record.price)) }}</div>
-          <div class="sub-text">{{ $t('scm.trade.taxRateN', { rate: Number(record.taxRate || 0) }) }}</div>
+          <LineAmountCell v-if="!record.gift" :row="record" :disabled="discountLocked" />
+          <div v-else class="amount">¥{{ formatMoney(0) }}</div>
         </template>
         <template v-else-if="column.key === 'serialNos'">
           <SerialInput
@@ -141,7 +148,7 @@
     <div v-if="direct && promo?.discountAmount > 0" class="promo-text promo-total">
       {{ $t('scm.trade.promoTotal', { amount: formatMoney(promo.discountAmount) }) }}
     </div>
-    <WholeDiscountBar v-if="direct && form.items.length" v-model:value="form.wholeDiscount" :total="discountBase" />
+    <WholeDiscountBar v-if="direct && form.items.length" v-model:value="form.wholeDiscount" :total="discountBase" :disabled="discountLocked" />
     <!-- 引用订单 / 原单：明细按优惠前单价显示（不改单价），订单优惠在合计处整单扣减（退货即扣回原单的优惠），金额以保存后的单据为准；
          采购入库可按供应商实际给的优惠修改本单的订单优惠 -->
     <div v-if="!direct && form.items.length && (refDiscount > 0 || discountEditable)" class="ref-discount">
@@ -185,6 +192,11 @@ import WarehouseSelect from '@/components/wms/WarehouseSelect.vue'
 import StockSlotSelect from './StockSlotSelect.vue'
 import PriceReference from './PriceReference.vue'
 import WholeDiscountBar from './WholeDiscountBar.vue'
+import LineDiscountCell from './LineDiscountCell.vue'
+import LineAmountCell from './LineAmountCell.vue'
+import { formatWeight, lineCalc, lineWeight } from './lineDiscount'
+import { useSalesPriceCheck } from './salesPriceCheck'
+import { useUserStore } from '@/store/user'
 import TaxRateTitle from './TaxRateTitle.vue'
 import { applyTaxRate, useTaxRates } from './taxRate'
 import { defaultPrices } from '@/api/scm/pricing'
@@ -242,8 +254,9 @@ const columns = computed(() => {
     ...(props.direct
       ? [
           { title: t('scm.trade.taxPrice'), key: 'price', width: 160 },
+          { title: t('scm.lineDiscount.title'), key: 'discount', width: 140 },
           { title: t('scm.trade.taxRate'), key: 'taxRate', width: 110 },
-          { title: t('scm.trade.totalAmount'), key: 'amount', width: 120, align: 'right' }
+          { title: t('scm.lineDiscount.amountTitle'), key: 'amount', width: 150 }
         ]
       : []),
     { title: t('scm.trade.serialNo'), key: 'serialNos', width: 240 },
@@ -252,8 +265,16 @@ const columns = computed(() => {
 })
 
 const totalQty = computed(() => props.form.items.reduce((sum, i) => sum + (Number(i.qty) || 0), 0))
-/** 明细合计：直接开单按录入的单价；引用订单按优惠前单价（整单优惠在合计处扣减） */
-const totalAmount = computed(() => round2(props.form.items.reduce((sum, i) => sum + lineAmount(i.qty, i.grossPrice ?? i.price), 0)))
+/** 明细合计：直接开单按行折扣后的金额；引用订单按优惠前单价（整单优惠在合计处扣减） */
+const totalAmount = computed(() =>
+  round2(props.form.items.reduce((sum, i) => sum + (props.direct ? lineCalc(i).amount : lineAmount(i.qty, i.grossPrice ?? i.price)), 0))
+)
+/** 合计重量（千克）：直接开单按物料单位重量，引用订单按订单行的重量折算 */
+const totalWeight = computed(() => props.form.items.reduce((sum, i) => sum + lineWeight(i), 0))
+// 直接开单的销售出库：没有「修改销售单价」权限时单价锁定为开单默认价，没有「修改销售折扣」权限时不能填写折扣（issue #160）
+const userStore = useUserStore()
+const priceLocked = computed(() => props.direct && props.kind === 'salesOut' && !userStore.hasPerm('scm:sales:price'))
+const discountLocked = computed(() => props.direct && props.kind === 'salesOut' && !userStore.hasPerm('scm:sales:discount'))
 /** 引用订单时按成交价（已扣除整单优惠分摊）估算的金额，以及与优惠前合计的差额（订单 / 原单的整单优惠分摊） */
 const netAmount = computed(() => round2(props.form.items.reduce((sum, i) => sum + lineAmount(i.qty, i.price), 0)))
 const refDiscount = computed(() => round2(totalAmount.value - netAmount.value))
@@ -326,6 +347,7 @@ function applyMaterial(row, m) {
     unit: m.unit,
     batchEnabled: m.batchEnabled,
     serialEnabled: m.serialEnabled,
+    unitWeight: Number(m.weight) || undefined,
     priceAuto: true,
     batchNo: undefined
   })
@@ -382,10 +404,16 @@ const promo = ref()
 let promoTimer
 let promoSeq = 0
 const goodsRows = () => props.form.items.filter((i) => !i.gift)
+// 低于最低售价、成本价的提示（后端检查，保存时会再校验）
+const salesCheck = useSalesPriceCheck(() =>
+  props.direct && props.kind === 'salesOut'
+    ? goodsRows().map((i) => ({ materialId: i.materialId, qty: Number(i.qty) || 1, price: lineCalc(i).netPrice, taxRate: i.taxRate }))
+    : null
+)
 const giftRowCount = (materialId) => props.form.items.filter((i) => i.gift && i.materialId === materialId).length
 watch(
   () => props.direct && props.kind === 'salesOut'
-    ? JSON.stringify([props.form.partnerId, props.form.bizDate, goodsRows().map((i) => [i.materialId, i.qty, i.price])])
+    ? JSON.stringify([props.form.partnerId, props.form.bizDate, goodsRows().map((i) => [i.materialId, i.qty, lineCalc(i).netPrice])])
     : null,
   (key) => {
     clearTimeout(promoTimer)
@@ -398,7 +426,7 @@ watch(
       const seq = ++promoSeq
       const res = await previewPromotion({
         customerId: f.partnerId, orderDate: f.bizDate,
-        items: rows.map((i) => ({ materialId: i.materialId, qty: i.qty, price: i.price }))
+        items: rows.map((i) => ({ materialId: i.materialId, qty: i.qty, price: lineCalc(i).netPrice }))
       }).catch(() => undefined)
       if (seq === promoSeq) applyPromo(res)
     }, 500)
@@ -450,6 +478,10 @@ defineExpose({ addRow, fillPrices })
 }
 .sub-text {
   color: var(--app-text-3);
+  font-size: 12px;
+}
+.warn-text {
+  color: #faad14;
   font-size: 12px;
 }
 .price-links {

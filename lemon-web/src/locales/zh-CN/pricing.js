@@ -106,7 +106,13 @@ export default {
     unit: '单位',
     taxRateCol: '税率(%)',
     exportName: '客户执行价',
-    exportOneName: '客户执行价_{name}'
+    exportOneName: '客户执行价_{name}',
+    beginDate: '开始日期',
+    endDate: '结束日期',
+    validity: '状态',
+    beginUnlimited: '不限',
+    endUnlimited: '长期',
+    periodTip: '同一物料可设置多段价格（时间段不能重叠），开单按单据日期取有效的价格段，到期后自动不再取用；可提前设置未来的价格。开始 / 结束日期为空表示不限。'
   },
   lookup: {
     keyword: '名称、规格、编码、简拼',

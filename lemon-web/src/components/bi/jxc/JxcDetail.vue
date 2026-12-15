@@ -24,6 +24,12 @@
       :scroll="{ x: scrollX }"
       @change="onChange"
     >
+      <template #headerCell="{ column }">
+        <template v-if="column.tip">
+          {{ column.title }}
+          <a-tooltip :title="column.tip"><QuestionCircleOutlined class="help" /></a-tooltip>
+        </template>
+      </template>
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'docNo'">
           <a @click="openDoc(record)">{{ record.docNo }}</a>
@@ -86,7 +92,7 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
-import { DownloadOutlined } from '@ant-design/icons-vue'
+import { DownloadOutlined, QuestionCircleOutlined } from '@ant-design/icons-vue'
 import SubPage from '@/components/SubPage.vue'
 import DictTag from '@/components/DictTag.vue'
 import TradeDocDetail from '@/components/scm/TradeDocDetail.vue'
@@ -140,16 +146,18 @@ const adjustLabel = (item) => (item === AdjustItem.SETTLE_DISCOUNT && !sales.val
 const moneyColumns = computed(() => {
   const m = (key, titleKey, width = 120) => ({ title: t(titleKey), key, width, align: 'right', money: true, sortable: true })
   const cost = { title: t('jxc.field.cost'), key: 'cost', width: 160, align: 'right', sortable: true }
+  // 行折扣只是参考（货款已是行折扣后的金额），后端不支持按它排序
+  const lineDiscount = { title: t('jxc.field.lineDiscount'), key: 'lineDiscount', width: 110, align: 'right', money: true, tip: t('jxc.field.lineDiscountTip') }
   if (bottom.value) {
     return sales.value
       ? [m('taxedAmount', 'jxc.field.grossTaxedAmount', 130), m('salesAmount', 'jxc.field.salesAmount'), cost, m('profit', 'jxc.field.profit')]
       : [m('taxedAmount', 'jxc.field.grossTaxedAmount', 130), m('amountAfterDiscount', 'jxc.field.amount')]
   }
   return sales.value
-    ? [m('goodsAmount', 'jxc.field.goodsAmount'), m('discount', 'jxc.field.discount', 110), m('amount', 'jxc.field.netAmount'),
+    ? [m('goodsAmount', 'jxc.field.goodsAmount'), lineDiscount, m('discount', 'jxc.field.discount', 110), m('amount', 'jxc.field.netAmount'),
         m('taxedAmount', 'jxc.field.taxedAmount'), m('freight', 'jxc.field.freight', 110), m('settleDiscount', 'jxc.field.receiptDiscount', 110),
         m('badDebt', 'jxc.field.badDebt', 110), m('salesAmount', 'jxc.field.salesAmount'), cost, m('profit', 'jxc.field.profit')]
-    : [m('goodsAmount', 'jxc.field.goodsAmount'), m('discount', 'jxc.field.discount', 110), m('amount', 'jxc.field.netAmount'),
+    : [m('goodsAmount', 'jxc.field.goodsAmount'), lineDiscount, m('discount', 'jxc.field.discount', 110), m('amount', 'jxc.field.netAmount'),
         m('taxedAmount', 'jxc.field.taxedAmount'), m('settleDiscount', 'jxc.field.purchaseDiscount', 110),
         m('amountAfterDiscount', 'jxc.field.amountAfterDiscount', 140)]
 })
@@ -288,6 +296,11 @@ defineExpose({ open: openDetail })
 }
 .kind {
   margin-left: 6px;
+}
+.help {
+  margin-left: 4px;
+  color: var(--app-text-3);
+  cursor: help;
 }
 .hint {
   margin-left: 6px;

@@ -18,8 +18,22 @@ export const baseQty = (row) => qty4((Number(row.qty) || 0) * ratioOf(row))
 /** 基本单位含税单价（四位小数，与后端保存的单价一致） */
 export const basePrice = (row) => (row.price == null ? null : qty4(Number(row.price) / ratioOf(row)))
 
-/** 行金额：按后端的口径（基本数量 × 基本单价，四舍五入到分） */
-export const lineAmount = (row) => Math.round(baseQty(row) * (Number(basePrice(row)) || 0) * 100) / 100
+/**
+ * 折后的基本单位单价（issue #160，与后端 LineDiscounts 一致）：有折扣率时 = round4(基本单价 × (100 − 折扣率) / 100)，
+ * 行折扣在促销、整单优惠之前
+ */
+export const netBasePrice = (row) => {
+  const p = basePrice(row)
+  const rate = Number(row.discountRate) || 0
+  return p == null || rate <= 0 ? p : qty4((p * (100 - rate)) / 100)
+}
+
+/** 行金额：按后端的口径（基本数量 × 折后基本单价，四舍五入到分） */
+export const lineAmount = (row) => Math.round(baseQty(row) * (Number(netBasePrice(row)) || 0) * 100) / 100
+
+/** 行折扣额：折前金额 − 行金额 */
+export const lineDiscount = (row) =>
+  Math.max(Math.round((Math.round(baseQty(row) * (Number(basePrice(row)) || 0) * 100) / 100 - lineAmount(row)) * 100) / 100, 0)
 
 /** 单位选项：第一项为基本单位 */
 export function unitRange(row) {

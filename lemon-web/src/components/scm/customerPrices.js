@@ -11,10 +11,13 @@ export const CUSTOMER_PRICE_COLUMNS = (withCustomer) => [
   { title: t('pricing.customerPrice.materialCode'), key: 'materialCode', required: true, width: 16 },
   { title: t('pricing.customerPrice.price'), key: 'price', type: 'number', required: true, width: 14 },
   { title: t('pricing.customerPrice.taxRateCol'), key: 'taxRate', type: 'number', width: 12 },
+  // 开始 / 结束日期为空表示不限；导入按客户 + 物料 + 开始日期新增或更新
+  { title: t('pricing.customerPrice.beginDate'), key: 'beginDate', type: 'date', width: 12 },
+  { title: t('pricing.customerPrice.endDate'), key: 'endDate', type: 'date', width: 12 },
   { title: t('pricing.customerPrice.remark'), key: 'remark', width: 24 }
 ]
 
-export const priceImportSample = { customerCode: 'C0001', materialCode: 'M0001', price: 99.5, taxRate: 13, remark: '' }
+export const priceImportSample = { customerCode: 'C0001', materialCode: 'M0001', price: 99.5, taxRate: 13, beginDate: '', endDate: '', remark: '' }
 
 /**
  * 导出执行价：params { customerId?, keyword? }；导出的列 = 导入列 + 客户名称、物料名称、规格、单位（只读参考，导入时忽略）

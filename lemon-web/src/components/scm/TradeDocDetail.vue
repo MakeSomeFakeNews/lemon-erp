@@ -63,6 +63,8 @@
           <a-descriptions-item v-if="advanceTotal != null" :label="$t(`scm.freight.advanceTotal.${kind}`)">
             <b>¥{{ formatMoney(advanceTotal) }}</b>
           </a-descriptions-item>
+          <a-descriptions-item v-if="Number(detail.lineDiscount)" :label="$t('scm.lineDiscount.lineTotal')">¥{{ formatMoney(detail.lineDiscount) }}</a-descriptions-item>
+          <a-descriptions-item v-if="Number(detail.totalWeight)" :label="$t('scm.weight.totalTitle')">{{ formatWeight(detail.totalWeight) }}</a-descriptions-item>
           <a-descriptions-item :label="$t('scm.trade.prepared')">{{ detail.createByName || '-' }} {{ detail.createTime }}</a-descriptions-item>
           <a-descriptions-item v-if="detail.postTime" :label="$t('scm.trade.postedBy')">{{ detail.postByName || '-' }} {{ detail.postTime }}</a-descriptions-item>
           <a-descriptions-item v-if="detail.remark" :label="$t('common.field.remark')">{{ detail.remark }}</a-descriptions-item>
@@ -79,8 +81,17 @@
               <span>{{ record.batchNo || '-' }}</span>
               <div v-if="batchDates(record)" class="sub-text">{{ batchDates(record) }}</div>
             </template>
-            <template v-else-if="column.key === 'qty'">{{ formatQty(record.qty) }} {{ record.unit }}</template>
-            <template v-else-if="column.key === 'price'">¥{{ formatMoney(grossPrice(record)) }}</template>
+            <template v-else-if="column.key === 'qty'">
+              {{ formatQty(record.qty) }} {{ record.unit }}
+              <div v-if="Number(record.weight)" class="sub-text">{{ $t('scm.weight.line', { weight: formatWeight(record.weight) }) }}</div>
+            </template>
+            <template v-else-if="column.key === 'price'">
+              <div>¥{{ formatMoney(grossPrice(record)) }}</div>
+              <div v-if="Number(record.discountAmount)" class="sub-text">
+                <del>¥{{ formatMoney(record.origPrice) }}</del>
+                {{ $t('scm.lineDiscount.lineValue', { rate: Number(record.discountRate) || '-', amount: formatMoney(record.discountAmount) }) }}
+              </div>
+            </template>
             <template v-else-if="column.key === 'amount'">
               <div>¥{{ formatMoney(grossAmount(record)) }}</div>
               <div class="sub-text">{{ $t('scm.trade.taxRateN', { rate: Number(record.taxRate) }) }}</div>
@@ -107,6 +118,7 @@ import { useRouter } from 'vue-router'
 import { getTrade } from '@/api/scm/trade'
 import { batchDates, formatQty, locationText } from '@/components/wms/wms'
 import { ORDER_KINDS, TRADE_KINDS, formatMoney, grossAmount, grossPrice } from './scm'
+import { formatWeight } from './lineDiscount'
 import DictTag from '@/components/DictTag.vue'
 import { cashAccountOptions } from '@/api/fin'
 import { cached } from '@/utils/cache'
@@ -194,11 +206,13 @@ function print() {
       [t('scm.trade.bizDate'), d.bizDate],
       [t('scm.trade.wmsDocNo'), d.wmsDocNo],
       ...(d.invoiceKind ? [[t('print.name.invoiceKind'), findDict(dict.scm_invoice_kind, d.invoiceKind)?.label || d.invoiceKind]] : []),
+      ...(Number(d.lineDiscount) ? [[t('print.name.lineDiscount'), `¥${formatMoney(d.lineDiscount)}`]] : []),
       ...(discount.value ? [[t('print.name.grossTotal'), `¥${formatMoney(grossTotal.value)}`],
         [c.returns ? t('print.name.discountShare') : t('scm.wholeDiscount.label'), `¥${formatMoney(discount.value)}`]] : []),
       [discount.value ? t('print.name.discountedTotal') : t('scm.trade.totalAmount'), `¥${formatMoney(d.totalAmount)}`],
       ...(Number(d.freight) ? [[t('print.name.freight'), `¥${formatMoney(d.freight)}`], [t('print.name.freightBearer'), bearerLabel.value]] : []),
       ...(advanceTotal.value != null ? [[t('print.name.advanceTotal'), `¥${formatMoney(advanceTotal.value)}`]] : []),
+      ...(Number(d.totalWeight) ? [[t('print.name.totalWeight'), formatWeight(d.totalWeight)]] : []),
       ...(isForeign(d.currency) ? [[t('scm.trade.originalCurrency'), fcText(d.currency, d.amountFc, d.exchangeRate)]] : [])
     ],
     columns: [
@@ -207,9 +221,14 @@ function print() {
       { title: t('scm.trade.location'), value: (r) => locationText(r.locationCode) },
       { title: t('scm.trade.batch'), key: 'batchNo' },
       { title: t('common.field.quantity'), value: (r) => formatQty(r.qty), align: 'right' },
+      // 行折扣（issue #160）：原价、折扣率、折扣额，没有行折扣的行为空
+      { title: t('print.name.origPrice'), value: (r) => (Number(r.discountAmount) ? formatMoney(r.origPrice) : ''), align: 'right' },
+      { title: t('print.name.discountRate'), value: (r) => (Number(r.discountAmount) && Number(r.discountRate) ? `${Number(r.discountRate)}%` : ''), align: 'right' },
+      { title: t('print.name.discountAmount'), value: (r) => (Number(r.discountAmount) ? formatMoney(r.discountAmount) : ''), align: 'right' },
       { title: t('scm.trade.taxPrice'), value: (r) => formatMoney(grossPrice(r)), align: 'right' },
       { title: t('print.name.taxRate'), value: (r) => `${Number(r.taxRate)}%`, align: 'right' },
       { title: t('scm.trade.totalAmount'), key: 'amount', value: (r) => formatMoney(grossAmount(r)), align: 'right' },
+      { title: t('print.name.weight'), value: (r) => (Number(r.weight) ? formatWeight(r.weight) : ''), align: 'right' },
       { title: t('scm.trade.serialNo'), key: 'serialNos' }
     ],
     rows: d.items,

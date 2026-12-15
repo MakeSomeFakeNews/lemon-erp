@@ -58,7 +58,7 @@ import { askPrint } from '../print'
 
 /**
  * 草稿详情：表头和明细（单价为含税、基本单位，审核后以出入库单为准）；
- * 审核记账（scm:{kind}:post）：出入库、生成应收应付，成功后可打印 / 分享 PDF；删除（scm:{kind}:add）
+ * 审核记账（scm:{kind}:post）：出入库、生成应收应付，成功后可打印 / 分享 PDF；删除（scm:{kind}:remove）
  */
 const { t } = useI18n()
 useTitle('trade.draft.title')
@@ -69,7 +69,7 @@ const draft = ref(null)
 const loaded = ref(false)
 
 const canPost = computed(() => hasPerm(`scm:${kind.value}:post`))
-const canDelete = computed(() => hasPerm(`scm:${kind.value}:add`))
+const canDelete = computed(() => hasPerm(`scm:${kind.value}:remove`))
 const lineAmount = (r) => (r.gift === 1 ? 0 : Math.round((Number(r.qty) || 0) * (Number(r.price) || 0) * 100) / 100)
 
 onLoad(async (q) => {

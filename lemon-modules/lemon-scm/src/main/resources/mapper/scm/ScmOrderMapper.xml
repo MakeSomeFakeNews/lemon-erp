@@ -37,6 +37,8 @@
                 <when test="sort.field == 'warehouseName'">w.name</when>
                 <when test="sort.field == 'createByName'">u.nickname</when>
                 <when test="sort.field == 'createTime'">o.create_time</when>
+                <when test="sort.field == 'discount'">o.line_discount + o.discount_amount + o.whole_discount</when>
+                <when test="sort.field == 'totalWeight'">o.total_weight</when>
             </choose><if test="sort.desc"> DESC</if>,
         </if>
     </sql>
