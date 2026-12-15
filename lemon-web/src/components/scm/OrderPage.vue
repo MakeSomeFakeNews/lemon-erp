@@ -189,12 +189,12 @@ useCurrencies()
 
 // 导出（exportColumns / exportValue）：合并显示的列拆开导出，金额、数量为原始数值，见 useTable
 const columns = [
-  { title: t('scm.order.orderNo'), key: 'orderNo', width: 190 },
-  { title: conf.partnerLabel, key: 'partner', width: 200, exportValue: (r) => [r.partnerCode, r.partnerName].filter(Boolean).join(' ') },
+  { title: t('scm.order.orderNo'), key: 'orderNo', width: 190, sortable: true },
+  { title: conf.partnerLabel, key: 'partner', width: 200, sortable: true, sortField: 'partnerName', exportValue: (r) => [r.partnerCode, r.partnerName].filter(Boolean).join(' ') },
   {
     title: t('scm.order.orderDeliveryDate'),
     key: 'dates',
-    width: 140,
+    width: 140, sortable: true, sortField: 'orderDate',
     exportColumns: [
       { title: t('scm.order.orderDate'), dataIndex: 'orderDate' },
       { title: t('scm.order.deliveryDate'), dataIndex: 'deliveryDate' }
@@ -203,7 +203,7 @@ const columns = [
   {
     title: t('scm.order.totalAmount'),
     key: 'totalAmount',
-    width: 130,
+    width: 130, sortable: true,
     align: 'right',
     exportColumns: [
       { title: t('scm.order.totalAmount'), dataIndex: 'totalAmount' },
@@ -211,20 +211,19 @@ const columns = [
       { title: t('scm.wholeDiscount.label'), exportValue: (r) => (Number(r.wholeDiscount) ? Number(r.wholeDiscount) : '') }
     ]
   },
-  { title: t('common.field.status'), key: 'status', width: 120, dict: 'scm_order_status' },
+  { title: t('common.field.status'), key: 'status', width: 120, sortable: true, dict: 'scm_order_status' },
   {
     title: props.kind === 'purchase' ? t('scm.order.inProgress') : t('scm.order.outProgress'),
     key: 'progress',
     width: 190,
     exportValue: (r) => `${formatQty(r.doneQty)} / ${formatQty(r.totalQty)}`
   },
-  { title: conf.warehouseLabel, dataIndex: 'warehouseName', width: 120 },
-  { title: t('scm.order.preparedBy'), dataIndex: 'createByName', width: 110 },
+  { title: conf.warehouseLabel, dataIndex: 'warehouseName', width: 120, sortable: true },
+  { title: t('scm.order.preparedBy'), dataIndex: 'createByName', width: 110, sortable: true },
   { title: t('common.field.remark'), dataIndex: 'remark', width: 150, ellipsis: true },
-  { title: t('common.field.createTime'), dataIndex: 'createTime', width: 170 },
+  { title: t('common.field.createTime'), dataIndex: 'createTime', width: 170, sortable: true },
   actionColumn(2, [t('common.action.view')])
 ]
-const { checked, visibleColumns, scrollX } = useColumns(columns, `scm-${props.kind}`)
 
 // 行操作：查看；草稿可编辑，已审核 / 部分完成可入库（出库）
 const rowActions = (record) => [
@@ -243,11 +242,12 @@ const showSearch = ref(true)
 
 const emptyQuery = () => ({ orderNo: undefined, partnerId: undefined, status: undefined, keyword: undefined, range: undefined })
 const query = reactive(emptyQuery())
-const { list, loading, size, pagination, selectedKeys, rowSelection, load, search, onTableChange, exportAll } = useTable(
+const { list, loading, size, pagination, selectedKeys, rowSelection, load, search, onTableChange, exportAll, sorter } = useTable(
   (params) => pageOrder(props.kind, params),
   query,
   { params: ({ range, ...rest }) => ({ ...rest, beginDate: range?.[0], endDate: range?.[1] }) }
 )
+const { checked, visibleColumns, scrollX } = useColumns(columns, `scm-${props.kind}`, { sorter })
 
 function resetQuery() {
   Object.assign(query, emptyQuery())

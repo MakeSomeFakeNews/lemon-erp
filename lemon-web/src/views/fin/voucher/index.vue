@@ -130,12 +130,12 @@ const userStore = useUserStore()
 const dict = useDict('fin_voucher_status', 'fin_voucher_source')
 
 const columns = [
-  { title: t('fin.voucher.voucherNo'), key: 'voucherNo', width: 140 },
-  { title: t('common.field.date'), dataIndex: 'voucherDate', width: 110 },
-  { title: t('fin.voucher.summary'), dataIndex: 'summary', width: 260, ellipsis: true },
-  { title: t('common.field.amount'), key: 'amount', width: 140, align: 'right' },
-  { title: t('common.field.status'), key: 'status', width: 150, dict: 'fin_voucher_status' },
-  { title: t('fin.voucher.source'), key: 'source', width: 160, dict: 'fin_voucher_source' },
+  { title: t('fin.voucher.voucherNo'), key: 'voucherNo', width: 140, sortable: true },
+  { title: t('common.field.date'), dataIndex: 'voucherDate', width: 110, sortable: true },
+  { title: t('fin.voucher.summary'), dataIndex: 'summary', width: 260, sortable: true, ellipsis: true },
+  { title: t('common.field.amount'), key: 'amount', width: 140, sortable: true, align: 'right' },
+  { title: t('common.field.status'), key: 'status', width: 150, sortable: true, dict: 'fin_voucher_status' },
+  { title: t('fin.voucher.source'), key: 'source', width: 160, sortable: true, dict: 'fin_voucher_source' },
   { title: t('fin.voucher.people'), key: 'people', width: 170 },
   actionColumn(3, [t('common.action.view')])
 ]
@@ -150,12 +150,12 @@ const rowActions = (record) => [
   },
   { type: 'reverse', label: t('fin.voucher.reverse'), show: canReverse(record), perm: 'fin:voucher:reverse', onClick: () => openReverse(record) }
 ]
-const { checked, visibleColumns, scrollX } = useColumns(columns, 'fin-voucher')
 const showSearch = ref(true)
 
 const emptyQuery = () => ({ period: currentPeriod(), status: undefined, sourceType: undefined, keyword: undefined, accountId: undefined })
 const query = reactive(emptyQuery())
-const { list, loading, size, pagination, selectedKeys, rowSelection, load, search, onTableChange, exportAll } = useTable(pageVoucher, query)
+const { list, loading, size, pagination, selectedKeys, rowSelection, load, search, onTableChange, exportAll, sorter } = useTable(pageVoucher, query)
+const { checked, visibleColumns, scrollX } = useColumns(columns, 'fin-voucher', { sorter })
 
 function resetQuery() {
   Object.assign(query, emptyQuery())

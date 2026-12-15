@@ -97,26 +97,26 @@ const { t } = useI18n()
 const dict = useDict('scm_requisition_status')
 
 const columns = [
-  { title: t('scm.requisition.reqNo'), key: 'reqNo', dataIndex: 'reqNo', width: 180 },
-  { title: t('scm.requisition.reqDate'), dataIndex: 'reqDate', width: 140 },
-  { title: t('common.field.status'), key: 'status', dataIndex: 'status', width: 100, dict: 'scm_requisition_status' },
+  { title: t('scm.requisition.reqNo'), key: 'reqNo', dataIndex: 'reqNo', width: 180, sortable: true },
+  { title: t('scm.requisition.reqDate'), dataIndex: 'reqDate', width: 140, sortable: true },
+  { title: t('common.field.status'), key: 'status', dataIndex: 'status', width: 100, sortable: true, dict: 'scm_requisition_status' },
   { title: t('scm.requisition.itemCount'), dataIndex: 'itemCount', width: 90, align: 'right' },
-  { title: t('scm.requisition.dept'), dataIndex: 'deptName', width: 160, ellipsis: true },
-  { title: t('scm.requisition.preparedBy'), dataIndex: 'createByName', width: 110 },
-  { title: t('scm.requisition.approveTime'), dataIndex: 'approveTime', width: 170 },
+  { title: t('scm.requisition.dept'), dataIndex: 'deptName', width: 160, sortable: true, ellipsis: true },
+  { title: t('scm.requisition.preparedBy'), dataIndex: 'createByName', width: 110, sortable: true },
+  { title: t('scm.requisition.approveTime'), dataIndex: 'approveTime', width: 170, sortable: true },
   { title: t('scm.requisition.remark'), dataIndex: 'remark', width: 200, ellipsis: true },
-  { title: t('common.field.createTime'), dataIndex: 'createTime', width: 170 },
+  { title: t('common.field.createTime'), dataIndex: 'createTime', width: 170, sortable: true },
   actionColumn(3, [t('common.action.view')])
 ]
-const { checked, visibleColumns, scrollX } = useColumns(columns, 'scm-requisition')
 const showSearch = ref(true)
 
 const emptyQuery = () => ({ keyword: undefined, status: undefined })
 const query = reactive(emptyQuery())
-const { list, loading, size, pagination, selectedKeys, rowSelection, load, search, onTableChange, exportAll } = useTable(
+const { list, loading, size, pagination, selectedKeys, rowSelection, load, search, onTableChange, exportAll, sorter } = useTable(
   pageRequisition,
   query
 )
+const { checked, visibleColumns, scrollX } = useColumns(columns, 'scm-requisition', { sorter })
 const route = useRoute()
 const router = useRouter()
 onMounted(() => {

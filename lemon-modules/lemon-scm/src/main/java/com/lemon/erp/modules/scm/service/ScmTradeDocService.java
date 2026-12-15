@@ -7,6 +7,9 @@ import com.lemon.erp.framework.company.CompanyProfileProvider;
 import com.lemon.erp.common.i18n.Messages;
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.common.util.Decimals;
+import com.lemon.erp.framework.data.Sort;
+import com.lemon.erp.framework.data.SortParam;
+import com.lemon.erp.framework.data.Sorts;
 import com.lemon.erp.framework.finance.ExchangeRateProvider;
 import com.lemon.erp.framework.rule.BizRules;
 import com.lemon.erp.framework.security.LoginUser;
@@ -95,10 +98,16 @@ public class ScmTradeDocService {
     private final ScmSupplierService supplierService;
     private final CompanyProfileProvider companyProfile;
 
+    /** 单据列表可排序的列（issue #160），与前端列的 sortField 一致 */
+    public static final Sorts.Fields SORT_FIELDS = Sorts.fields("docNo", "orderNo", "partnerName", "bizDate", "totalQty", "totalAmount", "wmsDocNo",
+            "createByName", "createTime");
+
+    /** sort 为列头排序（字段见 {@link #SORT_FIELDS}），为空时按新建顺序倒序 */
     @DataPermission(table = "scm_trade_doc", deptColumn = "dept_id", userColumn = "create_by")
-    public PageResult<ScmTradeDoc> page(TradeKind kind, long current, long size, TradeDocQuery query) {
+    public PageResult<ScmTradeDoc> page(TradeKind kind, long current, long size, TradeDocQuery query, SortParam sort) {
+        Sort order = SORT_FIELDS.resolve(sort);
         Page<ScmTradeDoc> page = Page.of(current, size);
-        docMapper.selectPageList(page, kind, query);
+        docMapper.selectPageList(page, kind, query, order);
         List<ScmTradeDoc> docs = page.getRecords();
         if (!docs.isEmpty()) {
             Map<Long, String> headers = new java.util.HashMap<>();

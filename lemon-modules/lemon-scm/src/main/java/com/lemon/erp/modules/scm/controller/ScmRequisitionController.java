@@ -2,6 +2,7 @@ package com.lemon.erp.modules.scm.controller;
 
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.common.result.R;
+import com.lemon.erp.framework.data.SortParam;
 import com.lemon.erp.framework.log.OperLog;
 import com.lemon.erp.framework.log.OperType;
 import com.lemon.erp.modules.scm.dto.RequisitionRequest;
@@ -38,8 +39,8 @@ public class ScmRequisitionController {
     public R<PageResult<ScmRequisition>> page(@RequestParam(defaultValue = "1") long current,
                                               @RequestParam(defaultValue = "10") long size,
                                               @RequestParam(required = false) String keyword,
-                                              @RequestParam(required = false) RequisitionStatus status) {
-        return R.ok(requisitionService.page(current, size, keyword, status));
+                                              @RequestParam(required = false) RequisitionStatus status, SortParam sort) {
+        return R.ok(requisitionService.page(current, size, keyword, status, sort));
     }
 
     @GetMapping("/{id}")

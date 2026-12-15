@@ -448,7 +448,7 @@ CREATE TABLE sys_user_setting (
     id            BIGINT      NOT NULL AUTO_INCREMENT COMMENT '主键',
     tenant_id     BIGINT      NOT NULL DEFAULT 1 COMMENT '租户ID',
     user_id       BIGINT      NOT NULL COMMENT '用户ID',
-    setting_key   VARCHAR(32) NOT NULL COMMENT '设置项标识：ui 界面设置（主题、主题色、布局、多标签页、紧凑模式等）',
+    setting_key   VARCHAR(64) NOT NULL COMMENT '设置项标识：ui 界面设置（主题、主题色、布局、多标签页、紧凑模式等），table:页面标识 为列表设置（隐藏列、列宽、列顺序、自定义视图）',
     setting_value TEXT                 DEFAULT NULL COMMENT '设置内容（JSON 对象）',
     create_time   DATETIME             DEFAULT NULL COMMENT '创建时间',
     update_time   DATETIME             DEFAULT NULL COMMENT '更新时间',

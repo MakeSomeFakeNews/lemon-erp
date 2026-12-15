@@ -12,6 +12,21 @@
         LEFT JOIN sys_user u ON u.id = o.create_by
     </sql>
 
+    <!-- 列表的列头排序（issue #160）：字段白名单见 MesWorkOrderService.SORT_FIELDS，排在默认排序之前 -->
+    <sql id="pageSort">
+        <if test="sort != null">
+            <choose>
+                <when test="sort.field == 'woNo'">o.wo_no</when>
+                <when test="sort.field == 'product'">m.code</when>
+                <when test="sort.field == 'planStart'">o.plan_start</when>
+                <when test="sort.field == 'status'">o.status</when>
+                <when test="sort.field == 'warehouseName'">w.name</when>
+                <when test="sort.field == 'createByName'">u.nickname</when>
+                <when test="sort.field == 'createTime'">o.create_time</when>
+            </choose><if test="sort.desc"> DESC</if>,
+        </if>
+    </sql>
+
     <select id="selectPageList" resultType="com.lemon.erp.modules.mes.entity.MesWorkOrder">
         <include refid="viewSelect"/>
         <where>
@@ -24,7 +39,7 @@
             <if test="q.endDate != null">AND o.plan_start &lt;= #{q.endDate}</if>
             <if test="q.overdueAt != null">AND o.status IN ('RELEASED', 'STARTED') AND o.plan_end &lt; #{q.overdueAt}</if>
         </where>
-        ORDER BY o.id DESC
+        ORDER BY <include refid="pageSort"/> o.id DESC
     </select>
 
     <select id="selectDetail" resultType="com.lemon.erp.modules.mes.entity.MesWorkOrder">

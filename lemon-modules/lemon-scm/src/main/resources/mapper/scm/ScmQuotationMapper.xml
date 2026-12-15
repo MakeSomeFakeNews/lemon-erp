@@ -10,6 +10,23 @@
         LEFT JOIN scm_order o ON o.id = q.order_id
     </sql>
 
+    <!-- 列表的列头排序（issue #160）：字段白名单见 ScmQuotationService.SORT_FIELDS，排在默认排序之前 -->
+    <sql id="pageSort">
+        <if test="sort != null">
+            <choose>
+                <when test="sort.field == 'quoteNo'">q.quote_no</when>
+                <when test="sort.field == 'customerName'">c.name</when>
+                <when test="sort.field == 'quoteDate'">q.quote_date</when>
+                <when test="sort.field == 'validTo'">q.valid_to</when>
+                <when test="sort.field == 'status'">q.status</when>
+                <when test="sort.field == 'totalAmount'">q.total_amount</when>
+                <when test="sort.field == 'orderNo'">o.order_no</when>
+                <when test="sort.field == 'createByName'">u.nickname</when>
+                <when test="sort.field == 'createTime'">q.create_time</when>
+            </choose><if test="sort.desc"> DESC</if>,
+        </if>
+    </sql>
+
     <select id="selectPageList" resultType="com.lemon.erp.modules.scm.entity.ScmQuotation">
         <include refid="viewSelect"/>
         <where>
@@ -20,7 +37,7 @@
             <if test="customerId != null">AND q.customer_id = #{customerId}</if>
             <if test="opportunityId != null">AND q.opportunity_id = #{opportunityId}</if>
         </where>
-        ORDER BY q.id DESC
+        ORDER BY <include refid="pageSort"/> q.id DESC
     </select>
 
     <select id="selectDetail" resultType="com.lemon.erp.modules.scm.entity.ScmQuotation">

@@ -10,6 +10,7 @@ import com.lemon.erp.modules.system.service.ProfileService;
 import com.lemon.erp.modules.system.service.UserSettingService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -68,6 +69,26 @@ public class ProfileController {
     @PutMapping("/settings/{key}")
     public R<Void> saveSetting(@PathVariable String key, @RequestBody(required = false) Map<String, Object> value) {
         userSettingService.save(key, value);
+        return R.ok();
+    }
+
+    /** 当前用户全部页面的列表设置（隐藏列、列宽、列顺序、自定义视图，issue #160），键为页面标识；前端登录后读取一次 */
+    @GetMapping("/table-settings")
+    public R<Map<String, Map<String, Object>>> tableSettings() {
+        return R.ok(userSettingService.tableSettings());
+    }
+
+    /** 保存当前用户某个页面的列表设置（整体替换）。调整列宽等操作后防抖保存，不记操作日志 */
+    @PutMapping("/table-settings/{page}")
+    public R<Void> saveTableSetting(@PathVariable String page, @RequestBody(required = false) Map<String, Object> value) {
+        userSettingService.saveTable(page, value);
+        return R.ok();
+    }
+
+    /** 删除当前用户某个页面的列表设置（恢复默认） */
+    @DeleteMapping("/table-settings/{page}")
+    public R<Void> deleteTableSetting(@PathVariable String page) {
+        userSettingService.deleteTable(page);
         return R.ok();
     }
 }

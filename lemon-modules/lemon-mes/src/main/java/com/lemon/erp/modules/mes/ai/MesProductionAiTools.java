@@ -198,7 +198,7 @@ public final class MesProductionAiTools {
             WorkOrderQuery query = new WorkOrderQuery(args.getString("woNo"), args.getString("product"),
                     status == null ? null : WorkOrderStatus.valueOf(status), args.getDate(START_DATE), args.getDate(END_DATE),
                     Boolean.TRUE.equals(args.getBoolean("overdueOnly")) ? today : null);
-            PageResult<MesWorkOrder> page = workOrderService.page(1, limit(args), query);
+            PageResult<MesWorkOrder> page = workOrderService.page(1, limit(args), query, null);
             return AiToolResult.rows(page.records().stream().map(w -> new WorkOrderRow(w.getWoNo(), w.getMaterialCode(),
                     w.getMaterialName(), w.getUnit(), plain(w.getQty()), plain(w.getFinishedQty()),
                     Decimals.percent(w.getFinishedQty(), w.getQty(), 1), w.getStatus(), w.getPlanStart(), w.getPlanEnd(),

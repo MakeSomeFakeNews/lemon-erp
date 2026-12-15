@@ -6,6 +6,7 @@ import { useAppStore } from './app'
 import { useDictStore } from './dict'
 import { clearBizRules } from '@/composables/useBizRules'
 import { clearMaterialCategories } from '@/composables/useMaterialCategories'
+import { clearTableSettings, flushTableSettings, loadTableSettings } from '@/utils/tableSettings'
 
 const ALL_PERMISSION = '*:*:*'
 
@@ -44,9 +45,11 @@ export const useUserStore = defineStore('user', {
       this.company = info.company
       this.menus = translateMenus(menus)
       useAppStore().applyServerSettings(info.uiSettings)
+      // 列表设置（列宽、列顺序、自定义视图）预先读取一次，打开列表页面时不再等待
+      loadTableSettings()
     },
     async logout() {
-      await useAppStore().flushSettings()
+      await Promise.all([useAppStore().flushSettings(), flushTableSettings()])
       try {
         await authApi.logout()
       } finally {
@@ -60,6 +63,7 @@ export const useUserStore = defineStore('user', {
       useDictStore().clear()
       clearBizRules()
       clearMaterialCategories()
+      clearTableSettings()
       this.$reset()
       this.token = null
     },

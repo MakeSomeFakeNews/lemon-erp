@@ -24,6 +24,25 @@
         LEFT JOIN wms_stock_doc od ON od.id = d.origin_id
     </sql>
 
+    <!-- 列表的列头排序（issue #160）：字段白名单见 WmsStockDocService.sortFields.SORT_FIELDS，排在默认排序之前 -->
+    <sql id="pageSort">
+        <if test="sort != null">
+            <choose>
+                <when test="sort.field == 'docNo'">d.doc_no</when>
+                <when test="sort.field == 'bizType'">d.biz_type</when>
+                <when test="sort.field == 'ioCategory'">d.io_category</when>
+                <when test="sort.field == 'bizDate'">d.biz_date</when>
+                <when test="sort.field == 'totalQty'">d.total_qty</when>
+                <when test="sort.field == 'transferAmount'">d.transfer_amount</when>
+                <when test="sort.field == 'fee'">d.fee</when>
+                <when test="sort.field == 'status'">d.status</when>
+                <when test="sort.field == 'createByName'">cu.nickname</when>
+                <when test="sort.field == 'confirm'">d.confirm_time</when>
+                <when test="sort.field == 'createTime'">d.create_time</when>
+            </choose><if test="sort.desc"> DESC</if>,
+        </if>
+    </sql>
+
     <select id="selectPageList" resultType="com.lemon.erp.modules.wms.entity.WmsStockDoc">
         SELECT <include refid="viewColumns"/>
         <!-- 在途调拨的验收进度 -->
@@ -44,7 +63,7 @@
         <if test="q.transitState != null and q.transitState.name() == 'OVERDUE'">AND d.expected_date &lt; #{today}</if>
         <if test="q.beginDate != null">AND d.biz_date &gt;= #{q.beginDate}</if>
         <if test="q.endDate != null">AND d.biz_date &lt;= #{q.endDate}</if>
-        ORDER BY d.id DESC
+        ORDER BY <include refid="pageSort"/> d.id DESC
     </select>
 
     <select id="selectItemWarehouses" resultType="java.util.Map">

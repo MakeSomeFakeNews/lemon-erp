@@ -2,6 +2,7 @@ package com.lemon.erp.modules.scm.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.lemon.erp.framework.data.Sort;
 import com.lemon.erp.modules.scm.dto.OrderQuery;
 import com.lemon.erp.modules.scm.entity.ScmOrder;
 import com.lemon.erp.modules.scm.model.OrderKind;
@@ -16,7 +17,7 @@ import java.util.Map;
 public interface ScmOrderMapper extends BaseMapper<ScmOrder> {
 
     /** 分页查询某种订单，带往来单位、仓库、制单人名称及完成数量 */
-    IPage<ScmOrder> selectPageList(IPage<ScmOrder> page, @Param("kind") OrderKind kind, @Param("q") OrderQuery query);
+    IPage<ScmOrder> selectPageList(IPage<ScmOrder> page, @Param("kind") OrderKind kind, @Param("q") OrderQuery query, @Param("sort") Sort sort);
 
     ScmOrder selectDetail(@Param("id") Long id);
 

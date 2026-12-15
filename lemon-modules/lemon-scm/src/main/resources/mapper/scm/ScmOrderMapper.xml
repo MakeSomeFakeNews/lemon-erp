@@ -24,6 +24,23 @@
         LEFT JOIN scm_purchase_contract pc ON pc.id = o.contract_id
     </sql>
 
+    <!-- 列表的列头排序（issue #160）：字段白名单见 ScmOrderService.SORT_FIELDS，排在默认排序之前 -->
+    <sql id="pageSort">
+        <if test="sort != null">
+            <choose>
+                <when test="sort.field == 'orderNo'">o.order_no</when>
+                <when test="sort.field == 'partnerName'">COALESCE(sp.name, cu.name)</when>
+                <when test="sort.field == 'orderDate'">o.order_date</when>
+                <when test="sort.field == 'deliveryDate'">o.delivery_date</when>
+                <when test="sort.field == 'totalAmount'">o.total_amount</when>
+                <when test="sort.field == 'status'">o.status</when>
+                <when test="sort.field == 'warehouseName'">w.name</when>
+                <when test="sort.field == 'createByName'">u.nickname</when>
+                <when test="sort.field == 'createTime'">o.create_time</when>
+            </choose><if test="sort.desc"> DESC</if>,
+        </if>
+    </sql>
+
     <select id="selectPageList" resultType="com.lemon.erp.modules.scm.entity.ScmOrder">
         SELECT <include refid="viewColumns"/>
         <include refid="viewJoins"/>
@@ -44,7 +61,7 @@
                         WHERE i.order_id = o.id
                           AND (m.code LIKE CONCAT('%', #{q.keyword}, '%') OR m.name LIKE CONCAT('%', #{q.keyword}, '%')))
         </if>
-        ORDER BY o.id DESC
+        ORDER BY <include refid="pageSort"/> o.id DESC
     </select>
 
     <select id="selectDetail" resultType="com.lemon.erp.modules.scm.entity.ScmOrder">

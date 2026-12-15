@@ -2,6 +2,7 @@ package com.lemon.erp.modules.wms.controller;
 
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.common.result.R;
+import com.lemon.erp.framework.data.SortParam;
 import com.lemon.erp.framework.log.OperLog;
 import com.lemon.erp.framework.log.OperType;
 import com.lemon.erp.modules.wms.dto.DocQuery;
@@ -40,8 +41,8 @@ public class WmsStockDocController {
     public R<PageResult<WmsStockDoc>> page(@PathVariable String kind,
                                            @RequestParam(defaultValue = "1") long current,
                                            @RequestParam(defaultValue = "10") long size,
-                                           DocQuery query) {
-        return R.ok(docService.page(StockBizType.ofDocPath(kind), current, size, query));
+                                           DocQuery query, SortParam sort) {
+        return R.ok(docService.page(StockBizType.ofDocPath(kind), current, size, query, sort));
     }
 
     @GetMapping("/{id}")

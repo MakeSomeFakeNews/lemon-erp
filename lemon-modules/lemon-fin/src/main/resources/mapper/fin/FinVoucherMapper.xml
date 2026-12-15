@@ -10,6 +10,20 @@
         LEFT JOIN sys_user pu ON pu.id = v.post_by
     </sql>
 
+    <!-- 列表的列头排序（issue #160）：字段白名单见 FinVoucherService.SORT_FIELDS，排在默认排序之前；凭证字号按期间、序号 -->
+    <sql id="pageSort">
+        <if test="sort != null">
+            <choose>
+                <when test="sort.field == 'voucherNo'">v.period<if test="sort.desc"> DESC</if>, v.voucher_seq</when>
+                <when test="sort.field == 'voucherDate'">v.voucher_date</when>
+                <when test="sort.field == 'summary'">v.summary</when>
+                <when test="sort.field == 'amount'">v.total_debit</when>
+                <when test="sort.field == 'status'">v.status</when>
+                <when test="sort.field == 'source'">v.source_type</when>
+            </choose><if test="sort.desc"> DESC</if>,
+        </if>
+    </sql>
+
     <select id="selectPageList" resultType="com.lemon.erp.modules.fin.entity.FinVoucher">
         <include refid="viewSelect"/>
         <where>
@@ -26,7 +40,7 @@
                             WHERE e.voucher_id = v.id AND a.code LIKE CONCAT(p.code, '%'))
             </if>
         </where>
-        ORDER BY v.period DESC, v.voucher_seq DESC
+        ORDER BY <include refid="pageSort"/> v.period DESC, v.voucher_seq DESC
     </select>
 
     <select id="selectDetail" resultType="com.lemon.erp.modules.fin.entity.FinVoucher">

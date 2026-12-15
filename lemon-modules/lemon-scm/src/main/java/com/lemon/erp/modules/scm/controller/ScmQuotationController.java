@@ -2,6 +2,7 @@ package com.lemon.erp.modules.scm.controller;
 
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.common.result.R;
+import com.lemon.erp.framework.data.SortParam;
 import com.lemon.erp.framework.log.OperLog;
 import com.lemon.erp.framework.log.OperType;
 import com.lemon.erp.modules.scm.dto.QuotationRequest;
@@ -42,8 +43,8 @@ public class ScmQuotationController {
                                             @RequestParam(required = false) String keyword,
                                             @RequestParam(required = false) QuotationStatus status,
                                             @RequestParam(required = false) Long customerId,
-                                            @RequestParam(required = false) Long opportunityId) {
-        return R.ok(quotationService.page(current, size, keyword, status, customerId, opportunityId));
+                                            @RequestParam(required = false) Long opportunityId, SortParam sort) {
+        return R.ok(quotationService.page(current, size, keyword, status, customerId, opportunityId, sort));
     }
 
     @GetMapping("/{id}")

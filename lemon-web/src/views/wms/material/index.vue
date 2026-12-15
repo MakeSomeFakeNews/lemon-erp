@@ -27,6 +27,7 @@
           v-model:checked="checked"
           v-model:show-search="showSearch"
           :columns="toolbarColumns"
+          :settings="columnSettings"
           @refresh="load"
         >
           <a-button v-perm="'wms:material:add'" type="primary" @click="drawer.openCreate()">
@@ -620,14 +621,14 @@ const columns = [
   // 编辑、删除直接显示；资料、单位、变更记录、款式变体在「更多」中
   actionColumn(3)
 ]
-const { checked } = useColumns(columns, 'wms-material')
 /** 列设置、导出用的列：只有启用的价格列，标题为价格列名称 */
-const toolbarColumns = computed(() => {
+function priceColumns(cols) {
   const enabled = new Map(enabledLevels.value.map((l) => [l.level, l.name]))
-  return columns.filter((c) => c.priceLevel == null || enabled.has(c.priceLevel))
+  return cols.filter((c) => c.priceLevel == null || enabled.has(c.priceLevel))
     .map((c) => (c.priceLevel == null ? c : { ...c, title: enabled.get(c.priceLevel) }))
-})
-const visibleColumns = computed(() => toolbarColumns.value.filter((c) => checked.value.includes(c.key || c.dataIndex)))
+}
+const { checked, visibleColumns, settings: columnSettings } = useColumns(columns, 'wms-material', { adjust: priceColumns })
+const toolbarColumns = computed(() => priceColumns(columns))
 const showSearch = ref(true)
 
 /** 分页后再查一次本页物料的计划属性 */
