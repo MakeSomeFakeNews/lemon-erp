@@ -5,6 +5,9 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.common.util.Decimals;
+import com.lemon.erp.framework.data.Sort;
+import com.lemon.erp.framework.data.SortParam;
+import com.lemon.erp.framework.data.Sorts;
 import com.lemon.erp.framework.data.StatusTransitions;
 import com.lemon.erp.framework.security.LoginUser;
 import com.lemon.erp.framework.security.SecurityUtils;
@@ -67,10 +70,17 @@ public class ScmQuotationService {
     private final ApprovalSupport approvalSupport;
     private final ScmTaxRates taxRates;
 
+    /** 报价单列表可排序的列（issue #160），与前端列的 sortField 一致 */
+    public static final Sorts.Fields SORT_FIELDS = Sorts.fields("quoteNo", "customerName", "quoteDate", "validTo", "status", "totalAmount", "orderNo",
+            "createByName", "createTime");
+
+    /** sort 为列头排序（字段见 {@link #SORT_FIELDS}），为空时按新建顺序倒序 */
     @DataPermission(table = "scm_quotation", deptColumn = "dept_id", userColumn = "create_by")
-    public PageResult<ScmQuotation> page(long current, long size, String keyword, QuotationStatus status, Long customerId, Long opportunityId) {
+    public PageResult<ScmQuotation> page(long current, long size, String keyword, QuotationStatus status, Long customerId, Long opportunityId,
+                                         SortParam sort) {
+        Sort order = SORT_FIELDS.resolve(sort);
         Page<ScmQuotation> page = Page.of(current, size);
-        quotationMapper.selectPageList(page, keyword, status, customerId, opportunityId);
+        quotationMapper.selectPageList(page, keyword, status, customerId, opportunityId, order);
         return PageResult.of(page);
     }
 

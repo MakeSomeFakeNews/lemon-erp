@@ -22,6 +22,23 @@
         LEFT JOIN sys_user pu ON pu.id = d.post_by
     </sql>
 
+    <!-- 列表的列头排序（issue #160）：字段白名单见 ScmTradeDocService.SORT_FIELDS，排在默认排序之前 -->
+    <sql id="pageSort">
+        <if test="sort != null">
+            <choose>
+                <when test="sort.field == 'docNo'">d.doc_no</when>
+                <when test="sort.field == 'orderNo'">o.order_no</when>
+                <when test="sort.field == 'partnerName'">COALESCE(sp.name, cu.name)</when>
+                <when test="sort.field == 'bizDate'">d.biz_date</when>
+                <when test="sort.field == 'totalQty'">d.total_qty</when>
+                <when test="sort.field == 'totalAmount'">d.total_amount</when>
+                <when test="sort.field == 'wmsDocNo'">d.wms_doc_no</when>
+                <when test="sort.field == 'createByName'">u.nickname</when>
+                <when test="sort.field == 'createTime'">d.create_time</when>
+            </choose><if test="sort.desc"> DESC</if>,
+        </if>
+    </sql>
+
     <select id="selectPageList" resultType="com.lemon.erp.modules.scm.entity.ScmTradeDoc">
         SELECT <include refid="viewColumns"/>
         <include refid="viewJoins"/>
@@ -35,7 +52,7 @@
             WHERE ti.doc_id = d.id AND COALESCE(ti.warehouse_id, d.warehouse_id) = #{q.warehouseId})</if>
         <if test="q.beginDate != null">AND d.biz_date &gt;= #{q.beginDate}</if>
         <if test="q.endDate != null">AND d.biz_date &lt;= #{q.endDate}</if>
-        ORDER BY d.id DESC
+        ORDER BY <include refid="pageSort"/> d.id DESC
     </select>
 
     <select id="selectItemWarehouses" resultType="java.util.Map">

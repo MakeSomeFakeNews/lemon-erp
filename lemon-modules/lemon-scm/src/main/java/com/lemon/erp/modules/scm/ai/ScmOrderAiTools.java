@@ -115,7 +115,7 @@ public final class ScmOrderAiTools {
             String status = args.getString(STATUS);
             OrderQuery query = new OrderQuery(args.getString(ORDER_NO), null, args.getString(PARTNER),
                     status == null ? null : OrderStatus.valueOf(status), args.getString(MATERIAL), begin, end);
-            PageResult<ScmOrder> page = orderService.page(kind(), 1, limit(args), query);
+            PageResult<ScmOrder> page = orderService.page(kind(), 1, limit(args), query, null);
             boolean sales = kind() == OrderKind.SALES;
             return AiToolResult.rows(page.records().stream().map(o -> new OrderRow(o.getOrderNo(), o.getOrderDate(),
                     o.getPartnerName(), sales ? o.getSalesmanName() : null, o.getStatus(), plain(o.getTotalQty()),
@@ -446,7 +446,7 @@ public final class ScmOrderAiTools {
             TradeDocQuery query = new TradeDocQuery(null, args.getString(ORDER_NO), null,
                     lookup.partnerId(kind.getOrderKind(), args.getString(PARTNER)), wmsLookup.warehouseId(args.getString(WAREHOUSE)),
                     range.begin(), range.end());
-            List<ScmTradeDoc> docs = AiQuerySupport.fetch((c, s) -> tradeDocService.page(kind, c, s, query), MAX_DOCS);
+            List<ScmTradeDoc> docs = AiQuerySupport.fetch((c, s) -> tradeDocService.page(kind, c, s, query, null), MAX_DOCS);
             List<TradeDocRow> rows = new ArrayList<>(docs.stream().limit(limit(args)).map(d -> new TradeDocRow(d.getDocNo(),
                     d.getBizDate(), d.getPartnerName(), d.getOrderNo(), d.getWarehouseName(), plain(d.getTotalQty()),
                     d.getTotalAmount())).toList());

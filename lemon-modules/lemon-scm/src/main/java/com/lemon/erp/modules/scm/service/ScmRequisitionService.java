@@ -4,6 +4,9 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.common.result.PageResult;
+import com.lemon.erp.framework.data.Sort;
+import com.lemon.erp.framework.data.SortParam;
+import com.lemon.erp.framework.data.Sorts;
 import com.lemon.erp.framework.data.StatusTransitions;
 import com.lemon.erp.framework.security.LoginUser;
 import com.lemon.erp.framework.security.PermissionService;
@@ -62,16 +65,20 @@ public class ScmRequisitionService {
     private final ApprovalSupport approvalSupport;
     private final PermissionService permissionService;
 
+    /** 请购单列表可排序的列（issue #160），与前端列的 sortField 一致 */
+    public static final Sorts.Fields SORT_FIELDS = Sorts.fields("reqNo", "reqDate", "status", "deptName", "createByName", "approveTime", "createTime");
+
     /**
-     * 请购单列表：按数据权限；能生成采购订单的人（采购员）处理各部门提交的请购，还能看到所有已提交（非草稿）的请购单，
+     * 请购单列表（sort 为列头排序，字段见 {@link #SORT_FIELDS}）：按数据权限；能生成采购订单的人（采购员）处理各部门提交的请购，还能看到所有已提交（非草稿）的请购单，
      * 其他人的草稿仍按数据权限
      */
-    public PageResult<ScmRequisition> page(long current, long size, String keyword, RequisitionStatus status) {
+    public PageResult<ScmRequisition> page(long current, long size, String keyword, RequisitionStatus status, SortParam sort) {
+        Sort order = SORT_FIELDS.resolve(sort);
         Page<ScmRequisition> page = Page.of(current, size);
         if (canProcess()) {
-            requisitionMapper.selectPageList(page, keyword, status, SecurityUtils.getUserId());
+            requisitionMapper.selectPageList(page, keyword, status, SecurityUtils.getUserId(), order);
         } else {
-            DataScopes.load(RULE, () -> requisitionMapper.selectPageList(page, keyword, status, null));
+            DataScopes.load(RULE, () -> requisitionMapper.selectPageList(page, keyword, status, null, order));
         }
         return PageResult.of(page);
     }

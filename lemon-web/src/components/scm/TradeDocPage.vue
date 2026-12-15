@@ -142,21 +142,21 @@ const orderConf = ORDER_KINDS[conf.orderKind]
 
 // 导出（exportValue）：往来单位为「编码 名称」，金额、数量为原始数值，见 useTable
 const columns = [
-  { title: t('scm.trade.docNo'), key: 'docNo', width: 170 },
+  { title: t('scm.trade.docNo'), key: 'docNo', width: 170, sortable: true },
   {
     title: t('scm.trade.orderNo'),
     key: 'orderNo',
-    width: 170,
+    width: 170, sortable: true,
     exportValue: (r) => (r.orderSource === OrderSource.DIRECT ? t('scm.trade.direct') : r.orderNo || '')
   },
-  { title: orderConf.partnerLabel, key: 'partner', width: 200, exportValue: (r) => [r.partnerCode, r.partnerName].filter(Boolean).join(' ') },
+  { title: orderConf.partnerLabel, key: 'partner', width: 200, sortable: true, sortField: 'partnerName', exportValue: (r) => [r.partnerCode, r.partnerName].filter(Boolean).join(' ') },
   { title: t('scm.trade.warehouse'), key: 'warehouse', width: 130, exportValue: warehouseText },
-  { title: t('scm.trade.bizDate'), dataIndex: 'bizDate', width: 120 },
-  { title: t('common.field.quantity'), key: 'totalQty', width: 100, align: 'right' },
+  { title: t('scm.trade.bizDate'), dataIndex: 'bizDate', width: 120, sortable: true },
+  { title: t('common.field.quantity'), key: 'totalQty', width: 100, sortable: true, align: 'right' },
   {
     title: t('scm.trade.totalAmount'),
     key: 'totalAmount',
-    width: 140,
+    width: 140, sortable: true,
     align: 'right',
     exportColumns: [
       { title: t('scm.trade.totalAmount'), dataIndex: 'totalAmount' },
@@ -164,19 +164,19 @@ const columns = [
       { title: t('scm.freight.label'), exportValue: (r) => (Number(r.freight) ? Number(r.freight) : '') }
     ]
   },
-  { title: t('scm.trade.wmsDocNo'), dataIndex: 'wmsDocNo', width: 170 },
-  { title: t('scm.trade.createBy'), dataIndex: 'createByName', width: 120 },
-  { title: t('common.field.createTime'), dataIndex: 'createTime', width: 170 },
+  { title: t('scm.trade.wmsDocNo'), dataIndex: 'wmsDocNo', width: 170, sortable: true },
+  { title: t('scm.trade.createBy'), dataIndex: 'createByName', width: 120, sortable: true },
+  { title: t('common.field.createTime'), dataIndex: 'createTime', width: 170, sortable: true },
   actionColumn(props.kind === 'salesOut' ? 2 : 1, [t('common.action.view')])
 ]
-const { checked, visibleColumns, scrollX } = useColumns(columns, `scm-${props.kind}`)
 const showSearch = ref(true)
 
 const emptyQuery = () => ({ docNo: undefined, orderNo: undefined, partnerId: undefined, warehouseId: undefined, range: undefined })
 const query = reactive(emptyQuery())
-const { list, loading, size, pagination, load, search, onTableChange, exportAll } = useTable((params) => pageTrade(props.kind, params), query, {
+const { list, loading, size, pagination, load, search, onTableChange, exportAll, sorter } = useTable((params) => pageTrade(props.kind, params), query, {
   params: ({ range, ...rest }) => ({ ...rest, beginDate: range?.[0], endDate: range?.[1] })
 })
+const { checked, visibleColumns, scrollX } = useColumns(columns, `scm-${props.kind}`, { sorter })
 
 // ---------------------------------------------------------------- 草稿
 const { rules: bizRules } = useBizRules({ 'scm.tradeDoc.draft': false })

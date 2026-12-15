@@ -7,6 +7,9 @@ import com.lemon.erp.common.i18n.Messages;
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.framework.data.DetailLines;
+import com.lemon.erp.framework.data.Sort;
+import com.lemon.erp.framework.data.SortParam;
+import com.lemon.erp.framework.data.Sorts;
 import com.lemon.erp.framework.data.StatusTransitions;
 import com.lemon.erp.framework.period.BizPeriodGuard;
 import com.lemon.erp.framework.security.LoginUser;
@@ -77,10 +80,18 @@ public class WmsStockDocService {
     public static final String COST_PERM = "wms:stock:cost";
     private static final ApprovalFlow FLOW = new ApprovalFlow(PROCESS_KEY, "wms_stock_doc:");
 
+    /** 单据列表可排序的列（issue #160），与前端列的 sortField 一致；调拨金额需要「查看成本金额」 */
+    public static Sorts.Fields sortFields(boolean costVisible) {
+        return Sorts.fields("docNo", "bizType", "ioCategory", "bizDate", "totalQty", "fee", "status", "createByName", "confirm", "createTime")
+                .addIf(costVisible, "transferAmount");
+    }
+
+    /** sort 为列头排序（字段见 {@link #sortFields}），为空时按新建顺序倒序 */
     @DataPermission(table = "wms_stock_doc", deptColumn = "dept_id", userColumn = "create_by")
-    public PageResult<WmsStockDoc> page(StockBizType kind, long current, long size, DocQuery query) {
+    public PageResult<WmsStockDoc> page(StockBizType kind, long current, long size, DocQuery query, SortParam sort) {
+        Sort order = sortFields(permissionService.hasPerm(COST_PERM)).resolve(sort);
         Page<WmsStockDoc> page = Page.of(current, size);
-        docMapper.selectPageList(page, kind, query, LocalDate.now());
+        docMapper.selectPageList(page, kind, query, LocalDate.now(), order);
         List<WmsStockDoc> docs = page.getRecords();
         if (!docs.isEmpty()) {
             Map<Long, String> headers = new java.util.HashMap<>();

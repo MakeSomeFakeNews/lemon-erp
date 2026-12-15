@@ -24,6 +24,7 @@
         v-model:show-search="showSearch"
         :exporter="(cols) => exportAll(cols, query.kind === OrderKind.SALES ? $t('scm.backorder.sales') : $t('scm.backorder.purchase'))"
         :columns="columns"
+        :settings="columnSettings"
         @refresh="load"
       >
         <a-radio-group v-model:value="query.kind" button-style="solid" @change="switchKind">
@@ -96,7 +97,7 @@ import AtpModal from '@/components/scm/AtpModal.vue'
 import PartnerSelect from '@/components/scm/PartnerSelect.vue'
 import { pageBackorder } from '@/api/scm/planning'
 import { formatQty } from '@/components/wms/wms'
-import { columnKey, sumWidth, useColumns } from '@/composables/useColumns'
+import { useColumns } from '@/composables/useColumns'
 import { useTable } from '@/composables/useTable'
 import { useI18n } from 'vue-i18n'
 
@@ -138,9 +139,10 @@ function buildColumns(kind) {
   ]
 }
 const columns = computed(() => buildColumns(query.kind))
-const { checked } = useColumns(buildColumns('SALES'), 'scm-backorder')
-const visibleColumns = computed(() => columns.value.filter((c) => checked.value.includes(columnKey(c))))
-const scrollX = computed(() => sumWidth(visibleColumns.value))
+// 列设置按销售欠交的列（包含采购欠交的全部列）保存，显示时按当前欠交类型
+const { checked, visibleColumns, scrollX, settings: columnSettings } = useColumns(buildColumns(OrderKind.SALES), 'scm-backorder', {
+  adjust: () => columns.value
+})
 const showSearch = ref(true)
 
 const { list, loading, size, pagination, load, search, onTableChange, exportAll } = useTable(pageBackorder, query)

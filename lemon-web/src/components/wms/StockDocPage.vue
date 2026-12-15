@@ -194,7 +194,7 @@ const columns = [
   {
     title: t('wms.common.docNo'),
     key: 'docNo',
-    width: 170,
+    width: 170, sortable: true,
     exportColumns: [
       {
         title: t('wms.common.docNo'),
@@ -203,8 +203,8 @@ const columns = [
       { title: t('wms.common.sourceNo'), exportValue: (r) => r.sourceNo || (r.redOf ? t('wms.doc.reverseOfN', { no: r.redOfNo || r.redOf }) : '') }
     ]
   },
-  conf.typeDict ? { title: conf.typeLabel, key: 'bizType', width: 120, dict: conf.typeDict } : null,
-  conf.categoryDict ? { title: conf.categoryLabel, key: 'ioCategory', width: 110, dict: conf.categoryDict } : null,
+  conf.typeDict ? { title: conf.typeLabel, key: 'bizType', width: 120, sortable: true, dict: conf.typeDict } : null,
+  conf.categoryDict ? { title: conf.categoryLabel, key: 'ioCategory', width: 110, sortable: true, dict: conf.categoryDict } : null,
   props.kind === 'transfer'
     ? {
         title: t('wms.doc.fromTo'),
@@ -217,14 +217,14 @@ const columns = [
         ]
       }
     : { title: t('wms.common.warehouse'), key: 'warehouse', width: 140, exportValue: warehouseText },
-  { title: t('wms.common.bizDate'), dataIndex: 'bizDate', width: 120 },
-  { title: t('wms.common.totalQty'), key: 'totalQty', width: 110, align: 'right' },
+  { title: t('wms.common.bizDate'), dataIndex: 'bizDate', width: 120, sortable: true },
+  { title: t('wms.common.totalQty'), key: 'totalQty', width: 110, sortable: true, align: 'right' },
   // 调拨：调拨金额（下方为调出成本金额，有「查看成本金额」权限时后端才返回）、调拨费用
   props.kind === 'transfer' && canCost
     ? {
         title: t('wms.transfer.transferAmount'),
         key: 'transferAmount',
-        width: 130,
+        width: 130, sortable: true,
         align: 'right',
         exportColumns: [
           { title: t('wms.transfer.costAmount'), dataIndex: 'costAmount' },
@@ -232,21 +232,20 @@ const columns = [
         ]
       }
     : null,
-  props.kind === 'transfer' ? { title: t('wms.transfer.fee'), key: 'fee', width: 100, align: 'right', exportValue: (r) => r.fee } : null,
-  { title: t('common.field.status'), key: 'status', width: props.kind === 'transfer' ? 170 : 100, dict: 'wms_doc_status' },
-  { title: t('wms.common.createBy'), dataIndex: 'createByName', width: 110 },
+  props.kind === 'transfer' ? { title: t('wms.transfer.fee'), key: 'fee', width: 100, sortable: true, align: 'right', exportValue: (r) => r.fee } : null,
+  { title: t('common.field.status'), key: 'status', width: props.kind === 'transfer' ? 170 : 100, sortable: true, dict: 'wms_doc_status' },
+  { title: t('wms.common.createBy'), dataIndex: 'createByName', width: 110, sortable: true },
   {
     title: t('wms.doc.confirmed'),
     key: 'confirm',
-    width: 160,
+    width: 160, sortable: true,
     exportValue: (r) => (r.confirmTime ? [r.confirmByName, r.confirmTime].filter(Boolean).join(' ') : '')
   },
   { title: t('common.field.remark'), dataIndex: 'remark', width: 160, ellipsis: true },
-  { title: t('common.field.createTime'), dataIndex: 'createTime', width: 170 },
+  { title: t('common.field.createTime'), dataIndex: 'createTime', width: 170, sortable: true },
   // 草稿：查看、编辑、确认、删除；在途调拨：查看、收货；已确认：查看、冲销
   actionColumn(4, [t('common.action.view')])
 ].filter(Boolean)
-const { checked, visibleColumns, scrollX } = useColumns(columns, `wms-${props.kind}`)
 const showSearch = ref(true)
 
 const emptyQuery = () => ({
@@ -269,11 +268,12 @@ const transitStateOptions = [
 ]
 const RECEIVING = [WmsDocStatus.TRANSIT, WmsDocStatus.PARTIAL, WmsDocStatus.EXCEPTION]
 const isOverdue = (r) => RECEIVING.includes(r.status) && r.expectedDate && dayjs(r.expectedDate).isBefore(dayjs(), 'day')
-const { list, loading, size, pagination, selectedKeys, rowSelection, load, search, onTableChange, exportAll } = useTable(
+const { list, loading, size, pagination, selectedKeys, rowSelection, load, search, onTableChange, exportAll, sorter } = useTable(
   (params) => pageDoc(props.kind, params),
   query,
   { params: ({ range, ...rest }) => ({ ...rest, beginDate: range?.[0], endDate: range?.[1] }) }
 )
+const { checked, visibleColumns, scrollX } = useColumns(columns, `wms-${props.kind}`, { sorter })
 
 function resetQuery() {
   Object.assign(query, emptyQuery())

@@ -1,4 +1,4 @@
-import { reactive, ref } from 'vue'
+import { getCurrentInstance, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { t } from '@/locales'
@@ -21,6 +21,9 @@ const EXPORT_MAX_PAGES = 20
  *
  * 列头排序（issue #122，服务端排序）：列定义写 sortable: true，并用 useColumns(columns, key, { sorter }) 或 sorter.columns(columns)
  * 生成表格的列；点击列头后带 sortField / sortOrder 回到第一页重新查询，导出按同样的排序（后端须为该接口声明排序白名单）
+ *
+ * 自定义视图（issue #160）可保存当前查询条件和排序：同一组件中只有一个 useTable 时，useColumns 自动关联它（tableOf），
+ * 有多个时用 useColumns(columns, key, { table }) 指定
  */
 export function useTable(fetcher, query = {}, options = {}) {
   const route = useRoute()
@@ -115,5 +118,17 @@ export function useTable(fetcher, query = {}, options = {}) {
     )
   }
 
-  return { list, loading, size, pagination, selectedKeys, rowSelection, load, search, onTableChange, exportAll, sorter }
+  const api = { list, loading, size, pagination, selectedKeys, rowSelection, load, search, onTableChange, exportAll, sorter, query }
+  const instance = getCurrentInstance()
+  if (instance) instanceTables.set(instance, [...(instanceTables.get(instance) || []), api])
+  return api
+}
+
+/** 组件实例 → 其中的 useTable（自定义视图保存 / 恢复查询条件和排序时使用） */
+const instanceTables = new WeakMap()
+
+/** 组件中唯一的 useTable，没有或有多个时为 null */
+export function tableOf(instance) {
+  const tables = instance && instanceTables.get(instance)
+  return tables?.length === 1 ? tables[0] : null
 }

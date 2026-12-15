@@ -34,59 +34,44 @@
           </a-menu>
         </template>
       </a-dropdown>
-      <a-popover v-if="columns" trigger="click" placement="bottomRight">
-        <template #title>
-          <div class="column-title">
-            <a-checkbox :checked="allChecked" :indeterminate="indeterminate" @change="toggleAll">{{ $t('components.toolbar.columns') }}</a-checkbox>
-            <a @click="reset">{{ $t('common.action.reset') }}</a>
-          </div>
-        </template>
-        <template #content>
-          <a-checkbox-group :value="checked" class="column-list" @change="(v) => emit('update:checked', v)">
-            <a-checkbox v-for="c in columns" :key="columnKey(c)" :value="columnKey(c)">{{ c.title }}</a-checkbox>
-          </a-checkbox-group>
-        </template>
-        <a-tooltip :title="$t('common.table.columns')">
-          <a-button type="text">
-            <template #icon><SettingOutlined /></template>
-          </a-button>
-        </a-tooltip>
-      </a-popover>
+      <TableViews v-if="settings?.storageKey" :settings="settings" />
+      <ColumnSettings v-if="columns" :columns="columns" :checked="checked" :settings="settings" @update:checked="(v) => emit('update:checked', v)" />
     </div>
   </div>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
-import { ColumnHeightOutlined, DownloadOutlined, ReloadOutlined, SearchOutlined, SettingOutlined } from '@ant-design/icons-vue'
-import { columnKey } from '@/composables/useColumns'
+import { ColumnHeightOutlined, DownloadOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons-vue'
+import ColumnSettings from '@/components/common/ColumnSettings.vue'
+import TableViews from '@/components/common/TableViews.vue'
+import { arrangeColumns, columnKey, tableSettingsOf } from '@/composables/useColumns'
 
 /**
- * 表格工具栏：默认插槽放操作按钮；右侧为搜索显隐、刷新、密度、列设置。
+ * 表格工具栏：默认插槽放操作按钮；右侧为搜索显隐、刷新、密度、自定义视图、列设置。
  * 不传 size / columns / showSearch 时对应功能不显示；传 exporter（useTable 的 exportAll）时显示导出，
- * 导出当前显示的列。列设置的「重置」显示全部列
+ * 导出当前显示的列（按调整后的列顺序）。
+ * columns 为传给 useColumns 的同一个数组时，按它找到列顺序和视图（tableSettingsOf）：列设置可拖动调整顺序、「恢复默认」恢复顺序和列宽；
+ * useColumns 传了 storageKey 时显示自定义视图（issue #160）
  */
 const props = defineProps({
   size: String,
   columns: Array,
   checked: Array,
   showSearch: { type: Boolean, default: undefined },
-  exporter: Function
+  exporter: Function,
+  /** useColumns 返回的 settings：columns 不是传给 useColumns 的数组时（如 options.adjust 调整后的列）传入 */
+  settings: Object
 })
 const emit = defineEmits(['refresh', 'update:size', 'update:checked', 'update:showSearch'])
 
-const allKeys = computed(() => (props.columns || []).map(columnKey))
-const allChecked = computed(() => props.checked?.length === allKeys.value.length)
-const indeterminate = computed(() => !!props.checked?.length && !allChecked.value)
-
-const toggleAll = (e) => emit('update:checked', e.target.checked ? allKeys.value : [])
-const reset = () => emit('update:checked', allKeys.value)
+const settings = computed(() => props.settings || tableSettingsOf(props.columns))
 
 const exporting = ref(false)
 async function doExport() {
   exporting.value = true
   try {
-    const cols = (props.columns || []).filter((c) => !props.checked || props.checked.includes(columnKey(c)))
+    const cols = arrangeColumns(props.columns || [], settings.value?.order.value).filter((c) => !props.checked || props.checked.includes(columnKey(c)))
     await props.exporter(cols)
   } finally {
     exporting.value = false
@@ -113,16 +98,5 @@ async function doExport() {
   align-items: center;
   gap: 2px;
   margin-left: auto;
-}
-.column-title {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  min-width: 160px;
-}
-.column-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
 }
 </style>

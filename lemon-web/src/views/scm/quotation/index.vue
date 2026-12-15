@@ -116,27 +116,27 @@ const { t } = useI18n()
 const dict = useDict('scm_quotation_status')
 
 const columns = [
-  { title: t('scm.quotation.quoteNo'), key: 'quoteNo', dataIndex: 'quoteNo', width: 180 },
-  { title: t('scm.quotation.customer'), dataIndex: 'customerName', width: 180, ellipsis: true },
-  { title: t('scm.quotation.quoteDate'), dataIndex: 'quoteDate', width: 110 },
-  { title: t('scm.quotation.validTo'), key: 'validTo', dataIndex: 'validTo', width: 160 },
-  { title: t('common.field.status'), key: 'status', dataIndex: 'status', width: 100, dict: 'scm_quotation_status' },
-  { title: t('scm.quotation.amount'), key: 'totalAmount', dataIndex: 'totalAmount', width: 130, align: 'right' },
-  { title: t('scm.quotation.orderOrLost'), key: 'orderNo', dataIndex: 'orderNo', width: 200, ellipsis: true },
-  { title: t('scm.quotation.preparedBy'), dataIndex: 'createByName', width: 110 },
+  { title: t('scm.quotation.quoteNo'), key: 'quoteNo', dataIndex: 'quoteNo', width: 180, sortable: true },
+  { title: t('scm.quotation.customer'), dataIndex: 'customerName', width: 180, sortable: true, ellipsis: true },
+  { title: t('scm.quotation.quoteDate'), dataIndex: 'quoteDate', width: 110, sortable: true },
+  { title: t('scm.quotation.validTo'), key: 'validTo', dataIndex: 'validTo', width: 160, sortable: true },
+  { title: t('common.field.status'), key: 'status', dataIndex: 'status', width: 100, sortable: true, dict: 'scm_quotation_status' },
+  { title: t('scm.quotation.amount'), key: 'totalAmount', dataIndex: 'totalAmount', width: 130, sortable: true, align: 'right' },
+  { title: t('scm.quotation.orderOrLost'), key: 'orderNo', dataIndex: 'orderNo', width: 200, sortable: true, ellipsis: true },
+  { title: t('scm.quotation.preparedBy'), dataIndex: 'createByName', width: 110, sortable: true },
   { title: t('common.field.remark'), dataIndex: 'remark', width: 180, ellipsis: true },
-  { title: t('common.field.createTime'), dataIndex: 'createTime', width: 170 },
+  { title: t('common.field.createTime'), dataIndex: 'createTime', width: 170, sortable: true },
   actionColumn(3, [t('common.action.view')])
 ]
-const { checked, visibleColumns, scrollX } = useColumns(columns, 'scm-quotation')
 const showSearch = ref(true)
 
 const emptyQuery = () => ({ keyword: undefined, customerId: undefined, status: undefined })
 const query = reactive(emptyQuery())
-const { list, loading, size, pagination, selectedKeys, rowSelection, load, search, onTableChange, exportAll } = useTable(
+const { list, loading, size, pagination, selectedKeys, rowSelection, load, search, onTableChange, exportAll, sorter } = useTable(
   pageQuotation,
   query
 )
+const { checked, visibleColumns, scrollX } = useColumns(columns, 'scm-quotation', { sorter })
 const route = useRoute()
 const router = useRouter()
 onMounted(() => {

@@ -20,6 +20,7 @@ import 'dayjs/locale/zh-cn'
 import 'dayjs/locale/en'
 import { isZh } from '@/locales'
 import { useAppStore } from '@/store/app'
+import { flushTableSettingsOnUnload } from '@/utils/tableSettings'
 import PrintFormatPicker from '@/components/print/PrintFormatPicker.vue'
 import PrintPreview from '@/components/print/PrintPreview.vue'
 import ThemeVars from '@/components/ThemeVars.vue'
@@ -44,7 +45,10 @@ const themeConfig = computed(() => ({
 // 主题模式为「跟随系统」时随系统切换；页面关闭前保存还没来得及保存的设置
 const darkMedia = window.matchMedia?.('(prefers-color-scheme: dark)')
 const onSystemTheme = (e) => (appStore.systemDark = e.matches)
-const onPageHide = () => appStore.flushSettingsOnUnload()
+const onPageHide = () => {
+  appStore.flushSettingsOnUnload()
+  flushTableSettingsOnUnload()
+}
 onMounted(() => {
   darkMedia?.addEventListener('change', onSystemTheme)
   window.addEventListener('pagehide', onPageHide)

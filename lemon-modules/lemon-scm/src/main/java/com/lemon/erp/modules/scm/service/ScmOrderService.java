@@ -6,6 +6,9 @@ import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.common.i18n.Messages;
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.framework.data.DetailLines;
+import com.lemon.erp.framework.data.Sort;
+import com.lemon.erp.framework.data.SortParam;
+import com.lemon.erp.framework.data.Sorts;
 import com.lemon.erp.framework.data.StatusTransitions;
 import com.lemon.erp.framework.record.ChangeLogger;
 import com.lemon.erp.framework.security.LoginUser;
@@ -76,10 +79,16 @@ public class ScmOrderService {
     private final ScmOrderCloseAdjuster closeAdjuster;
     private final ScmTaxRates taxRates;
 
+    /** 订单列表可排序的列（issue #160），与前端列的 sortField 一致 */
+    public static final Sorts.Fields SORT_FIELDS = Sorts.fields("orderNo", "partnerName", "orderDate", "deliveryDate", "totalAmount", "status",
+            "warehouseName", "createByName", "createTime");
+
+    /** sort 为列头排序（字段见 {@link #SORT_FIELDS}），为空时按新建顺序倒序 */
     @DataPermission(table = "scm_order", deptColumn = "dept_id", userColumn = "create_by")
-    public PageResult<ScmOrder> page(OrderKind kind, long current, long size, OrderQuery query) {
+    public PageResult<ScmOrder> page(OrderKind kind, long current, long size, OrderQuery query, SortParam sort) {
+        Sort order = SORT_FIELDS.resolve(sort);
         Page<ScmOrder> page = Page.of(current, size);
-        orderMapper.selectPageList(page, kind, query);
+        orderMapper.selectPageList(page, kind, query, order);
         return PageResult.of(page);
     }
 

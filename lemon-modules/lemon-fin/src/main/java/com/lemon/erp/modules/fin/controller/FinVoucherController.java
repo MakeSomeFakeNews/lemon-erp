@@ -2,6 +2,7 @@ package com.lemon.erp.modules.fin.controller;
 
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.common.result.R;
+import com.lemon.erp.framework.data.SortParam;
 import com.lemon.erp.framework.log.OperLog;
 import com.lemon.erp.framework.log.OperType;
 import com.lemon.erp.modules.fin.dto.VoucherQuery;
@@ -42,8 +43,8 @@ public class FinVoucherController {
     @PreAuthorize("@ss.hasAnyPerm('fin:voucher:list', 'fin:book:list')")
     public R<PageResult<FinVoucher>> page(@RequestParam(defaultValue = "1") long current,
                                           @RequestParam(defaultValue = "10") long size,
-                                          VoucherQuery query) {
-        return R.ok(voucherService.page(current, size, query));
+                                          VoucherQuery query, SortParam sort) {
+        return R.ok(voucherService.page(current, size, query, sort));
     }
 
     @GetMapping("/voucher/{id}")

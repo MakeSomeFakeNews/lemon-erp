@@ -121,28 +121,28 @@ const { t } = useI18n()
 const dict = useDict('mes_wo_status', 'mes_wo_type')
 
 const columns = [
-  { title: t('mes.wo.woNo'), key: 'woNo', width: 190 },
-  { title: t('mes.wo.product'), key: 'product', width: 240 },
+  { title: t('mes.wo.woNo'), key: 'woNo', width: 190, sortable: true },
+  { title: t('mes.wo.product'), key: 'product', width: 240, sortable: true },
   { title: t('mes.wo.progress'), key: 'progress', width: 180, exportColumns: [
     { title: t('mes.wo.finishedQty'), exportValue: (r) => Number(r.finishedQty) },
     { title: t('mes.wo.planQty'), exportValue: (r) => Number(r.qty) },
     { title: t('mes.wo.scrapQty'), exportValue: (r) => Number(r.scrapQty || 0) }
   ] },
-  { title: t('mes.wo.planDate'), key: 'plan', width: 120 },
-  { title: t('common.field.status'), key: 'status', width: 100, dict: 'mes_wo_status' },
-  { title: t('mes.wo.finishWarehouseShort'), dataIndex: 'warehouseName', width: 130 },
-  { title: t('mes.wo.preparedByCol'), dataIndex: 'createByName', width: 110 },
-  { title: t('common.field.createTime'), dataIndex: 'createTime', width: 170 },
+  { title: t('mes.wo.planDate'), key: 'plan', width: 120, sortable: true, sortField: 'planStart' },
+  { title: t('common.field.status'), key: 'status', width: 100, sortable: true, dict: 'mes_wo_status' },
+  { title: t('mes.wo.finishWarehouseShort'), dataIndex: 'warehouseName', width: 130, sortable: true },
+  { title: t('mes.wo.preparedByCol'), dataIndex: 'createByName', width: 110, sortable: true },
+  { title: t('common.field.createTime'), dataIndex: 'createTime', width: 170, sortable: true },
   actionColumn(3, [t('common.action.view')])
 ]
-const { checked, visibleColumns, scrollX } = useColumns(columns, 'mes-wo')
 const showSearch = ref(true)
 
 const emptyQuery = () => ({ woNo: undefined, keyword: undefined, status: undefined, range: undefined })
 const query = reactive(emptyQuery())
-const { list, loading, size, pagination, load, search, onTableChange, exportAll } = useTable(pageWo, query, {
+const { list, loading, size, pagination, load, search, onTableChange, exportAll, sorter } = useTable(pageWo, query, {
   params: ({ range, ...rest }) => ({ ...rest, beginDate: range?.[0], endDate: range?.[1] })
 })
+const { checked, visibleColumns, scrollX } = useColumns(columns, 'mes-wo', { sorter })
 
 function resetQuery() {
   Object.assign(query, emptyQuery())

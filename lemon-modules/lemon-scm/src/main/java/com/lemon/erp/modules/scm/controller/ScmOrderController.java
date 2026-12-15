@@ -2,6 +2,7 @@ package com.lemon.erp.modules.scm.controller;
 
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.common.result.R;
+import com.lemon.erp.framework.data.SortParam;
 import com.lemon.erp.framework.log.OperLog;
 import com.lemon.erp.framework.log.OperType;
 import com.lemon.erp.modules.scm.dto.OrderQuery;
@@ -46,8 +47,8 @@ public class ScmOrderController {
     public R<PageResult<ScmOrder>> page(@PathVariable String kind,
                                         @RequestParam(defaultValue = "1") long current,
                                         @RequestParam(defaultValue = "10") long size,
-                                        OrderQuery query) {
-        return R.ok(orderService.page(OrderKind.ofPath(kind), current, size, query));
+                                        OrderQuery query, SortParam sort) {
+        return R.ok(orderService.page(OrderKind.ofPath(kind), current, size, query, sort));
     }
 
     @GetMapping("/{id}")

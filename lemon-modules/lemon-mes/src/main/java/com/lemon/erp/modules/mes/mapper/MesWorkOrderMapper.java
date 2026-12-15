@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.mes.mapper;
 
+import com.lemon.erp.framework.data.Sort;
 import com.lemon.erp.modules.mes.model.WorkOrderStatus;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -14,7 +15,7 @@ import java.util.Map;
 
 public interface MesWorkOrderMapper extends BaseMapper<MesWorkOrder> {
 
-    IPage<MesWorkOrder> selectPageList(IPage<MesWorkOrder> page, @Param("q") WorkOrderQuery query);
+    IPage<MesWorkOrder> selectPageList(IPage<MesWorkOrder> page, @Param("q") WorkOrderQuery query, @Param("sort") Sort sort);
 
     MesWorkOrder selectDetail(@Param("id") Long id);
 

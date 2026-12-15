@@ -2,6 +2,7 @@ package com.lemon.erp.modules.mes.controller;
 
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.common.result.R;
+import com.lemon.erp.framework.data.SortParam;
 import com.lemon.erp.framework.log.OperLog;
 import com.lemon.erp.framework.log.OperType;
 import com.lemon.erp.modules.mes.dto.ReportRequest;
@@ -52,8 +53,8 @@ public class MesWorkOrderController {
     @PreAuthorize("@ss.hasPerm('mes:wo:list')")
     public R<PageResult<MesWorkOrder>> page(@RequestParam(defaultValue = "1") long current,
                                             @RequestParam(defaultValue = "10") long size,
-                                            WorkOrderQuery query) {
-        return R.ok(workOrderService.page(current, size, query));
+                                            WorkOrderQuery query, SortParam sort) {
+        return R.ok(workOrderService.page(current, size, query, sort));
     }
 
     @GetMapping("/{id}")

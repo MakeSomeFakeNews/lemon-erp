@@ -8,6 +8,9 @@ import com.lemon.erp.common.i18n.Messages;
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.framework.data.DetailLines;
+import com.lemon.erp.framework.data.Sort;
+import com.lemon.erp.framework.data.SortParam;
+import com.lemon.erp.framework.data.Sorts;
 import com.lemon.erp.framework.data.StatusTransitions;
 import com.lemon.erp.framework.record.ChangeLogger;
 import com.lemon.erp.framework.rule.BizRules;
@@ -86,9 +89,14 @@ public class FinVoucherService {
     private final ChangeLogger changeLogger;
     private final BizRules bizRules;
 
-    public PageResult<FinVoucher> page(long current, long size, VoucherQuery query) {
+    /** 凭证列表可排序的列（issue #160），与前端列的 sortField 一致 */
+    public static final Sorts.Fields SORT_FIELDS = Sorts.fields("voucherNo", "voucherDate", "summary", "amount", "status", "source");
+
+    /** sort 为列头排序（字段见 {@link #SORT_FIELDS}），为空时按期间、凭证号倒序 */
+    public PageResult<FinVoucher> page(long current, long size, VoucherQuery query, SortParam sort) {
+        Sort order = SORT_FIELDS.resolve(sort);
         Page<FinVoucher> page = Page.of(current, size);
-        voucherMapper.selectPageList(page, query);
+        voucherMapper.selectPageList(page, query, order);
         return PageResult.of(page);
     }
 

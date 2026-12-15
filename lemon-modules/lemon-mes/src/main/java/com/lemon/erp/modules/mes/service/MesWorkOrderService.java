@@ -5,6 +5,9 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.enums.EnableStatus;
 import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.common.result.PageResult;
+import com.lemon.erp.framework.data.Sort;
+import com.lemon.erp.framework.data.SortParam;
+import com.lemon.erp.framework.data.Sorts;
 import com.lemon.erp.framework.security.LoginUser;
 import com.lemon.erp.framework.security.PermissionService;
 import com.lemon.erp.framework.security.SecurityUtils;
@@ -64,10 +67,15 @@ public class MesWorkOrderService {
     private final MesStockCosts stockCosts;
     private final PermissionService permissionService;
 
+    /** 工单列表可排序的列（issue #160），与前端列的 sortField 一致 */
+    public static final Sorts.Fields SORT_FIELDS = Sorts.fields("woNo", "product", "planStart", "status", "warehouseName", "createByName", "createTime");
+
+    /** sort 为列头排序（字段见 {@link #SORT_FIELDS}），为空时按新建顺序倒序 */
     @DataPermission(table = "mes_work_order", deptColumn = "dept_id", userColumn = "create_by")
-    public PageResult<MesWorkOrder> page(long current, long size, WorkOrderQuery query) {
+    public PageResult<MesWorkOrder> page(long current, long size, WorkOrderQuery query, SortParam sort) {
+        Sort order = SORT_FIELDS.resolve(sort);
         Page<MesWorkOrder> page = Page.of(current, size);
-        workOrderMapper.selectPageList(page, query);
+        workOrderMapper.selectPageList(page, query, order);
         if (!costVisible()) {
             page.getRecords().forEach(MesWorkOrderService::hideCost);
         }

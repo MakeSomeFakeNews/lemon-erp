@@ -4,6 +4,7 @@ import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.common.i18n.Messages;
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.common.result.R;
+import com.lemon.erp.framework.data.SortParam;
 import com.lemon.erp.framework.log.OperLog;
 import com.lemon.erp.framework.log.OperType;
 import com.lemon.erp.framework.security.PermissionService;
@@ -45,8 +46,8 @@ public class ScmTradeDocController {
     public R<PageResult<ScmTradeDoc>> page(@PathVariable String kind,
                                            @RequestParam(defaultValue = "1") long current,
                                            @RequestParam(defaultValue = "10") long size,
-                                           TradeDocQuery query) {
-        return R.ok(docService.page(TradeKind.ofPath(kind), current, size, query));
+                                           TradeDocQuery query, SortParam sort) {
+        return R.ok(docService.page(TradeKind.ofPath(kind), current, size, query, sort));
     }
 
     @GetMapping("/{id}")
