@@ -56,12 +56,26 @@ public class SysRecordAccessService {
      */
     public void check(String bizType, Long bizId, boolean write, String what) {
         RecordType type = type(bizType);
+        check(type, bizId, write ? type.editPerm() : type.viewPerm(), write, what);
+    }
+
+    /** 附件的访问校验：业务类型设置了附件单独的权限时按其校验（如员工档案），否则与 {@link #check} 相同 */
+    public void checkAttachment(String bizType, Long bizId, boolean write) {
+        RecordType type = type(bizType);
+        check(type, bizId, write ? type.attachmentEdit() : type.attachmentView(), write, "system.label.attachments");
+    }
+
+    /** 是否有其中一个权限（逗号分隔）；为空表示登录即可 */
+    public boolean hasAny(String perm) {
+        return !StringUtils.hasText(perm) || Arrays.stream(perm.split(",")).map(String::trim).anyMatch(permissionService::hasPerm);
+    }
+
+    private void check(RecordType type, Long bizId, String perm, boolean write, String what) {
         if (bizId == null) {
             throw new BizException("system.error.unsupportedBusinessType");
         }
-        String perm = write ? type.editPerm() : type.viewPerm();
         // 权限为空表示登录即可，由 loader 按业务规则判断能否访问（如通知公告只能看发给自己的）
-        if (StringUtils.hasText(perm) && Arrays.stream(perm.split(",")).map(String::trim).noneMatch(permissionService::hasPerm)) {
+        if (!hasAny(perm)) {
             if (write) {
                 throw new BizException("system.error.noPermissionModify", Messages.get(type.name()), Messages.get(what));
             }

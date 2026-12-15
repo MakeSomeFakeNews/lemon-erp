@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -50,8 +51,17 @@ public class SysAttachmentController {
     @PostMapping
     @OperLog(title = "附件-上传", type = OperType.INSERT, saveParams = false) // i18n-ignore 操作日志存库
     public R<SysAttachment> upload(@RequestParam String bizType, @RequestParam Long bizId,
-                                   @RequestParam("file") MultipartFile file) {
-        return R.ok(attachmentService.upload(bizType, bizId, file));
+                                   @RequestParam("file") MultipartFile file,
+                                   @RequestParam(required = false) String remark) {
+        return R.ok(attachmentService.upload(bizType, bizId, file, remark));
+    }
+
+    /** 修改附件备注（如证件的有效期、合同的签订日期），权限与上传相同 */
+    @PutMapping("/{id}/remark")
+    @OperLog(title = "附件-修改备注", type = OperType.UPDATE) // i18n-ignore 操作日志存库
+    public R<Void> remark(@PathVariable Long id, @RequestBody Map<String, String> body) {
+        attachmentService.updateRemark(id, body.get("remark"));
+        return R.ok();
     }
 
     /** 下载：以附件形式返回，禁止浏览器按内容猜测类型 */

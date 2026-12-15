@@ -5,7 +5,6 @@ import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.common.i18n.Messages;
 import com.lemon.erp.framework.file.FileStorageService;
 import com.lemon.erp.framework.record.RecordType;
-import com.lemon.erp.framework.security.PermissionService;
 import com.lemon.erp.framework.setting.Setting;
 import com.lemon.erp.framework.setting.SettingService;
 import com.lemon.erp.modules.system.entity.SysAttachment;
@@ -19,7 +18,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,12 +35,13 @@ public class SysAttachmentService {
     private static final int MAX_PER_BIZ = 50;
     /** 批量取附件每次最多的记录数 */
     private static final int MAX_BATCH = 500;
+    /** 附件备注的最大长度 */
+    private static final int MAX_REMARK = 255;
 
     private final SysAttachmentMapper attachmentMapper;
     private final FileStorageService fileStorageService;
     private final SysRecordAccessService recordAccessService;
     private final SettingService settings;
-    private final PermissionService permissionService;
 
     public List<SysAttachment> list(String bizType, Long bizId) {
         checkAccess(bizType, bizId, false);
@@ -55,7 +54,7 @@ public class SysAttachmentService {
      */
     public Map<Long, List<SysAttachment>> batchList(String bizType, Collection<Long> bizIds) {
         RecordType type = recordAccessService.type(bizType);
-        if (Arrays.stream(type.viewPerm().split(",")).map(String::trim).noneMatch(permissionService::hasPerm)) {
+        if (!recordAccessService.hasAny(type.attachmentView())) {
             throw new BizException("system.error.noPermissionView", Messages.get(type.name()), Messages.get("system.label.attachments"));
         }
         if (bizIds == null || bizIds.isEmpty()) {
@@ -69,7 +68,7 @@ public class SysAttachmentService {
     }
 
     @Transactional
-    public SysAttachment upload(String bizType, Long bizId, MultipartFile file) {
+    public SysAttachment upload(String bizType, Long bizId, MultipartFile file, String remark) {
         checkAccess(bizType, bizId, true);
         if (attachmentMapper.selectCount(Wrappers.<SysAttachment>lambdaQuery()
                 .eq(SysAttachment::getBizType, bizType).eq(SysAttachment::getBizId, bizId)) >= MAX_PER_BIZ) {
@@ -98,6 +97,7 @@ public class SysAttachmentService {
         a.setFileSize(file.getSize());
         a.setContentType(file.getContentType());
         a.setStoragePath(path);
+        a.setRemark(normalizeRemark(remark));
         attachmentMapper.insert(a);
         return a;
     }
@@ -127,6 +127,26 @@ public class SysAttachmentService {
         });
     }
 
+    /** 修改附件备注（如证件有效期、合同签订日期），权限与上传、删除相同 */
+    public void updateRemark(Long id, String remark) {
+        SysAttachment a = get(id);
+        checkAccess(a.getBizType(), a.getBizId(), true);
+        attachmentMapper.update(Wrappers.<SysAttachment>lambdaUpdate()
+                .set(SysAttachment::getRemark, normalizeRemark(remark))
+                .eq(SysAttachment::getId, id));
+    }
+
+    private static String normalizeRemark(String remark) {
+        if (remark == null || remark.isBlank()) {
+            return null;
+        }
+        String r = remark.trim();
+        if (r.length() > MAX_REMARK) {
+            throw new BizException("system.error.attachmentRemarkTooLong", MAX_REMARK);
+        }
+        return r;
+    }
+
     private SysAttachment get(Long id) {
         SysAttachment a = attachmentMapper.selectById(id);
         if (a == null) {
@@ -136,6 +156,6 @@ public class SysAttachmentService {
     }
 
     private void checkAccess(String bizType, Long bizId, boolean write) {
-        recordAccessService.check(bizType, bizId, write, "system.label.attachments");
+        recordAccessService.checkAttachment(bizType, bizId, write);
     }
 }

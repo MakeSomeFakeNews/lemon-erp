@@ -48,3 +48,10 @@ export const FOLLOWUP_BIZ_TYPE = 'crm_followup'
 export const batchFollowupPhotos = (followupIds) =>
   post(`/system/attachment/batch?bizType=${FOLLOWUP_BIZ_TYPE}`, followupIds, { silent: true })
 export const uploadFollowupPhoto = (followupId, filePath) => upload('/system/attachment', filePath, { bizType: FOLLOWUP_BIZ_TYPE, bizId: followupId })
+
+/** 单据备注与待处理事项：bizType 为 scm_sales（销售订单）、scm_salesOut（销售出库）等，任何状态都可以追加，不改变单据 */
+export const listDocNotes = (bizType, bizId) => get('/scm/doc-note', { bizType, bizId })
+/** 追加备注：{ lineId, content, issueType（业务字典 scm_doc_issue_type，填写时登记为待处理事项） } */
+export const addDocNote = (bizType, bizId, data) => post(`/scm/doc-note?bizType=${bizType}&bizId=${bizId}`, data)
+/** 销售出库单详情（取明细，用于关联商品） */
+export const getSalesOut = (id) => get(`/scm/salesOut/${id}`, null, { silent: true })

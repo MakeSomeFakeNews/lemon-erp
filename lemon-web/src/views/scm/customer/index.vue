@@ -221,17 +221,19 @@
     <PortalAccountDrawer v-model:open="portalOpen" kind="customer" :partner="portalCustomer" />
     <PartnerMergeModal ref="mergeRef" type="customer" @merged="load" />
     <CustomerPriceDrawer ref="customerPriceRef" />
+    <CustomerIssuesDrawer ref="issuesRef" />
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { DollarOutlined, DownOutlined, ExportOutlined, ImportOutlined, MergeCellsOutlined, PaperClipOutlined, PlusOutlined, UserOutlined } from '@ant-design/icons-vue'
+import { AlertOutlined, DollarOutlined, DownOutlined, ExportOutlined, ImportOutlined, MergeCellsOutlined, PaperClipOutlined, PlusOutlined, UserOutlined } from '@ant-design/icons-vue'
 import DictTag from '@/components/DictTag.vue'
 import FormDrawer from '@/components/FormDrawer.vue'
 import ImportModal from '@/components/ImportModal.vue'
 import RecordExtrasModal from '@/components/RecordExtrasModal.vue'
+import CustomerIssuesDrawer from '@/components/scm/CustomerIssuesDrawer.vue'
 import SearchForm from '@/components/SearchForm.vue'
 import StatusSwitch from '@/components/StatusSwitch.vue'
 import TableToolbar from '@/components/TableToolbar.vue'
@@ -287,6 +289,8 @@ const exportPrices = () => exportCustomerPriceRows({ keyword: query.keyword || u
 const importOpen = ref(false)
 // 附件、变更记录
 const extrasOpen = ref(false)
+// 待处理事项
+const issuesRef = ref()
 const extrasId = ref()
 const extrasTitle = ref('')
 function openExtras(record) {
@@ -378,6 +382,7 @@ const rowActions = (record) => [
   { type: 'edit', perm: 'scm:customer:edit', onClick: () => drawer.openEdit(record) },
   { key: 'price', label: t('pricing.customerPrice.open'), icon: DollarOutlined, onClick: () => customerPriceRef.value.open(record) },
   { type: 'delete', perm: 'scm:customer:remove', confirm: t('scm.customer.confirmDelete', { name: record.name }), onClick: () => remove(record.id) },
+  { key: 'issues', label: t('scm.docNote.customerTab'), icon: AlertOutlined, perm: 'scm:docIssue:list', more: true, onClick: () => issuesRef.value.open(record) },
   { key: 'extras', label: t('scm.customer.extras'), icon: PaperClipOutlined, more: true, onClick: () => openExtras(record) },
   { key: 'portal', label: t('scm.customer.portal'), icon: UserOutlined, show: record.channel === SalesChannel.DEALER, perm: 'scm:customer:portal', more: true, onClick: () => openPortal(record) },
   { key: 'merge', label: t('scm.partnerMerge.action'), icon: MergeCellsOutlined, perm: 'scm:customer:merge', show: !record.mergedTo, more: true, onClick: () => mergeRef.value.open(record) }

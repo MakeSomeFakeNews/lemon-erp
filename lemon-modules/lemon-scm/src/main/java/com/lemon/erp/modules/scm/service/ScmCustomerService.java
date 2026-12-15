@@ -62,6 +62,7 @@ public class ScmCustomerService {
     private final DictLookup dictLookup;
     private final SearchKeyTable<ScmCustomer> searchKeys;
     private final ApplicationEventPublisher eventPublisher;
+    private final ScmDocNoteService docNoteService;
 
     /**
      * @param keyword 编码、名称、联系人、电话、拼音首字母或去掉分隔符的缩写，规则见 {@link SearchKeys}
@@ -315,6 +316,8 @@ public class ScmCustomerService {
             referenceGuard.checkDeletable(RefType.CUSTOMER, customer.getId(), Messages.get("scm.text.customer", customer.getName()));
         }
         supplierMapper.update(Wrappers.<ScmSupplier>lambdaUpdate().set(ScmSupplier::getCustomerId, null).in(ScmSupplier::getCustomerId, ids));
+        // 客户本身的备注、事项（没有单据的客户才能删除，单据上的备注随单据保留）
+        docNoteService.deleteByBiz(ScmDocNoteTargets.CUSTOMER, ids);
         customerMapper.deleteByIds(ids);
     }
 

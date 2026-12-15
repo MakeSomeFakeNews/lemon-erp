@@ -32,6 +32,9 @@ public class SysAttachment extends BaseEntity {
     @JsonIgnore
     private String storagePath;
 
+    /** 备注（如证件有效期、合同签订日期） */
+    private String remark;
+
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Long createBy;
 

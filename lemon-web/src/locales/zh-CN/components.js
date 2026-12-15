@@ -89,7 +89,10 @@ export default {
     maxSize: '单个文件不超过 {n}MB',
     empty: '暂无附件',
     confirmDelete: '确定删除该附件？',
-    tooLarge: '{name} 超过 {n}MB'
+    tooLarge: '{name} 超过 {n}MB',
+    preview: '预览',
+    editRemark: '修改备注',
+    remarkPlaceholder: '如证件有效期、合同签订日期、用途说明'
   },
   icon: {
     search: '搜索图标，如 user',

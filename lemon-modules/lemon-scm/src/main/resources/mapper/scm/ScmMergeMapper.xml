@@ -23,6 +23,8 @@
         SELECT 'scm.merge.channelReport', COUNT(*), 0 FROM scm_channel_report WHERE customer_id IN <include refid="ids"/>
         UNION ALL
         SELECT 'scm.merge.priceList', COUNT(*), 0 FROM scm_price_list WHERE customer_id IN <include refid="ids"/>
+        UNION ALL
+        SELECT 'scm.merge.docNote', COUNT(*), 0 FROM scm_doc_note WHERE customer_id IN <include refid="ids"/>
     </select>
 
     <select id="supplierImpacts" resultType="com.lemon.erp.framework.ref.MergeImpact">
@@ -57,6 +59,8 @@
         SELECT 'scm.merge.bid', COUNT(*), 0 FROM scm_bid WHERE supplier_id IN <include refid="ids"/>
         UNION ALL
         SELECT 'scm.merge.asn', COUNT(*), 0 FROM scm_asn WHERE supplier_id IN <include refid="ids"/>
+        UNION ALL
+        SELECT 'scm.merge.docNote', COUNT(*), 0 FROM scm_doc_note WHERE supplier_id IN <include refid="ids"/>
     </select>
 
     <update id="mergeRef">
@@ -71,6 +75,9 @@
             <when test="ref == 'salesRebate'">UPDATE scm_rebate SET customer_id = #{targetId} WHERE customer_id IN <include refid="ids"/></when>
             <when test="ref == 'channelReport'">UPDATE scm_channel_report SET customer_id = #{targetId} WHERE customer_id IN <include refid="ids"/></when>
             <when test="ref == 'priceList'">UPDATE scm_price_list SET customer_id = #{targetId} WHERE customer_id IN <include refid="ids"/></when>
+            <!-- 单据备注：客户本身的事项（biz_type = scm_customer）同时改为保留的客户 -->
+            <when test="ref == 'customerDocNote'">UPDATE scm_doc_note SET customer_id = #{targetId},
+                biz_id = CASE WHEN biz_type = 'scm_customer' THEN #{targetId} ELSE biz_id END WHERE customer_id IN <include refid="ids"/></when>
             <!-- 供应商 -->
             <when test="ref == 'purchaseOrder'">UPDATE scm_order SET partner_id = #{targetId} WHERE kind = 'PURCHASE' AND partner_id IN <include refid="ids"/></when>
             <when test="ref == 'purchaseTradeDoc'">UPDATE scm_trade_doc SET partner_id = #{targetId} WHERE kind IN ('PURCHASE_IN', 'PURCHASE_RETURN') AND partner_id IN <include refid="ids"/></when>
@@ -88,6 +95,7 @@
             <when test="ref == 'tenderSupplier'">UPDATE scm_tender_supplier SET supplier_id = #{targetId} WHERE supplier_id IN <include refid="ids"/></when>
             <when test="ref == 'bid'">UPDATE scm_bid SET supplier_id = #{targetId} WHERE supplier_id IN <include refid="ids"/></when>
             <when test="ref == 'asn'">UPDATE scm_asn SET supplier_id = #{targetId} WHERE supplier_id IN <include refid="ids"/></when>
+            <when test="ref == 'supplierDocNote'">UPDATE scm_doc_note SET supplier_id = #{targetId} WHERE supplier_id IN <include refid="ids"/></when>
             <otherwise>UPDATE scm_order SET partner_id = partner_id WHERE 1 = 0</otherwise>
         </choose>
     </update>

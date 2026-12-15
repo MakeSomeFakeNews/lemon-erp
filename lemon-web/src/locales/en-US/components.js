@@ -89,7 +89,10 @@ export default {
     maxSize: 'Max {n} MB per file',
     empty: 'No attachments',
     confirmDelete: 'Delete this attachment?',
-    tooLarge: '{name} exceeds {n} MB'
+    tooLarge: '{name} exceeds {n} MB',
+    preview: 'Preview',
+    editRemark: 'Edit remark',
+    remarkPlaceholder: 'E.g. document expiry date, contract signing date, purpose'
   },
   icon: {
     search: 'Search icons, e.g. user',

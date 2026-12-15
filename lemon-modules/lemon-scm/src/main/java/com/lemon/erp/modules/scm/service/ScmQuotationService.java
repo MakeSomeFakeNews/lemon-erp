@@ -69,6 +69,7 @@ public class ScmQuotationService {
     private final DocNoService docNoService;
     private final ApprovalSupport approvalSupport;
     private final ScmTaxRates taxRates;
+    private final ScmDocNoteService docNoteService;
 
     /** 报价单列表可排序的列（issue #160），与前端列的 sortField 一致 */
     public static final Sorts.Fields SORT_FIELDS = Sorts.fields("quoteNo", "customerName", "quoteDate", "validTo", "status", "totalAmount", "orderNo",
@@ -140,6 +141,7 @@ public class ScmQuotationService {
         ids.forEach(this::getDraft);
         itemMapper.delete(Wrappers.<ScmQuotationItem>lambdaQuery().in(ScmQuotationItem::getQuotationId, ids));
         quotationMapper.deleteByIds(ids);
+        docNoteService.deleteByBiz(ScmDocNoteTargets.QUOTATION, ids);
     }
 
     /**

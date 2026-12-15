@@ -3,6 +3,7 @@ package com.lemon.erp.modules.scm.service;
 import com.lemon.erp.framework.rule.BizRule;
 import com.lemon.erp.framework.rule.BizRuleProvider;
 import com.lemon.erp.modules.scm.model.CreditControl;
+import com.lemon.erp.modules.scm.model.HoldShipmentControl;
 import com.lemon.erp.modules.scm.model.PurchaseFreightCost;
 import org.springframework.stereotype.Component;
 
@@ -33,6 +34,8 @@ public class ScmBizRules implements BizRuleProvider {
     public static final String TRADE_DRAFT = "scm.tradeDoc.draft";
     /** 默认税率（%）：新建单据明细、价格资料没有其他税率来源（价格资料、发票类型）时使用 */
     public static final String DEFAULT_TAX_RATE = "scm.defaultTaxRate";
+    /** 客户或订单有未完成的「暂缓发货」事项时，销售出库提示（默认）/ 禁止 / 不控制 */
+    public static final String HOLD_SHIPMENT_CONTROL = "scm.holdShipment.control";
 
     @Override
     public List<BizRule> rules() {
@@ -49,11 +52,13 @@ public class ScmBizRules implements BizRuleProvider {
                 BizRule.select(PURCHASE_FREIGHT_COST, MODULE, "scm.label.purchaseFreightCost", PurchaseFreightCost.INVENTORY,
                         PurchaseFreightCost.class, "scm.label.purchaseFreightCostRemark"),
                 BizRule.bool(TRADE_DRAFT, MODULE, "scm.label.tradeDraft", false, "scm.label.tradeDraftRemark"),
-                BizRule.decimal(DEFAULT_TAX_RATE, MODULE, "scm.label.defaultTaxRate", "13", 2, 0, 100, "scm.label.defaultTaxRateRemark"));
+                BizRule.decimal(DEFAULT_TAX_RATE, MODULE, "scm.label.defaultTaxRate", "13", 2, 0, 100, "scm.label.defaultTaxRateRemark"),
+                BizRule.select(HOLD_SHIPMENT_CONTROL, MODULE, "scm.label.holdShipmentControl", HoldShipmentControl.WARN,
+                        HoldShipmentControl.class, "scm.label.holdShipmentControlRemark"));
     }
 
     @Override
     public Set<String> publicKeys() {
-        return Set.of(DIRECT_DOC, SALES_OUT_LINE_WAREHOUSE, PURCHASE_FREIGHT_COST, TRADE_DRAFT, DEFAULT_TAX_RATE);
+        return Set.of(DIRECT_DOC, SALES_OUT_LINE_WAREHOUSE, PURCHASE_FREIGHT_COST, TRADE_DRAFT, DEFAULT_TAX_RATE, HOLD_SHIPMENT_CONTROL);
     }
 }

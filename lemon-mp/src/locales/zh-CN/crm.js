@@ -215,5 +215,20 @@ export default {
     settled: '已收 {amount}',
     shipments: '物流',
     trackingNo: '运单号 {no}'
+  },
+  note: {
+    title: '备注',
+    titleOf: '{doc} 的备注',
+    add: '追加备注',
+    empty: '暂无备注',
+    hint: '任何状态都可以追加，不改变单据的金额、数量、库存和审核状态',
+    line: '关联商品',
+    wholeDoc: '整张单据',
+    content: '内容',
+    contentPh: '如：某件商品有质量问题、需要补发 / 维修',
+    asIssue: '登记为待处理事项',
+    issueType: '事项类型',
+    count: '{n} 条',
+    view: '查看备注'
   }
 }

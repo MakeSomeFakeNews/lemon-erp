@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lemon.erp.modules.scm.mapper.ScmDocNoteLogMapper">
+
+    <select id="selectByNote" resultType="com.lemon.erp.modules.scm.entity.ScmDocNoteLog">
+        SELECT l.id, l.note_id, l.action, l.content, l.user_id, l.assignee_id, l.create_time, l.update_time,
+               u.nickname AS user_name, a.nickname AS assignee_name
+        FROM scm_doc_note_log l
+        LEFT JOIN sys_user u ON u.id = l.user_id
+        LEFT JOIN sys_user a ON a.id = l.assignee_id
+        WHERE l.note_id = #{noteId}
+        ORDER BY l.id
+    </select>
+
+</mapper>

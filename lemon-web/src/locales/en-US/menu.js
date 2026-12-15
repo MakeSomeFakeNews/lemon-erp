@@ -431,6 +431,8 @@ export default {
   2001: 'Edit Employee', // 员工修改
   2002: 'Delete Employee', // 员工删除
   2003: 'Personnel Changes', // 人事异动
+  2004: 'View Employee Attachments', // 员工附件查看
+  2005: 'Manage Employee Attachments', // 员工附件管理
   2010: 'Add Position', // 职位新增
   2011: 'Edit Position', // 职位修改
   2012: 'Delete Position', // 职位删除
@@ -625,4 +627,7 @@ export default {
   429: 'Data Reset', // 账套初始化
   4290: 'Run Data Reset', // 执行初始化
   4260: 'Confirm Statement', // 对账确认
+  438: 'Open Issues', // 待处理事项
+  4380: 'Add Notes', // 追加备注
+  4381: 'Handle Issues', // 处理事项
 }
