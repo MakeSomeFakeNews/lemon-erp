@@ -50,7 +50,7 @@ public class HrEmployeeChange extends BaseEntity {
     /** 说明 */
     private String reason;
 
-    /** DONE 已生效 / APPROVING 审批中 / REJECTED 已拒绝 / CANCELED 已撤回 */
+    /** DONE 已生效 / PENDING 待生效（生效日期在今天之后）/ APPROVING 审批中 / REJECTED 已拒绝 / CANCELED 已撤回 */
     private ApproveStatus status;
 
     private String flowInstanceId;

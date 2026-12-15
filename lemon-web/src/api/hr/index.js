@@ -24,6 +24,9 @@ export const employeeTrainings = (id) => request.get(`/hr/employee/${id}/trainin
 export const addEmployee = (data) => request.post('/hr/employee', data)
 export const updateEmployee = (id, data) => request.put(`/hr/employee/${id}`, data)
 export const changeEmployee = (id, data) => request.post(`/hr/employee/${id}/change`, data)
+/** 待生效的人事异动：修改生效日期（改为今天或之前时立即生效）、撤销 */
+export const rescheduleChange = (changeId, changeDate) => request.put(`/hr/employee/change/${changeId}/date`, { changeDate })
+export const cancelPendingChange = (changeId) => request.post(`/hr/employee/change/${changeId}/cancel`)
 export const deleteEmployee = (id) => request.delete(`/hr/employee/${ids(id)}`)
 
 /** 招聘 */

@@ -763,6 +763,7 @@ export default {
     'CANCELED': 'Withdrawn', // 已撤回
     'DONE': 'Effective', // 已生效
     'DRAFT': 'Draft', // 草稿
+    'PENDING': 'Scheduled', // 待生效
   },
   // 冻结状态
   wms_hold_status: {

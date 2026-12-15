@@ -233,6 +233,7 @@ export const ApproveStatus = Object.freeze({
   REJECTED: 'REJECTED', // 已拒绝
   CANCELED: 'CANCELED', // 已撤回
   DONE: 'DONE', // 已生效
+  PENDING: 'PENDING', // 待生效
 })
 
 /** com.lemon.erp.modules.scm.model.AsnStatus（字典 scm_asn_status） */

@@ -15,5 +15,7 @@ public enum ApproveStatus {
     /** 已撤回 */
     CANCELED,
     /** 已生效 */
-    DONE
+    DONE,
+    /** 待生效（人事异动的生效日期在今天之后：已办理或审批通过，到生效日期由定时任务生效） */
+    PENDING
 }

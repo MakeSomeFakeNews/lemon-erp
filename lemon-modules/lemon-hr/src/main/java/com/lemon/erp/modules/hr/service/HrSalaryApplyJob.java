@@ -9,7 +9,8 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDate;
 
 /**
- * 薪资生效：今天生效的调薪同步到薪资档案（工资计算按生效日期取薪资历史，档案用于显示和项目小时成本）
+ * 薪资生效：已到生效日期的调薪同步到薪资档案（工资计算按生效日期取薪资历史，档案用于显示和项目小时成本）；
+ * 按截至今天最新生效的薪资历史比对，某天没有执行时下次执行补上
  */
 @Component
 @RequiredArgsConstructor

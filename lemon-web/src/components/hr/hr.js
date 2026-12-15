@@ -1,5 +1,6 @@
 import dayjs from 'dayjs'
 import { t } from '@/locales'
+import { ChangeType } from '@/constants/enums'
 
 export const GENDERS = [
   { value: 'M', label: t('hr.common.male') },
@@ -14,6 +15,12 @@ export const CHANGE_TYPES = [
   { value: 'SALARY', label: t('hr.common.change.SALARY') },
   { value: 'LEAVE', label: t('hr.common.change.LEAVE') }
 ]
+
+/** 生效日期在今天之后时预约生效（待生效）的异动类型；调薪按生效日期计入工资，不需要预约 */
+export const SCHEDULABLE_CHANGES = [ChangeType.REGULAR, ChangeType.TRANSFER, ChangeType.LEAVE]
+
+/** 待生效异动的说明，如「待转正（2026-12-27 生效）」 */
+export const pendingText = (p) => t(`hr.employee.pending.${p.type}`, { date: p.changeDate })
 
 export const INTERVIEW_METHODS = [
   { value: 'ONSITE', label: t('hr.common.interview.ONSITE') },

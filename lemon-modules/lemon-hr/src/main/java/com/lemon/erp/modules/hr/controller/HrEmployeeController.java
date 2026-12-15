@@ -11,6 +11,7 @@ import com.lemon.erp.modules.hr.dto.EmployeeChangeRequest;
 import com.lemon.erp.modules.hr.dto.EmployeeOption;
 import com.lemon.erp.modules.hr.dto.EmployeeRequest;
 import com.lemon.erp.modules.hr.dto.EmployeeStats;
+import com.lemon.erp.modules.hr.dto.RescheduleRequest;
 import com.lemon.erp.modules.hr.entity.HrEmployee;
 import com.lemon.erp.modules.hr.entity.HrEmployeeChange;
 import com.lemon.erp.modules.hr.entity.HrTrainingRecord;
@@ -112,12 +113,30 @@ public class HrEmployeeController {
         return R.ok();
     }
 
-    /** 人事异动：转正、调岗、调薪、离职。返回 true 表示已提交审批 */
+    /** 人事异动：转正、调岗、调薪、离职。返回 true 表示已提交审批；生效日期在今天之后的转正、调岗、离职记为待生效 */
     @PostMapping("/{id}/change")
     @PreAuthorize("@ss.hasPerm('hr:employee:change')")
     @OperLog(title = "人事异动", type = OperType.UPDATE)  // i18n-ignore 操作日志存库
     public R<Boolean> change(@PathVariable Long id, @Valid @RequestBody EmployeeChangeRequest req) {
         return R.ok(employeeService.change(id, req));
+    }
+
+    /** 修改待生效异动的生效日期，改为今天或之前时立即生效 */
+    @PutMapping("/change/{changeId}/date")
+    @PreAuthorize("@ss.hasPerm('hr:employee:change')")
+    @OperLog(title = "人事异动-修改生效日期", type = OperType.UPDATE)  // i18n-ignore 操作日志存库
+    public R<Void> reschedule(@PathVariable Long changeId, @Valid @RequestBody RescheduleRequest req) {
+        employeeService.reschedule(changeId, req.changeDate());
+        return R.ok();
+    }
+
+    /** 撤销待生效的异动 */
+    @PostMapping("/change/{changeId}/cancel")
+    @PreAuthorize("@ss.hasPerm('hr:employee:change')")
+    @OperLog(title = "人事异动-撤销预约", type = OperType.UPDATE)  // i18n-ignore 操作日志存库
+    public R<Void> cancelPending(@PathVariable Long changeId) {
+        employeeService.cancelPending(changeId);
+        return R.ok();
     }
 
     @DeleteMapping("/{ids}")
