@@ -24,6 +24,8 @@ import java.time.LocalDate;
  * @param gift           仅直接开单的销售出库：买赠促销的赠品行（单价为 0，不计应收），同一赠品可拆成多行（不同库位、批次、仓库），
  *                       各赠品的数量合计须与促销规则计算的一致；请求中没有赠品行时按先到期先出自动补上
  * @param unitName       直接开单：录入时使用的辅助单位（仅用于显示，数量、单价仍按基本单位）
+ * @param discountRate   直接开单：行折扣率（%），此时 price 为折前单价（见 {@link OrderItemRequest}）
+ * @param discountAmount 直接开单：行折扣额（含税）
  */
 public record TradeDocItemRequest(
         Long orderItemId,
@@ -43,7 +45,19 @@ public record TradeDocItemRequest(
         @DecimalMax(value = "100", message = "{scm.valid.taxRateCannotExceed}") BigDecimal taxRate,
         Long warehouseId,
         Boolean gift,
-        @Size(max = 16, message = "{scm.valid.unitCannotExceedCharacters}") String unitName) {
+        @Size(max = 16, message = "{scm.valid.unitCannotExceedCharacters}") String unitName,
+        @DecimalMin(value = "0", message = "{scm.valid.discountRateRange}") @DecimalMax(value = "100", message = "{scm.valid.discountRateRange}")
+        @Digits(integer = 3, fraction = 2, message = "{scm.valid.discountRateRange}") BigDecimal discountRate,
+        @DecimalMin(value = "0", message = "{scm.valid.discountAmountNegative}")
+        @Digits(integer = 16, fraction = 2, message = "{scm.valid.discountAmountDecimals}") BigDecimal discountAmount) {
+
+    /** 没有行折扣 */
+    public TradeDocItemRequest(Long orderItemId, Long locationId, String batchNo, LocalDate productionDate, LocalDate expiryDate,
+                               BigDecimal qty, String serialNos, String remark, Long materialId, BigDecimal price, BigDecimal taxRate,
+                               Long warehouseId, Boolean gift, String unitName) {
+        this(orderItemId, locationId, batchNo, productionDate, expiryDate, qty, serialNos, remark, materialId, price, taxRate, warehouseId,
+                gift, unitName, null, null);
+    }
 
     /** 引用订单明细 */
     public TradeDocItemRequest(Long orderItemId, Long locationId, String batchNo, LocalDate productionDate, LocalDate expiryDate,

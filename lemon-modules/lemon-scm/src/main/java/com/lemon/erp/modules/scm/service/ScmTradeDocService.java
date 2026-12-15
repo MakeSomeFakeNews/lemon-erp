@@ -195,11 +195,12 @@ public class ScmTradeDocService {
             if (r.price() == null) {
                 throw new BizException("scm.error.directDocRowEnterPrice", i + 1);
             }
-            lines.add(new OrderItemRequest(r.materialId(), r.qty(), r.price(), r.taxRate(), req.bizDate(), r.remark(), r.unitName()));
+            lines.add(new OrderItemRequest(r.materialId(), r.qty(), r.price(), r.taxRate(), req.bizDate(), r.remark(), r.unitName(),
+                    r.discountRate(), r.discountAmount()));
         }
         ScmOrder order = orderService.createDirect(kind.getOrderKind(), new OrderRequest(req.partnerId(), req.bizDate(), req.bizDate(),
                 req.warehouseId(), req.remark(), lines, null, null, null, null, req.wholeDiscount(), req.invoiceKind()), req.salesmanId(),
-                kind.isReturns());
+                kind.isReturns(), origin == null);
         // 订单明细按插入顺序与请求的普通明细一一对应，买赠促销生成的赠品行在其后
         List<ScmOrderItem> orderItems = orderItemMapper.selectByOrderId(order.getId());
         List<TradeDocItemRequest> items = new ArrayList<>(req.items().size());
@@ -354,6 +355,8 @@ public class ScmTradeDocService {
         doc.setTaxInCost(taxInCost);
         doc.setDiscountAmount(Decimals.sum(items, ScmTradeDocItem::getDiscountShare));
         doc.setDiscountAdjust(discountAdjust);
+        doc.setLineDiscount(Decimals.sum(items, ScmTradeDocItem::getDiscountAmount));
+        doc.setTotalWeight(Decimals.sum(items, ScmTradeDocItem::getWeight));
         doc.setFreight(freightBearer == null ? BigDecimal.ZERO : Decimals.money(req.freight()));
         doc.setFreightBearer(freightBearer);
         doc.setFreightCost(freightCost);
@@ -559,9 +562,28 @@ public class ScmTradeDocService {
         item.setGrossPrice(rate.compareTo(BigDecimal.ONE) == 0 ? gross : gross.multiply(rate).setScale(4, java.math.RoundingMode.HALF_UP));
         BigDecimal share = Decimals.nz(shareFc);
         item.setDiscountShare(rate.compareTo(BigDecimal.ONE) == 0 ? share : share.multiply(rate).setScale(2, java.math.RoundingMode.HALF_UP));
+        // 行折扣：折前单价、折扣率取订单行，折扣额、重量按本次数量占订单行数量的比例
+        if (orderItem.getOrigPrice() != null && Decimals.nz(orderItem.getDiscountAmount()).signum() > 0) {
+            item.setOrigPrice(rate.compareTo(BigDecimal.ONE) == 0 ? orderItem.getOrigPrice()
+                    : orderItem.getOrigPrice().multiply(rate).setScale(4, java.math.RoundingMode.HALF_UP));
+            item.setDiscountRate(orderItem.getDiscountRate());
+            item.setDiscountAmount(proportion(orderItem.getDiscountAmount(), r.qty(), orderItem.getQty(), 2).multiply(rate)
+                    .setScale(2, java.math.RoundingMode.HALF_UP));
+        } else {
+            item.setDiscountAmount(BigDecimal.ZERO);
+        }
+        item.setWeight(proportion(orderItem.getWeight(), r.qty(), orderItem.getQty(), 4));
         item.setSerialNos(Integer.valueOf(1).equals(orderItem.getSerialEnabled()) ? joinSerials(splitSerials(r.serialNos())) : null);
         item.setRemark(r.remark());
         return item;
+    }
+
+    /** 订单行数值按 本次数量 / 订单行数量 的比例折算（订单行数量为 0 或数值为空时为 0） */
+    private static BigDecimal proportion(BigDecimal value, BigDecimal qty, BigDecimal orderQty, int scale) {
+        if (value == null || value.signum() == 0 || orderQty == null || orderQty.signum() == 0) {
+            return BigDecimal.ZERO;
+        }
+        return value.multiply(qty).divide(orderQty, scale, java.math.RoundingMode.HALF_UP);
     }
 
     /** 明细的实际仓库：明细仓库，为空取表头仓库 */

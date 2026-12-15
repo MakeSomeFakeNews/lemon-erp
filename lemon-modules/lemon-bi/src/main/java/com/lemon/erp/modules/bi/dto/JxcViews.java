@@ -53,6 +53,8 @@ public final class JxcViews {
         private BigDecimal discount;
         /** 整单优惠（含税） */
         private BigDecimal discountTaxed;
+        /** 行折扣（不含税，退货为负，只用于查看）：明细行折扣的合计，货款、净额已是折后金额 */
+        private BigDecimal lineDiscount;
         /** 净额 = 货款 − 整单优惠（不含税，即销售收入 / 进货金额） */
         private BigDecimal netAmount;
         /** 净价税合计（含税，扣整单优惠后） */
@@ -124,6 +126,8 @@ public final class JxcViews {
         /** 本行分摊的整单优惠（含税，数据库取数） */
         @JsonIgnore
         private BigDecimal discountTaxed;
+        /** 行折扣（不含税，只用于查看） */
+        private BigDecimal lineDiscount;
         /** 净额（扣整单优惠后，不含税） */
         private BigDecimal amount;
         /** 价税合计（汇总到底部时为优惠前） */

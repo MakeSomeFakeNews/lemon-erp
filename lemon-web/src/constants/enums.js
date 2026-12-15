@@ -323,6 +323,14 @@ export const BankOpeningSide = Object.freeze({
   BANK: 'BANK', // 银行已记账、企业未记账
 })
 
+/** com.lemon.erp.modules.scm.model.BelowCostControl */
+export const BelowCostControl = Object.freeze({
+  NONE: 'NONE', // 不控制
+  WARN: 'WARN', // 保存时提示
+  BLOCK: 'BLOCK', // 禁止保存
+  APPROVE: 'APPROVE', // 需审批
+})
+
 /** com.lemon.erp.modules.bi.model.BiAlertMetric */
 export const BiAlertMetric = Object.freeze({
   AR_OVERDUE: 'AR_OVERDUE',
@@ -1404,6 +1412,7 @@ export const PortalKind = Object.freeze({
 export const PriceControlMode = Object.freeze({
   WARN: 'WARN', // 提示
   BLOCK: 'BLOCK', // 禁止保存
+  APPROVE: 'APPROVE', // 需审批
 })
 
 /** com.lemon.erp.modules.scm.model.PriceSource */
@@ -1416,6 +1425,13 @@ export const PriceSource = Object.freeze({
   SUPPLIER_PRICE: 'SUPPLIER_PRICE',
   LAST_PRICE: 'LAST_PRICE',
   REF_COST: 'REF_COST',
+})
+
+/** com.lemon.erp.modules.scm.model.PriceValidity（字典 scm_price_validity） */
+export const PriceValidity = Object.freeze({
+  PENDING: 'PENDING', // 未生效
+  ACTIVE: 'ACTIVE', // 生效中
+  EXPIRED: 'EXPIRED', // 已过期
 })
 
 /** com.lemon.erp.modules.pm.model.ProjectStatus（字典 pm_project_status） */

@@ -14,11 +14,11 @@
 
     <insert id="insertBatch">
         INSERT INTO scm_trade_draft_item (draft_id, order_item_id, material_id, warehouse_id, location_id, batch_no, production_date,
-                                          expiry_date, qty, price, tax_rate, gift, unit_name, serial_nos, remark, sort,
+                                          expiry_date, qty, price, tax_rate, discount_rate, discount_amount, gift, unit_name, serial_nos, remark, sort,
                                           create_time, update_time) VALUES
         <foreach collection="list" item="i" separator=",">
             (#{i.draftId}, #{i.orderItemId}, #{i.materialId}, #{i.warehouseId}, #{i.locationId}, #{i.batchNo}, #{i.productionDate},
-             #{i.expiryDate}, #{i.qty}, #{i.price}, #{i.taxRate}, #{i.gift}, #{i.unitName}, #{i.serialNos}, #{i.remark}, #{i.sort},
+             #{i.expiryDate}, #{i.qty}, #{i.price}, #{i.taxRate}, #{i.discountRate}, #{i.discountAmount}, #{i.gift}, #{i.unitName}, #{i.serialNos}, #{i.remark}, #{i.sort},
              NOW(), NOW())
         </foreach>
     </insert>

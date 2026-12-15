@@ -864,6 +864,8 @@ CREATE TABLE wms_material (
     barcode        VARCHAR(64)            DEFAULT NULL COMMENT '条码（基本单位），扫码录入物料',
     category       VARCHAR(64)            DEFAULT NULL COMMENT '分类编码(wms_material_category.code，多级分类)',
     brand          VARCHAR(64)            DEFAULT NULL COMMENT '品牌(业务字典 wms_material_brand)',
+    product_type   VARCHAR(32)            DEFAULT NULL COMMENT '产品类型(业务字典 wms_product_type)',
+    weight         DECIMAL(18, 6)         DEFAULT NULL COMMENT '单位重量（千克 / 基本单位），单据按 数量 × 单位重量 计算重量',
     batch_enabled  TINYINT       NOT NULL DEFAULT 0 COMMENT '是否启用批次管理 1是 0否',
     serial_enabled TINYINT       NOT NULL DEFAULT 0 COMMENT '是否启用序列号管理 1是 0否',
     iqc_required   TINYINT        NOT NULL DEFAULT 0 COMMENT '来料检验 1是：采购入库后冻结为待检，检验合格后放行',
@@ -1494,7 +1496,7 @@ CREATE TABLE scm_price_control (
     material_id        BIGINT         NOT NULL COMMENT '物料',
     min_sale_price     DECIMAL(18, 4)          DEFAULT NULL COMMENT '最低销售价（含税，基本单位，本位币），为空不控制',
     max_purchase_price DECIMAL(18, 4)          DEFAULT NULL COMMENT '最高采购价（含税，基本单位，本位币），为空不控制',
-    control_mode       VARCHAR(8)     NOT NULL DEFAULT 'WARN' COMMENT '控制方式(字典 scm_price_control_mode) WARN提示 BLOCK禁止保存',
+    control_mode       VARCHAR(8)     NOT NULL DEFAULT 'WARN' COMMENT '控制方式(字典 scm_price_control_mode) WARN提示 BLOCK禁止保存 APPROVE需审批（只用于最低销售价）',
     remark             VARCHAR(255)            DEFAULT NULL COMMENT '备注',
     create_time        DATETIME                DEFAULT NULL COMMENT '创建时间',
     update_time        DATETIME                DEFAULT NULL COMMENT '更新时间',
@@ -1510,12 +1512,14 @@ CREATE TABLE scm_customer_price (
     price       DECIMAL(18, 4) NOT NULL COMMENT '执行价（含税，基本单位，本位币）',
     tax_rate    DECIMAL(5, 2)           DEFAULT NULL COMMENT '税率（%），为空时开单不改税率',
     remark      VARCHAR(255)            DEFAULT NULL COMMENT '备注',
+    begin_date  DATE                    DEFAULT NULL COMMENT '开始日期（含），为空表示不限',
+    end_date    DATE                    DEFAULT NULL COMMENT '结束日期（含），为空表示长期有效',
     create_time DATETIME                DEFAULT NULL COMMENT '创建时间',
     update_time DATETIME                DEFAULT NULL COMMENT '更新时间',
     PRIMARY KEY (id),
-    UNIQUE KEY uk_customer_price (customer_id, material_id, tenant_id),
+    KEY idx_customer_price_customer (customer_id, material_id),
     KEY idx_customer_price_material (material_id)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '客户执行价：开单默认价最优先';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '客户执行价：开单默认价最优先；同一客户同一物料可有多段不重叠的有效期，开单按单据日期匹配';
 
 CREATE TABLE scm_price_memory (
     id          BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
@@ -1753,6 +1757,8 @@ CREATE TABLE scm_order (
     discount_amount  DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '促销优惠合计（原价 - 成交价），已从金额中扣除',
     rebate_amount    DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '使用返利抵扣的金额（按行金额分摊到单价），已从金额中扣除',
     whole_discount   DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '整单优惠（含税，含抹零）：促销、返利之后按行金额分摊到各行金额，已从金额中扣除',
+    line_discount    DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '行折扣合计（含税，订单币种），已从金额中扣除',
+    total_weight     DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '合计重量（千克）',
     invoice_kind     VARCHAR(16)             DEFAULT NULL COMMENT '发票类型(业务字典 scm_invoice_kind)：明细未填写税率时取它的税率；出入库单显示所属订单的发票类型',
     close_adjust     DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '关闭时的尾差调整（订单币种）：部分出入库的行按 行金额 × 已出入库数量 / 订单数量 调整已出入库金额，生成应收 / 应付调整单',
     external_no      VARCHAR(64)             DEFAULT NULL COMMENT '外部单号（电商 / 门店订单导入），同一租户不重复',
@@ -1839,7 +1845,10 @@ CREATE TABLE scm_order_item (
     done_share    DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '已出入库部分已分摊的整单优惠（订单变更时不变，剩余的重新分摊）',
     close_adjust  DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '订单关闭时本行的尾差调整（订单币种，已计入已出入库金额）',
     close_adjust_net DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '尾差调整的不含税金额（本位币）：采购订单计入调整单所在期间的月末成本核算，凭证按物料分类取数',
-    orig_price    DECIMAL(18, 4)          DEFAULT NULL COMMENT '原价（促销、返利抵扣前的含税单价），没有优惠时为空',
+    orig_price    DECIMAL(18, 4)          DEFAULT NULL COMMENT '原价（行折扣、促销、返利抵扣前的含税单价），没有优惠时为空',
+    discount_rate DECIMAL(5, 2)           DEFAULT NULL COMMENT '行折扣率（%，如 10 表示优惠 10%），没有行折扣时为空',
+    discount_amount DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '行折扣额（含税，订单币种）= round2(数量 × 原价) − round2(数量 × 折后单价)',
+    weight        DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '行重量（千克）= 数量 × 物料单位重量',
     promotion_id  BIGINT                  DEFAULT NULL COMMENT '应用的折扣促销 / 赠品来源的买赠促销',
     gift          TINYINT        NOT NULL DEFAULT 0 COMMENT '1 赠品（单价为 0，由买赠促销自动生成）',
     delivery_date DATE                    DEFAULT NULL COMMENT '交货日期',
@@ -1991,6 +2000,8 @@ CREATE TABLE scm_trade_doc (
     replenish    TINYINT        NOT NULL DEFAULT 0 COMMENT '退货是否补发（补收） 1补发 0退款',
     discount_amount DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '本单分摊的整单优惠（本位币，含税）：优惠前合计 = 价税合计 + 本项',
     discount_adjust DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '采购入库修改的订单优惠与按订单分摊之差（本位币，含税），0为与订单一致',
+    line_discount   DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '行折扣合计（本位币，含税）',
+    total_weight    DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '合计重量（千克）',
     freight      DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '运费，0为没有',
     freight_bearer VARCHAR(16)           DEFAULT NULL COMMENT '运费承担(字典 scm_freight_bearer)：采购入库 SUPPLIER供应商代垫 COMPANY本公司承担；销售出库 COMPANY本公司承担 CUSTOMER代垫运费（客户承担）；销售退货 CUSTOMER客户代垫；采购退货 SUPPLIER代垫运费（供应商承担）',
     freight_cost VARCHAR(16)             DEFAULT NULL COMMENT '采购运费入账方式 INVENTORY计入存货成本 EXPENSE计入当期费用（本公司承担时按业务参数）',
@@ -2034,6 +2045,10 @@ CREATE TABLE scm_trade_doc_item (
     gross_price     DECIMAL(18, 4)          DEFAULT NULL COMMENT '优惠前含税单价（整单优惠分摊前，本位币），为空同单价',
     discount_share  DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '本行分摊的整单优惠（本位币，含税）',
     freight_share   DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '本行分摊的采购运费（本位币，计入存货成本）',
+    orig_price      DECIMAL(18, 4)          DEFAULT NULL COMMENT '行折扣前的含税单价（本位币），没有行折扣时为空',
+    discount_rate   DECIMAL(5, 2)           DEFAULT NULL COMMENT '行折扣率（%），取订单明细',
+    discount_amount DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '本行的行折扣额（本位币，含税），按本次数量占订单行数量的比例',
+    weight          DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '重量（千克）= 数量 × 物料单位重量',
     serial_nos      TEXT COMMENT '序列号，逗号分隔',
     remark          VARCHAR(255)            DEFAULT NULL COMMENT '备注',
     create_time     DATETIME                DEFAULT NULL COMMENT '创建时间',
@@ -2095,6 +2110,8 @@ CREATE TABLE scm_trade_draft_item (
     qty             DECIMAL(18, 4) NOT NULL COMMENT '数量',
     price           DECIMAL(18, 4)          DEFAULT NULL COMMENT '直接开单：含税单价',
     tax_rate        DECIMAL(5, 2)           DEFAULT NULL COMMENT '直接开单：税率（%）',
+    discount_rate   DECIMAL(5, 2)           DEFAULT NULL COMMENT '直接开单：行折扣率（%）',
+    discount_amount DECIMAL(18, 2)          DEFAULT NULL COMMENT '直接开单：行折扣额（含税，填了折扣率时为空）',
     gift            TINYINT        NOT NULL DEFAULT 0 COMMENT '直接开单的销售出库：1 买赠的赠品行',
     unit_name       VARCHAR(16)             DEFAULT NULL COMMENT '直接开单：录入时使用的单位（仅显示）',
     serial_nos      TEXT COMMENT '序列号，逗号分隔',
@@ -7669,7 +7686,8 @@ INSERT INTO sys_dict_type (id, name, type, status, remark, create_time, update_t
 (158, '价格控制方式', 'scm_price_control_mode', 1, '超出最低销售价 / 最高采购价时的处理', NOW(), NOW());
 INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, create_time, update_time) VALUES
 ('scm_price_control_mode', '提示', 'WARN', 'orange', 1, 1, NOW(), NOW()),
-('scm_price_control_mode', '禁止保存', 'BLOCK', 'red', 2, 1, NOW(), NOW());
+('scm_price_control_mode', '禁止保存', 'BLOCK', 'red', 2, 1, NOW(), NOW()),
+('scm_price_control_mode', '需审批', 'APPROVE', 'purple', 3, 1, NOW(), NOW());
 
 -- 自定义字段
 INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
@@ -7801,6 +7819,14 @@ INSERT INTO sys_dict_type (id, name, type, kind, status, remark, create_time, up
 INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, create_time, update_time) VALUES
 ('wms_material_brand', '自有品牌', 'OWN', 'blue', 1, 1, NOW(), NOW()),
 ('wms_material_brand', '其他', 'OTHER', 'default', 9, 1, NOW(), NOW());
+-- 产品类型（issue #160）：与物料分类（存货口径的多级树）独立的业务分类，每个租户自行维护取值
+INSERT INTO sys_dict_type (id, name, type, kind, status, remark, create_time, update_time) VALUES
+(231, '产品类型', 'wms_product_type', 'BUSINESS', 1, '物料的产品类型（如标准品、定制品、配件、服务），物料列表可筛选、导入导出', NOW(), NOW());
+INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, create_time, update_time) VALUES
+('wms_product_type', '标准品', 'STANDARD', 'blue', 1, 1, NOW(), NOW()),
+('wms_product_type', '定制品', 'CUSTOM', 'purple', 2, 1, NOW(), NOW()),
+('wms_product_type', '配件', 'ACCESSORY', 'cyan', 3, 1, NOW(), NOW()),
+('wms_product_type', '服务', 'SERVICE', 'green', 4, 1, NOW(), NOW());
 INSERT INTO wms_price_level (level, name, status, create_time, update_time) VALUES
 (0, '零售价', 1, NOW(), NOW()), (1, '批发价1', 1, NOW(), NOW()), (2, '批发价2', 1, NOW(), NOW()), (3, '批发价3', 1, NOW(), NOW()),
 (4, '批发价4', 0, NOW(), NOW()), (5, '批发价5', 0, NOW(), NOW()), (6, '批发价6', 0, NOW(), NOW()), (7, '批发价7', 0, NOW(), NOW()),
@@ -8349,3 +8375,43 @@ INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, s
 ('scm_doc_issue_action', '完成', 'FINISH', 'green', 4, 1, 1, NOW(), NOW()),
 ('scm_doc_issue_action', '取消', 'CANCEL', 'default', 5, 1, 1, NOW(), NOW()),
 ('scm_doc_issue_action', '重新打开', 'REOPEN', 'orange', 6, 1, 1, NOW(), NOW());
+
+-- 价格折扣与业务权限（issue #160）：销售订单的「修改销售单价」「修改销售折扣」「允许低于最低售价」「允许低于成本价」，
+-- 采购 / 销售订单「反审核」（原来与审核共用权限）、进销存单据草稿的删除（原来与新增共用权限）。按已有权限授权，保持原有行为：
+-- 有销售订单新增或销售出库新增权限的角色授予修改单价、修改折扣；有审核权限的授予反审核；有新增权限的授予对应的草稿删除；
+-- 总经理（有销售订单审核权限）授予两个豁免权限，可审核「需审批」的低价订单
+INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
+(14370, 143, '修改销售单价', 'F', NULL, NULL, 'scm:sales:price', NULL, 8, 1, 1, NOW(), NOW()),
+(14371, 143, '修改销售折扣', 'F', NULL, NULL, 'scm:sales:discount', NULL, 9, 1, 1, NOW(), NOW()),
+(14372, 143, '允许低于最低售价', 'F', NULL, NULL, 'scm:sales:belowMinPrice', NULL, 10, 1, 1, NOW(), NOW()),
+(14373, 143, '允许低于成本价', 'F', NULL, NULL, 'scm:sales:belowCost', NULL, 11, 1, 1, NOW(), NOW()),
+(14374, 143, '销售订单反审核', 'F', NULL, NULL, 'scm:sales:unapprove', NULL, 12, 1, 1, NOW(), NOW()),
+(14060, 140, '采购订单反审核', 'F', NULL, NULL, 'scm:purchase:unapprove', NULL, 7, 1, 1, NOW(), NOW()),
+(14100, 141, '采购入库草稿删除', 'F', NULL, NULL, 'scm:purchaseIn:remove', NULL, 3, 1, 1, NOW(), NOW()),
+(14200, 142, '采购退货草稿删除', 'F', NULL, NULL, 'scm:purchaseReturn:remove', NULL, 3, 1, 1, NOW(), NOW()),
+(14400, 144, '销售出库草稿删除', 'F', NULL, NULL, 'scm:salesOut:remove', NULL, 3, 1, 1, NOW(), NOW()),
+(14500, 145, '销售退货草稿删除', 'F', NULL, NULL, 'scm:salesReturn:remove', NULL, 3, 1, 1, NOW(), NOW());
+INSERT INTO sys_role_menu (role_id, menu_id)
+SELECT DISTINCT rm.role_id, g.menu_id
+FROM sys_role_menu rm
+JOIN (
+    SELECT 1430 AS base_id, 14370 AS menu_id UNION ALL SELECT 1440, 14370
+    UNION ALL SELECT 1430, 14371 UNION ALL SELECT 1440, 14371
+    UNION ALL SELECT 1433, 14374 UNION ALL SELECT 1403, 14060
+    UNION ALL SELECT 1410, 14100 UNION ALL SELECT 1420, 14200 UNION ALL SELECT 1440, 14400 UNION ALL SELECT 1450, 14500
+) g ON g.base_id = rm.menu_id
+WHERE NOT EXISTS (SELECT 1 FROM sys_role_menu x WHERE x.role_id = rm.role_id AND x.menu_id = g.menu_id);
+INSERT INTO sys_role_menu (role_id, menu_id)
+SELECT r.id, g.menu_id
+FROM sys_role r
+JOIN (SELECT 14372 AS menu_id UNION ALL SELECT 14373) g ON 1 = 1
+WHERE r.code IN ('gm', 'admin')
+  AND EXISTS (SELECT 1 FROM sys_role_menu y WHERE y.role_id = r.id AND y.menu_id = 1433)
+  AND NOT EXISTS (SELECT 1 FROM sys_role_menu x WHERE x.role_id = r.id AND x.menu_id = g.menu_id);
+-- 客户执行价的有效状态（按开始 / 结束日期与当天比较，不存库）
+INSERT INTO sys_dict_type (id, name, type, kind, status, remark, create_time, update_time) VALUES
+(232, '执行价有效状态', 'scm_price_validity', 'SYSTEM', 1, '客户执行价按有效期与当天比较：未生效、生效中、已过期', NOW(), NOW());
+INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, builtin, create_time, update_time) VALUES
+('scm_price_validity', '未生效', 'PENDING', 'blue', 1, 1, 1, NOW(), NOW()),
+('scm_price_validity', '生效中', 'ACTIVE', 'green', 2, 1, 1, NOW(), NOW()),
+('scm_price_validity', '已过期', 'EXPIRED', 'default', 3, 1, 1, NOW(), NOW());

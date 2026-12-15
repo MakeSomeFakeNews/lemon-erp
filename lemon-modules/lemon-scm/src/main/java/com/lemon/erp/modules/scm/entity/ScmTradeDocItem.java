@@ -49,6 +49,18 @@ public class ScmTradeDocItem extends BaseEntity {
     /** 本行分摊的整单优惠（本位币，含税）：优惠前金额 = 价税合计 + 本项 */
     private BigDecimal discountShare;
 
+    /** 行折扣前的含税单价（本位币），没有行折扣时为空 */
+    private BigDecimal origPrice;
+
+    /** 行折扣率（%），取订单明细 */
+    private BigDecimal discountRate;
+
+    /** 本行的行折扣额（本位币，含税）：订单行折扣额按本次数量占订单数量的比例计算 */
+    private BigDecimal discountAmount;
+
+    /** 重量（千克）= 数量 × 物料单位重量 */
+    private BigDecimal weight;
+
     /** 本行分摊的采购运费（本位币），计入存货成本 */
     private BigDecimal freightShare;
 

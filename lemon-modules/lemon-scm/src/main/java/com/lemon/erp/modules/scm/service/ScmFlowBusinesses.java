@@ -30,11 +30,18 @@ public class ScmFlowBusinesses {
                 text("contractNo", "scm.label.contractNo"));
     }
 
+    /**
+     * 变量与 {@link ScmOrderService#approve} 发起时传入的一致：belowMinPrice / belowCost 为 1 表示有低于最低售价 / 成本价、
+     * 控制方式为「需审批」且提交人没有豁免权限的明细（见 {@link ScmSalesPriceGuard}），可在设计器中设置条件分支（如等于 1 时增加主管审批）
+     */
     @Bean
     public FlowBusiness salesOrderFlow() {
         return FlowBusiness.of("scm_sales_order", "scm.label.salesOrderApproval",
                 number("amount", "scm.label.orderAmount"),
                 number("wholeDiscount", "scm.label.flowWholeDiscount"),
+                number("lineDiscount", "scm.label.flowLineDiscount"),
+                number("belowMinPrice", "scm.label.flowBelowMinPrice"),
+                number("belowCost", "scm.label.flowBelowCost"),
                 text("orderNo", "scm.label.orderNo"));
     }
 

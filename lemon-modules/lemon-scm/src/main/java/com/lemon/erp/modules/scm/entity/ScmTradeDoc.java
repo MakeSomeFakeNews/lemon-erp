@@ -72,6 +72,12 @@ public class ScmTradeDoc extends BaseEntity {
      */
     private BigDecimal discountAdjust;
 
+    /** 行折扣合计（本位币，含税）：各明细行折扣额之和 */
+    private BigDecimal lineDiscount;
+
+    /** 合计重量（千克） */
+    private BigDecimal totalWeight;
+
     /** 运费，0 为没有。采购入库计入存货成本时按行不含税金额分摊（见 freightCost），其他种类不分摊 */
     private BigDecimal freight;
 

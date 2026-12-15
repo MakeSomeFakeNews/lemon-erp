@@ -13,6 +13,7 @@ import com.lemon.erp.modules.scm.entity.ScmCustomerPrice;
 import com.lemon.erp.modules.scm.model.OrderKind;
 import com.lemon.erp.modules.scm.service.ScmCustomerPriceService;
 import com.lemon.erp.modules.scm.service.ScmPricingService;
+import com.lemon.erp.modules.scm.service.ScmSalesPriceGuard;
 import com.lemon.erp.modules.wms.entity.WmsMaterial;
 import com.lemon.erp.modules.wms.service.WmsMaterialService;
 import jakarta.validation.Valid;
@@ -44,6 +45,7 @@ public class ScmPricingController {
     private final ScmPricingService pricingService;
     private final ScmCustomerPriceService customerPriceService;
     private final WmsMaterialService materialService;
+    private final ScmSalesPriceGuard priceGuard;
 
     /**
      * 开单默认价（含税、基本单位、本位币）：销售订单、报价单、出入库直接开单选择物料后带出
@@ -77,6 +79,13 @@ public class ScmPricingController {
         String kw = keyword == null || keyword.isBlank() ? null : keyword.trim();
         return R.ok(pricingService.reference(new PricingViews.ReferenceQuery(materialId, partnerId, kw, start, end,
                 ScmPricingService.REFERENCE_LIMIT), kind));
+    }
+
+    /** 价格管控检查（销售订单、直接开单页面提示低于最低售价 / 成本价，issue #160）：只读，保存时后端会再校验 */
+    @PostMapping("/pricing/check")
+    @PreAuthorize("@ss.hasAnyPerm('scm:sales:add', 'scm:sales:edit', 'scm:salesOut:add')")
+    public R<List<PricingViews.PriceCheckRow>> priceCheck(@Valid @RequestBody PricingViews.PriceCheckRequest req) {
+        return R.ok(priceGuard.check(req.items()));
     }
 
     // ---------------------------------------------------------------- 商品价格批量维护

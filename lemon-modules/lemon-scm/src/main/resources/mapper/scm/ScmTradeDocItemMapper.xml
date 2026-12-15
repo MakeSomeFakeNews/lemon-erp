@@ -19,13 +19,14 @@
     <insert id="insertBatch">
         INSERT INTO scm_trade_doc_item (doc_id, order_item_id, material_id, warehouse_id, location_id, batch_no, production_date,
                                         expiry_date, qty, price, tax_rate, amount, tax_amount, gross_price, discount_share,
-                                        freight_share, serial_nos, remark,
+                                        freight_share, serial_nos, remark, orig_price, discount_rate, discount_amount, weight,
                                         create_time, update_time) VALUES
         <foreach collection="list" item="i" separator=",">
             (#{i.docId}, #{i.orderItemId}, #{i.materialId}, #{i.warehouseId}, #{i.locationId}, #{i.batchNo}, #{i.productionDate},
              #{i.expiryDate}, #{i.qty}, #{i.price}, #{i.taxRate}, #{i.amount}, #{i.taxAmount}, #{i.grossPrice},
              COALESCE(CAST(#{i.discountShare} AS DECIMAL(18, 2)), 0), COALESCE(CAST(#{i.freightShare} AS DECIMAL(18, 2)), 0), #{i.serialNos},
-             #{i.remark}, NOW(), NOW())
+             #{i.remark}, #{i.origPrice}, #{i.discountRate}, COALESCE(CAST(#{i.discountAmount} AS DECIMAL(18, 2)), 0),
+             COALESCE(CAST(#{i.weight} AS DECIMAL(18, 4)), 0), NOW(), NOW())
         </foreach>
     </insert>
 

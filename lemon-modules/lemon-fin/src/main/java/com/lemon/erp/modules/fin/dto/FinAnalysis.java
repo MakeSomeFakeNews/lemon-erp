@@ -45,6 +45,9 @@ public final class FinAnalysis {
         private BigDecimal discount;
         /** 销售收入（扣整单优惠后，不含税） */
         private BigDecimal revenue;
+        /** 行折扣（不含税，只用于查看）：明细行折扣的合计，货款、销售收入已是折后金额 */
+        @JsonInclude(JsonInclude.Include.ALWAYS)
+        private BigDecimal lineDiscount;
         @JsonInclude(JsonInclude.Include.ALWAYS)
         private BigDecimal freight;
         /** 收款折让 / 抹零（不含税） */
@@ -99,6 +102,9 @@ public final class FinAnalysis {
         private BigDecimal discount;
         /** 销售收入（扣整单优惠后） */
         private BigDecimal revenue;
+        /** 行折扣（不含税，只用于查看） */
+        @JsonInclude(JsonInclude.Include.ALWAYS)
+        private BigDecimal lineDiscount;
         @JsonInclude(JsonInclude.Include.ALWAYS)
         private BigDecimal freight;
         @JsonInclude(JsonInclude.Include.ALWAYS)

@@ -78,6 +78,7 @@ public class ScmOrderService {
     private final ScmOrderNotifier notifier;
     private final ScmOrderCloseAdjuster closeAdjuster;
     private final ScmTaxRates taxRates;
+    private final ScmSalesPriceGuard priceGuard;
 
     /** 订单列表可排序的列（issue #160），与前端列的 sortField 一致 */
     public static final Sorts.Fields SORT_FIELDS = Sorts.fields("orderNo", "partnerName", "orderDate", "deliveryDate", "totalAmount", "status",
@@ -128,7 +129,7 @@ public class ScmOrderService {
     /** @param promote 应用促销和返利抵扣（销售订单） */
     @Transactional
     public Long createDraft(OrderKind kind, OrderRequest req, OrderSource source, boolean promote) {
-        return insertDraft(kind, req, source, promote, source == OrderSource.MANUAL, null).getId();
+        return insertDraft(kind, req, source, promote, source == OrderSource.MANUAL, null, true).getId();
     }
 
     /**
@@ -141,7 +142,17 @@ public class ScmOrderService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public ScmOrder createDirect(OrderKind kind, OrderRequest req, Long salesmanId, boolean returns) {
-        ScmOrder order = insertDraft(kind, req, OrderSource.DIRECT, kind == OrderKind.SALES && !returns, !returns, salesmanId);
+        return createDirect(kind, req, salesmanId, returns, true);
+    }
+
+    /**
+     * @param checkEditPerms 校验修改单价、折扣的权限（草稿审核时为 false：草稿保存时已按制单人的权限校验过）
+     * @see #createDirect(OrderKind, OrderRequest, Long, boolean)
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ScmOrder createDirect(OrderKind kind, OrderRequest req, Long salesmanId, boolean returns, boolean checkEditPerms) {
+        ScmOrder order = insertDraft(kind, req, OrderSource.DIRECT, kind == OrderKind.SALES && !returns, !returns, salesmanId,
+                checkEditPerms);
         if (kind == OrderKind.SALES && !returns) {
             creditChecker.checkOnApprove(order);
         }
@@ -153,8 +164,12 @@ public class ScmOrderService {
         return orderMapper.selectById(order.getId());
     }
 
+    /**
+     * @param checkPrice     手工录入、直接开单：校验限价，销售另按 {@link ScmSalesPriceGuard} 校验最低售价、成本价
+     * @param checkEditPerms 销售：校验修改单价、折扣的权限（只在 checkPrice 时）
+     */
     private ScmOrder insertDraft(OrderKind kind, OrderRequest req, OrderSource source, boolean promote, boolean checkPrice,
-                                 Long salesmanId) {
+                                 Long salesmanId, boolean checkEditPerms) {
         if (source == OrderSource.MANUAL || source == OrderSource.DIRECT) {
             // 手工录入、直接开单时校验发票类型；由报价单等生成时沿用来源单据保存时校验过的值
             taxRates.checkInvoiceKind(req.invoiceKind(), null);
@@ -180,6 +195,14 @@ public class ScmOrderService {
         assembler.fillHeader(order, req, items);
         if (checkPrice) {
             pricing.checkPriceLimit(kind, items, order.getExchangeRate());
+            if (kind == OrderKind.SALES) {
+                if (checkEditPerms) {
+                    priceGuard.checkEditPerms(req.partnerId(), req.orderDate(), order.getExchangeRate(), guardLines(req), req.wholeDiscount(), null);
+                }
+                // 直接开单没有审批：需审批的只能由有豁免权限的人员开单
+                priceGuard.onSave(docLabel(source == OrderSource.DIRECT ? "scm.label.directSalesOut" : kind.getLabelKey(), order.getOrderNo()),
+                        items, order.getExchangeRate(), source != OrderSource.DIRECT);
+            }
         }
         if (applied != null) {
             order.setDiscountAmount(applied.discountAmount());
@@ -216,6 +239,14 @@ public class ScmOrderService {
         ScmOrder order = new ScmOrder();
         assembler.fillHeader(order, req, items);
         pricing.checkPriceLimit(kind, items, order.getExchangeRate());
+        if (kind == OrderKind.SALES && old.getSource() == OrderSource.MANUAL) {
+            // 没有改价权限时可以保留原单的单价（编辑时按原价录入）
+            Map<Long, java.util.Set<BigDecimal>> keep = new java.util.HashMap<>();
+            itemMapper.selectList(Wrappers.<ScmOrderItem>lambdaQuery().eq(ScmOrderItem::getOrderId, id)).forEach(i -> keep
+                    .computeIfAbsent(i.getMaterialId(), k -> new java.util.HashSet<>()).add(i.getOrigPrice() != null ? i.getOrigPrice() : i.getPrice()));
+            priceGuard.checkEditPerms(req.partnerId(), req.orderDate(), order.getExchangeRate(), guardLines(req), req.wholeDiscount(), keep);
+            priceGuard.onSave(docLabel(kind.getLabelKey(), old.getOrderNo()), items, order.getExchangeRate(), true);
+        }
         orderMapper.update(Wrappers.<ScmOrder>lambdaUpdate()
                 .set(ScmOrder::getPartnerId, order.getPartnerId())
                 .set(ScmOrder::getOrderDate, order.getOrderDate())
@@ -225,6 +256,8 @@ public class ScmOrderService {
                 .set(ScmOrder::getTotalQty, order.getTotalQty())
                 .set(ScmOrder::getTotalAmount, order.getTotalAmount())
                 .set(ScmOrder::getTaxAmount, order.getTaxAmount())
+                .set(ScmOrder::getLineDiscount, order.getLineDiscount())
+                .set(ScmOrder::getTotalWeight, order.getTotalWeight())
                 .set(ScmOrder::getCurrency, order.getCurrency())
                 .set(ScmOrder::getExchangeRate, order.getExchangeRate())
                 .set(ScmOrder::getContractId, order.getContractId())
@@ -282,11 +315,30 @@ public class ScmOrderService {
         }
         pricing.checkContractOnApprove(order,
                 () -> itemMapper.selectList(Wrappers.<ScmOrderItem>lambdaQuery().eq(ScmOrderItem::getOrderId, id)));
+        // 销售价格管控：低于最低售价 / 成本价且需审批的，提交审批（流程变量 belowMinPrice / belowCost），未发布流程时只能由有豁免权限的人员审核
+        ScmSalesPriceGuard.Approval priceApproval = new ScmSalesPriceGuard.Approval(false, false);
+        if (kind == OrderKind.SALES && order.getSource() == OrderSource.MANUAL) {
+            String doc = docLabel(kind.getLabelKey(), order.getOrderNo());
+            priceApproval = priceGuard.onApprove(doc, itemMapper.selectList(Wrappers.<ScmOrderItem>lambdaQuery().eq(ScmOrderItem::getOrderId, id)),
+                    order.getExchangeRate());
+            if (priceApproval.required()) {
+                if (!approvalSupport.isAvailable(flowOf(kind))) {
+                    priceGuard.rejectDirectApprove(priceApproval);
+                }
+                priceGuard.logSubmitted(doc, priceApproval);
+            }
+        }
+        Map<String, Object> variables = new java.util.HashMap<>(Map.of(
+                "amount", order.getTotalAmount().doubleValue(),
+                "wholeDiscount", order.getWholeDiscount() == null ? 0d : order.getWholeDiscount().doubleValue(),
+                "orderNo", order.getOrderNo()));
+        if (kind == OrderKind.SALES) {
+            variables.put("lineDiscount", order.getLineDiscount() == null ? 0d : order.getLineDiscount().doubleValue());
+            variables.put("belowMinPrice", priceApproval.belowMinPrice() ? 1 : 0);
+            variables.put("belowCost", priceApproval.belowCost() ? 1 : 0);
+        }
         // 先改状态再发起：流程没有审批节点时会在发起过程中直接结束并回调 onFlowFinished
-        return approvalSupport.submit(flowOf(kind), id, Map.of(
-                        "amount", order.getTotalAmount().doubleValue(),
-                        "wholeDiscount", order.getWholeDiscount() == null ? 0d : order.getWholeDiscount().doubleValue(),
-                        "orderNo", order.getOrderNo()),
+        return approvalSupport.submit(flowOf(kind), id, variables,
                 () -> {
                     changeStatus(id, OrderStatus.DRAFT, OrderStatus.APPROVED, true);
                     notifier.approved(order);
@@ -424,6 +476,17 @@ public class ScmOrderService {
     }
 
     // ---------------------------------------------------------------- 内部
+
+    /** 价格管控校验的明细（折前单价、折扣） */
+    private static List<ScmSalesPriceGuard.Line> guardLines(OrderRequest req) {
+        return req.items().stream().map(i -> new ScmSalesPriceGuard.Line(i.materialId(), i.qty(), i.price(), i.discountRate(),
+                i.discountAmount())).toList();
+    }
+
+    /** 日志中的单据描述：种类 + 单号（存库内容，按默认语言） */
+    private static String docLabel(String labelKey, String no) {
+        return Messages.get(Messages.DEFAULT_LOCALE, labelKey) + " " + no;
+    }
 
     private ScmOrder getDraft(OrderKind kind, Long id) {
         ScmOrder order = getAccessible(kind, id);

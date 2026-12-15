@@ -7,11 +7,11 @@
         FROM scm_customer_price cp
         JOIN wms_material m ON m.id = cp.material_id
         WHERE cp.customer_id = #{customerId}
-        ORDER BY m.code
+        ORDER BY m.code, cp.begin_date, cp.id
     </select>
 
     <select id="selectExport" resultType="com.lemon.erp.modules.scm.entity.ScmCustomerPrice">
-        SELECT cp.id, cp.customer_id, cp.material_id, cp.price, cp.tax_rate, cp.remark, c.code AS customer_code, c.name AS customer_name,
+        SELECT cp.id, cp.customer_id, cp.material_id, cp.price, cp.tax_rate, cp.remark, cp.begin_date, cp.end_date, c.code AS customer_code, c.name AS customer_name,
                m.code AS material_code, m.name AS material_name, m.spec, m.unit
         FROM scm_customer_price cp
         JOIN scm_customer c ON c.id = cp.customer_id
@@ -20,14 +20,14 @@
             <if test="customerId != null">cp.customer_id = #{customerId}</if>
             <if test="keyword != null">AND (c.code LIKE CONCAT('%', #{keyword}, '%') OR c.name LIKE CONCAT('%', #{keyword}, '%'))</if>
         </where>
-        ORDER BY c.code, m.code
+        ORDER BY c.code, m.code, cp.begin_date, cp.id
         LIMIT #{limit}
     </select>
 
     <insert id="insertBatch">
-        INSERT INTO scm_customer_price (customer_id, material_id, price, tax_rate, remark, create_time, update_time) VALUES
+        INSERT INTO scm_customer_price (customer_id, material_id, price, tax_rate, remark, begin_date, end_date, create_time, update_time) VALUES
         <foreach collection="list" item="i" separator=",">
-            (#{i.customerId}, #{i.materialId}, #{i.price}, #{i.taxRate}, #{i.remark}, NOW(), NOW())
+            (#{i.customerId}, #{i.materialId}, #{i.price}, #{i.taxRate}, #{i.remark}, #{i.beginDate}, #{i.endDate}, NOW(), NOW())
         </foreach>
     </insert>
 
