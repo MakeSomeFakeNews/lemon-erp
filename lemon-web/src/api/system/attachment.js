@@ -1,6 +1,7 @@
 import request from '@/utils/request'
 
-export const listAttachment = (bizType, bizId) => request.get('/system/attachment', { params: { bizType, bizId } })
+/** silent：失败时不提示（如流程详情中展示的单据附件，单据可能已删除） */
+export const listAttachment = (bizType, bizId, silent = false) => request.get('/system/attachment', { params: { bizType, bizId }, silent })
 export const uploadAttachment = (bizType, bizId, file) => {
   const data = new FormData()
   data.append('bizType', bizType)

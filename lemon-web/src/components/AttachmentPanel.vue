@@ -119,7 +119,9 @@ const props = defineProps({
   thumbnails: Boolean,
   initialFiles: { type: Array, default: () => [] },
   /** 选择文件时的类型过滤（如 image/*,.pdf），为空不限 */
-  accept: String
+  accept: String,
+  /** 加载失败时不提示、显示为空（如流程详情中展示的单据附件，单据可能已删除） */
+  silent: Boolean
 })
 
 const { t } = useI18n()
@@ -141,7 +143,10 @@ async function load() {
   }
   loading.value = true
   try {
-    list.value = await listAttachment(props.bizType, props.bizId)
+    list.value = await listAttachment(props.bizType, props.bizId, props.silent)
+  } catch (e) {
+    if (!props.silent) throw e
+    list.value = []
   } finally {
     loading.value = false
   }

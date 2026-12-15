@@ -7,8 +7,8 @@ import { getToken } from '@/utils/auth'
  */
 const cache = new Map()
 
-/** 单据的附件列表（权限按业务类型和单据校验，审批人可以查看所审批单据的附件） */
-export const listAttachments = (bizType, bizId) => get('/system/attachment', { bizType, bizId })
+/** 单据的附件列表（权限按业务类型和单据校验，审批人可以查看所审批单据的附件）；silent：失败时不提示（单据可能已删除） */
+export const listAttachments = (bizType, bizId, silent = false) => get('/system/attachment', { bizType, bizId }, { silent })
 
 export const isImageAttachment = (a) => (a.contentType || '').startsWith('image/') || /\.(jpe?g|png|gif|webp|bmp|heic)$/i.test(a.fileName || '')
 

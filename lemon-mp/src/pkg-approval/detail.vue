@@ -200,7 +200,7 @@ async function loadFiles(data) {
   files.value = []
   images.value = []
   if (!data.recordType || !data.recordId) return
-  files.value = (await listAttachments(data.recordType, data.recordId).catch(() => null)) || []
+  files.value = (await listAttachments(data.recordType, data.recordId, true).catch(() => null)) || []
   images.value = files.value.filter(isImageAttachment).map((f) => ({ id: f.id, path: null }))
   images.value.forEach(async (img) => (img.path = await downloadAttachment(img.id)))
 }

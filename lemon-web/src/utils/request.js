@@ -66,7 +66,8 @@ request.interceptors.response.use(
     }
     if (res.code === 401) {
       toLogin()
-    } else {
+    } else if (!response.config.silent) {
+      // silent：调用方自行处理失败（如流程详情中可选展示的附件），不弹出提示
       showError(res.msg || t('layout.requestFailed'))
     }
     return reject(new Error(res.msg))
@@ -75,6 +76,8 @@ request.interceptors.response.use(
     const status = error.response?.status
     if (status === 401) {
       toLogin()
+    } else if (error.config?.silent) {
+      // 调用方自行处理
     } else if (status === 403) {
       showError(t('layout.forbidden'))
     } else if (error.code === 'ECONNABORTED') {
