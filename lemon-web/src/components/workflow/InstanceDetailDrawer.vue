@@ -36,6 +36,11 @@
               <div class="section-title">{{ $t('workflow.detail.form') }}</div>
               <FormView :fields="detail.form || []" :data="detail.formData || {}" />
             </template>
+            <template v-if="detail.recordType && detail.recordId">
+              <!-- 单据的附件（报销票据、付款截图等），审批人没有单据查看权限也能查看 -->
+              <div class="section-title">{{ $t('workflow.detail.attachments') }}</div>
+              <AttachmentPanel :biz-type="detail.recordType" :biz-id="detail.recordId" thumbnails silent />
+            </template>
 
             <div class="section-title">{{ $t('workflow.detail.records') }}</div>
             <a-timeline class="record-timeline">
@@ -140,6 +145,7 @@
 </template>
 
 <script setup>
+import AttachmentPanel from '@/components/AttachmentPanel.vue'
 import { useI18n } from 'vue-i18n'
 import SubPage from '@/components/SubPage.vue'
 import { computed, reactive, ref, watch } from 'vue'

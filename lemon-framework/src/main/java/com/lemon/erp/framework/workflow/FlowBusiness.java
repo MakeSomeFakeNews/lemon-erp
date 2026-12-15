@@ -1,5 +1,7 @@
 package com.lemon.erp.framework.workflow;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import java.util.Arrays;
 import java.util.List;
 
@@ -10,11 +12,41 @@ import java.util.List;
  * @param processKey 流程标识，与流程模型的标识一致
  * @param name       业务名称（消息键），如「采购订单审核」；变量的 label 同样是消息键，输出时 {@code Messages.get}
  * @param variables  发起时传入、可用于条件分支的流程变量
+ * @param recordType 单据登记的业务记录类型（{@code framework/record/RecordType} 的 code），流程详情中展示该单据的附件，
+ *                   参与审批的人（发起人、审批人、抄送人）没有单据的查看权限也可以查看、下载附件；为空不展示
+ * @param keyPrefix  业务标识前缀（与 {@link ApprovalFlow#keyPrefix()} 一致），业务标识去掉前缀即单据 ID
  */
-public record FlowBusiness(String processKey, String name, List<Variable> variables) {
+public record FlowBusiness(String processKey, String name, List<Variable> variables,
+                           String recordType, @JsonIgnore String keyPrefix) {
+
+    public FlowBusiness(String processKey, String name, List<Variable> variables) {
+        this(processKey, name, variables, null, null);
+    }
 
     public static FlowBusiness of(String processKey, String name, Variable... variables) {
         return new FlowBusiness(processKey, name, List.of(variables));
+    }
+
+    /**
+     * 流程详情中展示单据的附件（如报销单的票据照片），审批人据此核对
+     *
+     * @param recordType 单据的业务记录类型 code
+     * @param flow       单据接入审批的声明（取业务标识前缀）
+     */
+    public FlowBusiness withRecord(String recordType, ApprovalFlow flow) {
+        return new FlowBusiness(processKey, name, variables, recordType, flow.keyPrefix());
+    }
+
+    /** 业务标识对应的单据 ID；没有登记单据类型或业务标识不是本流程的格式时返回 null */
+    public Long recordId(String businessKey) {
+        if (recordType == null || businessKey == null || !businessKey.startsWith(keyPrefix)) {
+            return null;
+        }
+        try {
+            return Long.valueOf(businessKey.substring(keyPrefix.length()));
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     /** 流程变量的类型，与流程表单字段类型（FieldType）中的同名取值一致 */

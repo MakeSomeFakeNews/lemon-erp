@@ -71,7 +71,7 @@ public class FinVoucherService {
 
     /** 凭证审批流程标识 */
     public static final String PROCESS_KEY = "fin_voucher";
-    private static final ApprovalFlow FLOW = new ApprovalFlow(PROCESS_KEY, "fin_voucher:");
+    static final ApprovalFlow FLOW = new ApprovalFlow(PROCESS_KEY, "fin_voucher:");
 
     private static final String WORD = "记"; // i18n-ignore
 

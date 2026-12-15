@@ -164,7 +164,8 @@ function toForm() {
     message.warning(t('ai.extract.noPage', { name: r.label }))
     return
   }
-  setPendingPrefill(r)
+  // 附带识别用的文件：报销等单据可把票据图片保存为附件
+  setPendingPrefill({ ...r, files: lastInput?.files || [] })
   router.push({ path: r.route, query: { ai: r.form } })
 }
 </script>

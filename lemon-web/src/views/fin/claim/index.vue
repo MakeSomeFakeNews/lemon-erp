@@ -148,6 +148,12 @@
           </template>
         </template>
       </LineItemsTable>
+      <!-- 附件：新建时先暂存，保存后上传；智能录入识别用的票据图片自动加入 -->
+      <div class="section-title attach-title">
+        {{ $t('fin.claim.attachments') }}
+        <span v-if="attachmentRequired" class="sub-text">{{ $t('fin.claim.attachmentRequired') }}</span>
+      </div>
+      <AttachmentPanel ref="attachRef" biz-type="fin_claim" :biz-id="form.id" editable deferred thumbnails :initial-files="aiFiles" />
     </FormDrawer>
 
     <!-- 付款 -->
@@ -172,41 +178,18 @@
     </a-modal>
 
     <!-- 详情 -->
-    <SubPage :open="detailOpen" :title="detail ? $t('fin.claim.detailTitle', { no: detail.claimNo }) : ''" width="min(860px, 100vw)" @close="detailOpen = false">
-      <template v-if="detail">
-        <a-descriptions :column="{ xs: 1, sm: 2 }" size="small" class="block">
-          <a-descriptions-item :label="$t('fin.claim.claimant')">{{ detail.userName }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('fin.claim.expenseDept')">{{ detail.deptName || '-' }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('fin.claim.claimDate')">{{ detail.claimDate }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('common.field.status')"><DictTag type="fin_claim_status" :value="detail.status" /></a-descriptions-item>
-          <a-descriptions-item :label="$t('common.field.amount')"><b>¥{{ formatMoney(detail.amount) }}</b></a-descriptions-item>
-          <a-descriptions-item :label="$t('fin.claim.offsetLoan')">
-            {{ detail.loanNo || '-' }}
-            <span v-if="Number(detail.loanOffset)" class="sub-text">{{ $t('fin.claim.offsetParen', { amount: formatMoney(detail.loanOffset) }) }}</span>
-          </a-descriptions-item>
-          <a-descriptions-item :label="$t('fin.claim.pay')">{{ detail.payDate || '-' }} {{ detail.voucherNo || '' }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('fin.claim.reason')">{{ detail.remark || '-' }}</a-descriptions-item>
-        </a-descriptions>
-        <div class="section-title">{{ $t('fin.claim.items') }}</div>
-        <a-table row-key="id" size="small" :columns="detailColumns" :data-source="detail.items" :pagination="false">
-          <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'account'">{{ record.accountCode }} {{ record.accountName }}</template>
-            <template v-else-if="column.key === 'amount'">{{ formatMoney(record.amount) }}</template>
-          </template>
-        </a-table>
-      </template>
-    </SubPage>
+    <ClaimDetail ref="detailRef" />
 
     <VoucherDetail v-model:open="voucherOpen" :voucher-id="voucherId" @changed="load" />
   </div>
 </template>
 
 <script setup>
-import SubPage from '@/components/SubPage.vue'
 import { computed, h, onMounted, reactive, ref, watch } from 'vue'
 import { Modal, message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import { PayCircleOutlined, PlusOutlined } from '@ant-design/icons-vue'
+import AttachmentPanel from '@/components/AttachmentPanel.vue'
 import DictTag from '@/components/DictTag.vue'
 import FormDrawer from '@/components/FormDrawer.vue'
 import LineItemsTable from '@/components/common/LineItemsTable.vue'
@@ -236,6 +219,8 @@ import { ExpenseClaimStatus, LoanStatus } from '@/constants/enums'
 import AiExtractButton from '@/components/ai/AiExtractButton.vue'
 import AiPrefillAlert from '@/components/ai/AiPrefillAlert.vue'
 import { useAiPrefill } from '@/composables/useAiPrefill'
+import { useBizRules } from '@/composables/useBizRules'
+import ClaimDetail from './ClaimDetail.vue'
 /** 费用科目：制造费用、销售费用、管理费用、财务费用下的末级科目 */
 const EXPENSE_PREFIX = ['5101', '6601', '6602', '6603']
 
@@ -344,22 +329,31 @@ const drawer = useFormDrawer({
       .filter((i) => i.accountId || i.amount)
       .map((i) => ({ expenseDate: i.expenseDate || null, accountId: i.accountId, projectId: i.projectId || null, amount: i.amount, remark: i.remark || null }))
   }),
+  afterSave: (id) => attachRef.value?.flush(id),
   onSuccess: load,
   successMessage: t('fin.claim.savedSubmit')
 })
+const attachRef = ref()
+const { rules } = useBizRules({ 'fin.claim.attachmentRequired': false })
+const attachmentRequired = computed(() => rules['fin.claim.attachmentRequired'] === true)
 const { formRef, form } = drawer
 // 智能录入：发票、车票等票据识别为报销明细（每张票据一行），打开新增报销单并预填
+// 识别用的票据图片、PDF 作为报销单的附件（保存后上传）
+const aiFiles = ref([])
 const ai = useAiPrefill(
   'expense-claim',
-  (data) =>
-    drawer.openCreate({
+  (data, result) => {
+    aiFiles.value = (result?.files || []).filter((f) => /^image\/|\/pdf$/.test(f.type))
+    return drawer.openCreate({
       remark: data.remark || '',
       items: data.items?.length
         ? data.items.map((i) => ({ ...emptyItem(i.expenseDate), accountId: i.accountId, amount: i.amount != null ? Number(i.amount) : undefined, remark: i.remark || '', aiText: i.aiText }))
         : [emptyItem()]
-    }),
+    })
+  },
   () => drawer.open.value
 )
+watch(drawer.open, (v) => !v && (aiFiles.value = []))
 const lines = useLineItems(() => form.value.items, { newRow: (items) => emptyItem(items[items.length - 1]?.expenseDate) })
 const itemTotal = lines.total('amount')
 const addItem = () => lines.addRow()
@@ -427,19 +421,8 @@ async function submitPay() {
 }
 
 // ---------------------------------------------------------------- 详情
-const detailColumns = [
-  { title: t('fin.claim.expenseDate'), dataIndex: 'expenseDate', width: 120 },
-  { title: t('fin.claim.expenseAccount'), key: 'account', width: 200 },
-  { title: t('common.field.amount'), key: 'amount', width: 120, align: 'right' },
-  { title: t('common.field.description'), dataIndex: 'remark', ellipsis: true }
-]
-const detailOpen = ref(false)
-const detail = ref()
-async function openDetail(record) {
-  detail.value = undefined
-  detailOpen.value = true
-  detail.value = await getClaim(record.id)
-}
+const detailRef = ref()
+const openDetail = (record) => detailRef.value.open(record.id)
 
 const voucherOpen = ref(false)
 const voucherId = ref()
@@ -474,8 +457,8 @@ function openVoucher(id) {
 .tip {
   margin-bottom: 12px;
 }
-.block {
-  margin-bottom: 16px;
+.attach-title {
+  margin-top: 16px;
 }
 .full {
   width: 100%;

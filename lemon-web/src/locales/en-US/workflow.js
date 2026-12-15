@@ -187,6 +187,7 @@ export default {
     ended: 'Ended: {time}',
     approvalTab: 'Approval',
     business: 'Business Information',
+    attachments: 'Attachments',
     form: 'Form',
     records: 'Approval History',
     flowTab: 'Flow Chart',

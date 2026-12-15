@@ -187,6 +187,7 @@ export default {
     ended: '结束：{time}',
     approvalTab: '审批详情',
     business: '业务信息',
+    attachments: '附件',
     form: '表单信息',
     records: '审批记录',
     flowTab: '流程图',

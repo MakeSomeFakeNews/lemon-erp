@@ -100,6 +100,9 @@
         <a-form-item :label="$t('common.field.remark')" name="remark">
           <a-input v-model:value="form.remark" :maxlength="255" :placeholder="$t('fin.transfer.remarkPh')" />
         </a-form-item>
+        <a-form-item :label="$t('fin.transfer.attachments')">
+          <AttachmentPanel ref="attachRef" biz-type="fin_transfer" editable deferred thumbnails />
+        </a-form-item>
       </a-form>
     </FormDrawer>
 
@@ -128,6 +131,10 @@
         <a-descriptions-item :label="$t('fin.transfer.createBy')">{{ viewing.createByName }} {{ viewing.createTime }}</a-descriptions-item>
         <a-descriptions-item :label="$t('common.field.remark')">{{ viewing.remark || '-' }}</a-descriptions-item>
       </a-descriptions>
+      <template v-if="viewing?.id">
+        <div class="attach-title">{{ $t('fin.transfer.attachments') }}</div>
+        <AttachmentPanel biz-type="fin_transfer" :biz-id="viewing.id" :editable="userStore.hasPerm('fin:transfer:edit')" thumbnails />
+      </template>
     </a-modal>
 
     <VoucherDetail v-model:open="voucherOpen" :voucher-id="voucherId" @changed="onVoucherChanged" />
@@ -138,6 +145,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowRightOutlined, PlusOutlined } from '@ant-design/icons-vue'
+import AttachmentPanel from '@/components/AttachmentPanel.vue'
 import DictTag from '@/components/DictTag.vue'
 import FormDrawer from '@/components/FormDrawer.vue'
 import TableToolbar from '@/components/TableToolbar.vue'
@@ -157,6 +165,7 @@ import { useFormDrawer } from '@/composables/useFormDrawer'
 import { useTable } from '@/composables/useTable'
 import { useAction } from '@/composables/useAction'
 import { useRouteOpen } from '@/composables/useRouteOpen'
+import { useUserStore } from '@/store/user'
 
 /** 账户调拨：银行账户之间、银行与现金之间转账；手续费由所选的支付账户支出（出纳日记账中单独一笔），计入财务费用 */
 const { t } = useI18n()
@@ -208,10 +217,13 @@ const drawer = useFormDrawer({
   create: addFundTransfer,
   update: () => Promise.resolve(),
   toPayload: (f) => ({ ...f, fee: f.fee || 0, handlerId: f.handlerId || null, ticketNo: f.ticketNo || null, remark: f.remark || null }),
+  afterSave: (id) => attachRef.value?.flush(id),
   successMessage: t('fin.transfer.success'),
   onSuccess: load
 })
 const { formRef, form } = drawer
+const attachRef = ref()
+const userStore = useUserStore()
 const hasFee = computed(() => Number(form.value.fee) > 0)
 /** 手续费支付账户的效果：转出账户多付出手续费，或转入账户少收到手续费；手续费为 0 时不起作用 */
 function bearerText(f) {
@@ -264,6 +276,10 @@ function onVoucherChanged() {
 }
 .form-tip {
   margin-bottom: 16px;
+}
+.attach-title {
+  margin: 16px 0 8px;
+  font-weight: 500;
 }
 .full {
   width: 100%;

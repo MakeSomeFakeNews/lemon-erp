@@ -41,4 +41,8 @@ public class SysAttachment extends BaseEntity {
     /** 上传人 */
     @TableField(exist = false)
     private String createByName;
+
+    /** 单据已锁定附件且不是本人上传的：不能删除、修改备注（只在单据的附件列表中返回） */
+    @TableField(exist = false)
+    private Boolean locked;
 }

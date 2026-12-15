@@ -16,6 +16,7 @@ public class FlowApiImpl implements FlowApi {
 
     private final WfInstanceService instanceService;
     private final WfModelService modelService;
+    private final WfInstanceDetailService detailService;
 
     @Override
     public String start(String processKey, String businessKey, Map<String, Object> variables) {
@@ -35,5 +36,10 @@ public class FlowApiImpl implements FlowApi {
     @Override
     public FlowStatus getStatus(String processInstanceId) {
         return instanceService.getStatus(processInstanceId);
+    }
+
+    @Override
+    public boolean isParticipant(String recordType, long recordId) {
+        return detailService.isParticipant(recordType, recordId);
     }
 }

@@ -24,6 +24,9 @@ public class FinBizRules implements BizRuleProvider {
     /** 收付款先存草稿，确认后才核销（默认关闭：保存即生效，与原来一致） */
     public static final String SETTLEMENT_DRAFT = "fin.settlement.draft";
 
+    /** 费用报销提交时必须上传附件（发票、车票等票据照片或截图，默认不必须） */
+    public static final String CLAIM_ATTACHMENT_REQUIRED = "fin.claim.attachmentRequired";
+
     @Override
     public List<BizRule> rules() {
         return List.of(
@@ -32,12 +35,14 @@ public class FinBizRules implements BizRuleProvider {
                 BizRule.bool(OFFSET_REVIEW_SEPARATE, MODULE, "fin.label.offsetReviewSeparate", false,
                         "fin.label.offsetReviewSeparateHint"),
                 BizRule.bool(SETTLEMENT_DRAFT, MODULE, "fin.label.settlementDraft", false,
-                        "fin.label.settlementDraftHint"));
+                        "fin.label.settlementDraftHint"),
+                BizRule.bool(CLAIM_ATTACHMENT_REQUIRED, MODULE, "fin.label.claimAttachmentRequired", false,
+                        "fin.label.claimAttachmentRequiredHint"));
     }
 
-    /** 收付款页面按是否存草稿显示「保存草稿」「确认」按钮 */
+    /** 收付款页面按是否存草稿显示「保存草稿」「确认」按钮；报销页面按是否必须上传附件显示提示 */
     @Override
     public Set<String> publicKeys() {
-        return Set.of(SETTLEMENT_DRAFT);
+        return Set.of(SETTLEMENT_DRAFT, CLAIM_ATTACHMENT_REQUIRED);
     }
 }

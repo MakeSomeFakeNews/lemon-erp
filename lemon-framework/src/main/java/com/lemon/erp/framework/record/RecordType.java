@@ -3,6 +3,7 @@ package com.lemon.erp.framework.record;
 import com.lemon.erp.framework.security.datascope.DataPermissionRule;
 
 import java.util.function.LongFunction;
+import java.util.function.Predicate;
 
 /**
  * 业务记录类型：可挂附件、记录字段变更历史的单据或主数据，由业务模块通过 {@link RecordTypeProvider} 登记。
@@ -17,13 +18,15 @@ import java.util.function.LongFunction;
  * @param loader             按 ID 读取业务记录（在数据权限规则下执行），返回 null 表示不存在或无权访问
  * @param attachmentViewPerm 附件单独的查看权限（如员工档案的证件、合同涉及隐私），为空时与 viewPerm 相同
  * @param attachmentEditPerm 附件单独的上传、删除、修改备注权限，为空时与 editPerm 相同
+ * @param attachmentLock     业务记录（loader 的返回值）是否已锁定附件：锁定后（如单据已提交、审核、付款）仍可追加附件，
+ *                           但只能删除、修改本人上传的附件，他人上传的作为审核依据保留；为空表示不锁定
  */
 public record RecordType(String code, String name, String viewPerm, String editPerm,
                          DataPermissionRule rule, LongFunction<Object> loader,
-                         String attachmentViewPerm, String attachmentEditPerm) {
+                         String attachmentViewPerm, String attachmentEditPerm, Predicate<Object> attachmentLock) {
 
     public RecordType(String code, String name, String viewPerm, String editPerm, DataPermissionRule rule, LongFunction<Object> loader) {
-        this(code, name, viewPerm, editPerm, rule, loader, null, null);
+        this(code, name, viewPerm, editPerm, rule, loader, null, null, null);
     }
 
     /**
@@ -33,7 +36,23 @@ public record RecordType(String code, String name, String viewPerm, String editP
      * @param edit 上传、删除附件、修改附件备注的权限
      */
     public RecordType withAttachmentPerms(String view, String edit) {
-        return new RecordType(code, name, viewPerm, editPerm, rule, loader, view, edit);
+        return new RecordType(code, name, viewPerm, editPerm, rule, loader, view, edit, attachmentLock);
+    }
+
+    /**
+     * 业务记录满足条件时锁定附件：仍可追加，只能删除、修改本人上传的附件（如报销单提交后，他人上传的票据不能删除）
+     *
+     * @param type   loader 返回的业务记录类型
+     * @param locked 业务记录是否已锁定（如状态不是草稿）
+     */
+    public <T> RecordType lockAttachmentsWhen(Class<T> type, Predicate<T> locked) {
+        return new RecordType(code, name, viewPerm, editPerm, rule, loader, attachmentViewPerm, attachmentEditPerm,
+                record -> type.isInstance(record) && locked.test(type.cast(record)));
+    }
+
+    /** 业务记录是否已锁定附件 */
+    public boolean attachmentLocked(Object record) {
+        return attachmentLock != null && record != null && attachmentLock.test(record);
     }
 
     /** 查看附件实际需要的权限 */

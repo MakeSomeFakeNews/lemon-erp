@@ -72,7 +72,7 @@ public class WfModelService extends ServiceImpl<WfModelMapper, WfModel> {
         }
         return new FlowBusiness(b.processKey(), Messages.get(b.name()), b.variables().stream()
                 .map(v -> new FlowBusiness.Variable(v.field(), Messages.get(v.label()), v.type(), v.dictType(), v.options()))
-                .toList());
+                .toList(), b.recordType(), b.keyPrefix());
     }
 
     public WfModel detail(Long id) {

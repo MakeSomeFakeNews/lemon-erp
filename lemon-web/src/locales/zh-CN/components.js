@@ -92,7 +92,10 @@ export default {
     tooLarge: '{name} 超过 {n}MB',
     preview: '预览',
     editRemark: '修改备注',
-    remarkPlaceholder: '如证件有效期、合同签订日期、用途说明'
+    remarkPlaceholder: '如证件有效期、合同签订日期、用途说明',
+    pasteHint: '点击此处后按 {key} + V 粘贴截图，或把文件拖到这里',
+    pending: '待上传',
+    flushFailed: '{n} 个附件上传失败，可在详情中重新上传'
   },
   icon: {
     search: '搜索图标，如 user',

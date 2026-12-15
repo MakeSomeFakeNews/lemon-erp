@@ -44,4 +44,13 @@ public interface FlowApi {
      * @return 流程状态，流程实例不存在时返回 null
      */
     FlowStatus getStatus(String processInstanceId);
+
+    /**
+     * 当前用户是否参与过单据的审批流程（发起人、审批人、转交过或处理过的人、抄送人），只判断登记了
+     * {@link FlowBusiness#withRecord} 的流程。用于审批人没有单据查看权限时查看单据的附件
+     *
+     * @param recordType 业务记录类型 code
+     * @param recordId   单据 ID
+     */
+    boolean isParticipant(String recordType, long recordId);
 }

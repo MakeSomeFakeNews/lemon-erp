@@ -9,6 +9,8 @@ import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.framework.data.StatusTransitions;
+import com.lemon.erp.framework.record.AttachmentLookup;
+import com.lemon.erp.framework.rule.BizRules;
 import com.lemon.erp.framework.security.LoginUser;
 import com.lemon.erp.framework.security.SecurityUtils;
 import com.lemon.erp.framework.workflow.ApprovalFlow;
@@ -48,7 +50,9 @@ import java.util.Map;
 public class FinClaimService {
 
     public static final String PROCESS_KEY = "fin_expense";
-    private static final ApprovalFlow FLOW = new ApprovalFlow(PROCESS_KEY, "fin_expense:");
+    static final ApprovalFlow FLOW = new ApprovalFlow(PROCESS_KEY, "fin_expense:");
+    /** 报销单的附件（票据照片、截图）的业务类型，见 FinRecordTypes */
+    static final String RECORD_TYPE = "fin_claim";
 
     private final FinExpenseClaimMapper claimMapper;
     private final FinExpenseClaimItemMapper itemMapper;
@@ -61,6 +65,8 @@ public class FinClaimService {
     private final FinBizPeriodGuard periodGuard;
     private final DocNoService docNoService;
     private final ApprovalSupport approvalSupport;
+    private final BizRules bizRules;
+    private final AttachmentLookup attachments;
 
     /** @param warnings 超预算提示（预算控制为「提示」时） */
     public record SubmitResult(boolean flow, List<String> warnings) {
@@ -130,10 +136,13 @@ public class FinClaimService {
         claimMapper.deleteById(id);
     }
 
-    /** 提交：先做预算控制（超预算禁止时抛出异常），发布了报销审批流程时发起审批，否则直接批准 */
+    /** 提交：业务参数要求时必须有附件；再做预算控制（超预算禁止时抛出异常），发布了报销审批流程时发起审批，否则直接批准 */
     @Transactional
     public SubmitResult submit(Long id) {
         FinExpenseClaim c = requireStatus(id, ExpenseClaimStatus.DRAFT);
+        if (bizRules.bool(FinBizRules.CLAIM_ATTACHMENT_REQUIRED) && attachments.count(RECORD_TYPE, id) == 0) {
+            throw new BizException("fin.error.claimAttachmentRequired", c.getClaimNo());
+        }
         List<String> warnings = checkBudget(c);
         boolean flow = approvalSupport.submit(FLOW, id, Map.of("claimNo", c.getClaimNo(), "amount", c.getAmount()),
                 () -> transit(id, ExpenseClaimStatus.DRAFT, ExpenseClaimStatus.APPROVED),

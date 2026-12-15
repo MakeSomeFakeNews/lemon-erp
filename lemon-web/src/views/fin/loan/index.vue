@@ -63,7 +63,7 @@
     </a-card>
 
     <!-- 新增 -->
-    <a-modal v-model:open="createOpen" :title="$t('fin.loan.addLoan')" :confirm-loading="saving" @ok="save">
+    <a-modal v-model:open="createOpen" :title="$t('fin.loan.addLoan')" :confirm-loading="saving" destroy-on-close @ok="save">
       <a-form ref="formRef" :model="form" layout="vertical">
         <a-row :gutter="16">
           <a-col :span="12">
@@ -89,6 +89,9 @@
         </a-row>
         <a-form-item :label="$t('fin.loan.purpose')" name="purpose">
           <a-textarea v-model:value="form.purpose" :rows="2" :maxlength="255" :placeholder="$t('fin.loan.purposePlaceholder')" />
+        </a-form-item>
+        <a-form-item :label="$t('fin.loan.attachments')">
+          <AttachmentPanel ref="attachRef" biz-type="fin_loan" editable deferred thumbnails />
         </a-form-item>
       </a-form>
     </a-modal>
@@ -149,6 +152,8 @@
             </template>
           </template>
         </a-table>
+        <div class="section-title attach-title">{{ $t('fin.loan.attachments') }}</div>
+        <AttachmentPanel biz-type="fin_loan" :biz-id="detail.id" :editable="userStore.hasPerm(['fin:loan:add', 'fin:loan:pay'])" thumbnails />
       </template>
     </SubPage>
   </div>
@@ -159,6 +164,7 @@ import SubPage from '@/components/SubPage.vue'
 import { onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { PayCircleOutlined, PlusOutlined, TransactionOutlined } from '@ant-design/icons-vue'
+import AttachmentPanel from '@/components/AttachmentPanel.vue'
 import DictTag from '@/components/DictTag.vue'
 import SearchForm from '@/components/SearchForm.vue'
 import TableToolbar from '@/components/TableToolbar.vue'
@@ -176,6 +182,7 @@ import { today } from '@/components/wms/wms'
 import { formatMoney } from '@/components/fin/fin'
 import { useI18n } from 'vue-i18n'
 import { useAction } from '@/composables/useAction'
+import { useUserStore } from '@/store/user'
 
 import { LoanRepayMethod, LoanStatus } from '@/constants/enums'
 const { t } = useI18n()
@@ -227,6 +234,8 @@ const remove = useAction(deleteLoan, { successKey: 'common.msg.deleteSuccess', r
 const createOpen = ref(false)
 const saving = ref(false)
 const formRef = ref()
+const attachRef = ref()
+const userStore = useUserStore()
 const form = ref({})
 function openCreate() {
   form.value = { userId: undefined, deptId: undefined, loanDate: today(), amount: undefined, purpose: '' }
@@ -237,7 +246,8 @@ async function save() {
   saving.value = true
   try {
     const f = form.value
-    await addLoan({ ...f, userId: f.userId || null, deptId: f.deptId || null, purpose: f.purpose || null })
+    const id = await addLoan({ ...f, userId: f.userId || null, deptId: f.deptId || null, purpose: f.purpose || null })
+    await attachRef.value?.flush(id)
     message.success(t('fin.loan.savedSubmit'))
     createOpen.value = false
     load()
@@ -313,6 +323,9 @@ async function openDetail(record) {
 }
 .block {
   margin-bottom: 16px;
+}
+.attach-title {
+  margin-top: 16px;
 }
 .full {
   width: 100%;

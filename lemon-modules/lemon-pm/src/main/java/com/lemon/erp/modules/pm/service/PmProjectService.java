@@ -63,7 +63,7 @@ public class PmProjectService {
 
     /** 项目立项审批流程标识 */
     public static final String PROCESS_KEY = "pm_project";
-    private static final ApprovalFlow FLOW = new ApprovalFlow(PROCESS_KEY, "pm_project:");
+    static final ApprovalFlow FLOW = new ApprovalFlow(PROCESS_KEY, "pm_project:");
 
     /** 默认优先级（业务字典 pm_priority 的内置值） */
     private static final String DEFAULT_PRIORITY = "MEDIUM";
