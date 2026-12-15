@@ -1042,7 +1042,7 @@ export default {
   },
   priceControl: {
     title: 'Price Control',
-    tip: 'Manually entered sales order unit prices (tax-inclusive, base unit, converted to base currency; original price for promotions) cannot be below the minimum sales price, and purchase order unit prices cannot exceed the maximum purchase price. "Warn" only shows a hint on the order page; "Block Save" prevents saving the order.',
+    tip: 'Manually entered sales order unit prices (tax-inclusive, base unit, converted to base currency; original price for promotions) cannot be below the minimum sales price, and purchase order unit prices cannot exceed the maximum purchase price. "Warn" only shows a hint on the order page; "Block Save" prevents saving the order; "Needs Approval" (minimum sales price only) leaves the decision to the approver after the order is submitted, and direct sales documents can only be issued by users with the "Allow Below Minimum Price" permission. Roles with that permission are exempt.',
     keywordPh: 'Material code or name',
     confirmDelete: 'Delete the price control for this material?',
     editTitle: 'Edit Price Control',
