@@ -1780,6 +1780,17 @@ export const StopReason = Object.freeze({
   OTHER: 'OTHER',
 })
 
+/** com.lemon.erp.modules.system.model.StorageVendor */
+export const StorageVendor = Object.freeze({
+  ALIYUN_OSS: 'ALIYUN_OSS', // 阿里云 OSS
+  TENCENT_COS: 'TENCENT_COS', // 腾讯云 COS
+  HUAWEI_OBS: 'HUAWEI_OBS', // 华为云 OBS
+  QINIU_KODO: 'QINIU_KODO', // 七牛云 Kodo
+  MINIO: 'MINIO', // MinIO
+  AWS_S3: 'AWS_S3', // AWS S3
+  OTHER: 'OTHER', // 其他 S3 兼容服务
+})
+
 /** com.lemon.erp.modules.mes.model.SupplementStatus（字典 mes_supplement_status） */
 export const SupplementStatus = Object.freeze({
   APPROVING: 'APPROVING', // 审批中

@@ -2,6 +2,7 @@ package com.lemon.erp.framework.config;
 
 import com.lemon.erp.common.i18n.Messages;
 import com.lemon.erp.common.result.R;
+import com.lemon.erp.framework.file.FileStorageService;
 import com.lemon.erp.framework.security.JwtAuthenticationFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -40,6 +41,7 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers("/auth/login", "/auth/config", "/auth/captcha", "/error").permitAll()
                         .requestMatchers(HttpMethod.GET, WebMvcConfig.FILE_URL_PREFIX + "**").permitAll()
+                        .requestMatchers(HttpMethod.GET, FileStorageService.STORAGE_URL_PREFIX + "**").permitAll()
                         // 大屏投屏链接：免登录只读，按链接令牌校验
                         .requestMatchers(HttpMethod.GET, "/screen-share/**").permitAll()
                         // 钉钉、企业微信、飞书授权登录：授权页地址和回调

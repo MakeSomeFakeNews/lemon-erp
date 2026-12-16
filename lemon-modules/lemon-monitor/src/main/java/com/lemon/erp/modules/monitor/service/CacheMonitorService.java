@@ -14,6 +14,7 @@ import com.lemon.erp.modules.system.service.CaptchaService;
 import com.lemon.erp.modules.system.service.PasswordPolicy;
 import com.lemon.erp.modules.system.service.SysBizRuleService;
 import com.lemon.erp.modules.system.service.SysCompanyService;
+import com.lemon.erp.modules.system.service.SysStorageConfigService;
 import com.lemon.erp.modules.system.service.SysConfigService;
 import com.lemon.erp.modules.system.service.SysDictService;
 import com.lemon.erp.modules.system.service.SysImAuthService;
@@ -51,6 +52,7 @@ public class CacheMonitorService {
             new CacheName(SysConfigService.CACHE_KEY, "monitor.label.systemSettings", "monitor.label.settingsChangedSettingsClearedAutomaticallySave", 0),
             new CacheName(SysBizRuleService.CACHE_KEY, "monitor.label.businessRules", "monitor.label.changedBusinessRulesCachedPerTenant", 0),
             new CacheName(SysCompanyService.CACHE_KEY, "monitor.label.companyInfo", "monitor.label.companyInfoDesc", 0),
+            new CacheName(SysStorageConfigService.CACHE_KEY, "monitor.label.storageConfigs", "monitor.label.storageConfigsDesc", 0),
             new CacheName(ImHttp.TOKEN_KEY, "monitor.label.integrationTokens", "monitor.label.accessTokenDingtalkWecomFeishuApps", 0),
             new CacheName(SysImAuthService.STATE_KEY, "monitor.label.thirdPartyAuthorization", "monitor.label.stateDingtalkWecomFeishuLoginBinding", 0),
             new CacheName(WeChatMiniClient.TOKEN_KEY, "monitor.label.miniappToken", "monitor.label.miniappTokenDesc", 0),

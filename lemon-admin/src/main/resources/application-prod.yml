@@ -15,6 +15,7 @@ spring:
 lemon:
   jwt:
     secret: ${JWT_SECRET}
+  # 本地磁盘存储的目录（Docker 镜像中为 /data/uploads、/data/attachments）；改用对象存储在「系统管理 → 存储配置」中设置
   upload:
     path: ${UPLOAD_PATH}
 

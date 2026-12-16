@@ -99,13 +99,15 @@ public class SysTenantDataCleaner implements TenantDataCleaner {
         List<SysAttachment> page;
         do {
             page = Queries.limit(attachmentMapper, Wrappers.<SysAttachment>lambdaQuery()
-                    .select(SysAttachment::getId, SysAttachment::getStoragePath)
+                    .select(SysAttachment::getId, SysAttachment::getStorageId, SysAttachment::getStoragePath)
                     .notIn(!keepTypes.isEmpty(), SysAttachment::getBizType, keepTypes), PAGE);
             if (page.isEmpty()) {
                 return;
             }
             context.count("sys_attachment", attachmentMapper.deleteByIds(page.stream().map(SysAttachment::getId).toList()));
-            page.stream().map(SysAttachment::getStoragePath).filter(Objects::nonNull).forEach(fileStorageService::deleteAttachment);
+            // 按每个附件所在的存储（本地磁盘或对象存储）删除文件
+            page.stream().filter(a -> a.getStoragePath() != null)
+                    .forEach(a -> fileStorageService.deleteAttachment(a.getStorageId(), a.getStoragePath()));
         } while (page.size() >= PAGE);
     }
 

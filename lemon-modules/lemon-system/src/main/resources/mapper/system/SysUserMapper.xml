@@ -20,4 +20,21 @@
         ORDER BY u.id DESC
     </select>
 
+    <select id="selectAvatarRefs" resultType="com.lemon.erp.framework.file.ImageRef">
+        SELECT avatar AS url, MIN(tenant_id) AS tenant_id
+        FROM sys_user
+        WHERE avatar LIKE CONCAT(#{prefix}, '%') AND avatar &gt; #{after}
+        GROUP BY avatar
+        ORDER BY avatar
+        LIMIT #{limit}
+    </select>
+
+    <select id="countAvatarRefs" resultType="long">
+        SELECT COUNT(DISTINCT avatar) FROM sys_user WHERE avatar LIKE CONCAT(#{prefix}, '%')
+    </select>
+
+    <update id="replaceAvatar">
+        UPDATE sys_user SET avatar = #{newUrl} WHERE avatar = #{oldUrl}
+    </update>
+
 </mapper>

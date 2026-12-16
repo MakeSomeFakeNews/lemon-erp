@@ -184,6 +184,7 @@ export default {
   352: 'Business Dictionaries', // 业务字典
   353: 'Notices', // 通知公告
   355: 'Company Info', // 企业信息
+  356: 'Storage', // 存储配置
   901: 'Purchasing', // 采购
   902: 'Sales', // 销售
   903: 'Business Partners', // 往来单位
@@ -616,6 +617,10 @@ export default {
   3532: 'Delete Notices', // 公告删除
   3533: 'Publish & Withdraw Notices', // 公告发布与撤回
   3550: 'Edit Company Info', // 企业信息修改
+  3560: 'Add Storage', // 存储新增
+  3561: 'Edit Storage', // 存储修改
+  3562: 'Delete Storage', // 存储删除
+  3563: 'Migrate Local Files', // 迁移本地文件
   360: 'AI Q&A', // AI 问数
   361: 'AI Settings', // AI 设置
   3610: 'Edit AI Settings', // AI 设置修改

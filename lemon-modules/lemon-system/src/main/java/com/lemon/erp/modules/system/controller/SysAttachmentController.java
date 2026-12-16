@@ -6,7 +6,7 @@ import com.lemon.erp.framework.log.OperType;
 import com.lemon.erp.modules.system.entity.SysAttachment;
 import com.lemon.erp.modules.system.service.SysAttachmentService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -68,12 +68,16 @@ public class SysAttachmentController {
     @GetMapping("/{id}/download")
     public ResponseEntity<Resource> download(@PathVariable Long id) {
         var entry = attachmentService.download(id);
-        return ResponseEntity.ok()
+        ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_OCTET_STREAM)
                 .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                         .filename(entry.getKey().getFileName(), StandardCharsets.UTF_8).build().toString())
-                .header("X-Content-Type-Options", "nosniff")
-                .body(new FileSystemResource(entry.getValue()));
+                .header("X-Content-Type-Options", "nosniff");
+        if (entry.getValue().size() >= 0) {
+            builder.contentLength(entry.getValue().size());
+        }
+        // 输出完成后由消息转换器关闭文件流
+        return builder.body(new InputStreamResource(entry.getValue().in()));
     }
 
     @DeleteMapping("/{id}")

@@ -13,6 +13,9 @@ dependencies {
     implementation libs.ip2region
     // 拼音首字母：往来单位、物料的检索列（SearchKeys），BSD 许可
     implementation libs.pinyin4j
+    // 文件存储：S3 兼容对象存储（FileStorageService），HTTP 客户端用 SDK 默认的 Apache HttpClient 5
+    implementation platform(libs.awssdk.bom)
+    implementation libs.awssdk.s3
     runtimeOnly libs.jjwt.impl
     runtimeOnly libs.jjwt.jackson
 }

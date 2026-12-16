@@ -10,7 +10,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 业务附件：按 业务类型 + 业务 ID 挂在单据上，文件存放在不公开的附件目录
+ * 业务附件：按 业务类型 + 业务 ID 挂在单据上，文件存放在不公开的附件目录或对象存储（按上传时使用的存储，见 FileStorageService）
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -28,7 +28,11 @@ public class SysAttachment extends BaseEntity {
 
     private String contentType;
 
-    /** 相对附件目录的路径，不返回前端 */
+    /** 所在存储配置（sys_storage_config），为空表示本地磁盘；不返回前端 */
+    @JsonIgnore
+    private Long storageId;
+
+    /** 存储路径：本地为相对附件目录的路径，对象存储为完整的对象键；不返回前端 */
     @JsonIgnore
     private String storagePath;
 

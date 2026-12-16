@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
 /**
  * 物料（商品）图片：上传、排序、设主图、删除。
  * <ul>
- *   <li>图片保存在公开文件目录（{@link FileStorageService#storeImage}，与头像相同），URL 随机、通过 /api/files/** 直接访问，
+ *   <li>图片保存为公开文件（{@link FileStorageService#storeImage}，与头像相同，本地磁盘或当前使用的对象存储），URL 随机、不登录即可访问，
  *       供电商小程序等直接展示；图片列表、维护接口按物料权限校验</li>
  *   <li>排序最小的为主图，主图 URL 同步到物料的 image_url，列表、下拉、库存查询据此显示缩略图</li>
  *   <li>文件在事务提交后删除，上传后事务回滚时删除已保存的文件</li>

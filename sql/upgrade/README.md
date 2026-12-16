@@ -49,6 +49,7 @@
 | `20261215_hr_scheduled_change.sql` | 人事异动预约生效（issue #159）：转正、调岗、离职的生效日期在今天之后时记为待生效（`hr_employee_change.status` 增加 `PENDING`，新增索引 `idx_change_status`），系统字典「审批状态」增加「待生效」；到期生效的定时任务「人事异动到期生效」（`hr.changeApply`，每小时）由后端启动时自动登记。已有异动都已生效，不需要换算；「调薪生效」任务改为补同步所有已到期的调薪只是程序变化。升级后清空「字典数据」缓存 |
 | `20261215_price_discount_permission.sql` | 价格折扣、重量、产品类型、客户执行价有效期与业务权限（issue #160）：订单 / 出入库单明细的行折扣（`discount_rate`、`discount_amount`，出入库明细另有 `orig_price`）和表头行折扣合计 `line_discount`，出入库草稿明细的折扣；物料单位重量 `wms_material.weight`、产品类型 `product_type`（业务字典 `wms_product_type`，平台和已有租户各一份），订单 / 出入库明细重量和表头合计重量（已有单据为 0，不回填）；客户执行价开始 / 结束日期（已有的为空，即长期有效），去掉 客户 × 物料 唯一约束改为普通索引；系统字典「执行价有效状态」`scm_price_validity`，价格控制方式增加「需审批」；按钮权限：修改销售单价、修改销售折扣、允许低于最低售价、允许低于成本价、采购 / 销售订单反审核、四种进销存草稿删除，按已有权限（按权限标识关联）授权给角色和套餐以保持原有行为，角色编码 gm、admin 且有销售订单审核的加两个豁免权限。与其他脚本没有依赖。升级后清空「用户权限」「字典数据」缓存（`login:perms:*`、`dict:*`） |
 | `20261215_table_settings.sql` | 列表自定义（issue #160）：个人的列表设置（隐藏列、列宽、列顺序、自定义视图）保存到服务端 `sys_user_setting`（设置项标识 `table:页面标识`），设置项标识 `setting_key` 加长到 64 个字符。只修改列定义，与其他脚本没有依赖 |
+| `20261216_file_storage.sql` | 多种文件存储方式：新表 `sys_storage_config`（存储配置，S3 兼容对象存储，平台级）；附件所在的存储 `sys_attachment.storage_id`（为空表示本地磁盘，已有附件不变）；菜单「系统管理 → 存储配置」（356，`sys:storage:list`，按钮 3560「存储新增」`sys:storage:add`、3561「存储修改」`sys:storage:edit`、3562「存储删除」`sys:storage:remove`、3563「迁移本地文件」`sys:storage:migrate`），平台专属，只有超级管理员使用。没有存储配置时仍使用本地磁盘。与其他脚本没有依赖。升级后清空「用户权限」缓存（`login:perms:*`） |
 
 之后的变更按 `YYYYMMDD_名称.sql`（变更当天的日期）新增，并在上表中登记。
 
