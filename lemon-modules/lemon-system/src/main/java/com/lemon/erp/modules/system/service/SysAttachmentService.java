@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.common.i18n.Messages;
 import com.lemon.erp.framework.file.FileStorageService;
+import com.lemon.erp.framework.file.FileStore;
+import com.lemon.erp.framework.file.StoredFile;
 import com.lemon.erp.framework.record.AttachmentLookup;
 import com.lemon.erp.framework.record.RecordType;
 import com.lemon.erp.framework.security.SecurityUtils;
@@ -18,7 +20,6 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -91,13 +92,13 @@ public class SysAttachmentService implements AttachmentLookup {
             name = name.substring(name.length() - 200);
         }
         // 单个附件上限见系统参数
-        String path = fileStorageService.storeAttachment(file, settings.getInt(Setting.ATTACHMENT_MAX_MB) * 1024L * 1024);
+        StoredFile stored = fileStorageService.storeAttachment(file, settings.getInt(Setting.ATTACHMENT_MAX_MB) * 1024L * 1024);
         // 事务回滚时删除已保存的文件
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
                 if (status != STATUS_COMMITTED) {
-                    fileStorageService.deleteAttachment(path);
+                    fileStorageService.deleteAttachment(stored.storageId(), stored.path());
                 }
             }
         });
@@ -107,22 +108,26 @@ public class SysAttachmentService implements AttachmentLookup {
         a.setFileName(name);
         a.setFileSize(file.getSize());
         a.setContentType(file.getContentType());
-        a.setStoragePath(path);
+        a.setStorageId(stored.storageId());
+        a.setStoragePath(stored.path());
         a.setRemark(normalizeRemark(remark));
         attachmentMapper.insert(a);
         a.setLocked(false);
         return a;
     }
 
-    /** 下载：返回附件记录和文件路径 */
-    public Map.Entry<SysAttachment, Path> download(Long id) {
+    /**
+     * 下载：校验权限后从附件所在的存储（上传时使用的本地磁盘或对象存储）读取，由后端转发给前端（对象存储不公开访问）。
+     * 返回附件记录和文件流，调用方负责关闭
+     */
+    public Map.Entry<SysAttachment, FileStore.StoredObject> download(Long id) {
         SysAttachment a = get(id);
         checkAccess(a.getBizType(), a.getBizId(), false);
-        Path file = fileStorageService.resolveAttachment(a.getStoragePath());
-        if (!Files.isRegularFile(file)) {
+        try {
+            return Map.entry(a, fileStorageService.openAttachment(a.getStorageId(), a.getStoragePath()));
+        } catch (BizException e) {
             throw new BizException("system.error.attachmentFileDoesNotExist");
         }
-        return Map.entry(a, file);
     }
 
     @Transactional
@@ -130,11 +135,10 @@ public class SysAttachmentService implements AttachmentLookup {
         SysAttachment a = get(id);
         checkModify(a);
         attachmentMapper.deleteById(id);
-        String path = a.getStoragePath();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                fileStorageService.deleteAttachment(path);
+                fileStorageService.deleteAttachment(a.getStorageId(), a.getStoragePath());
             }
         });
     }

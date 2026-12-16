@@ -8,7 +8,7 @@ import lombok.EqualsAndHashCode;
 
 /**
  * 物料（商品）图片：排序最小的为主图，主图 URL 同步到 {@link WmsMaterial#getImageUrl()}。
- * 文件存在公开文件目录（与头像相同，通过 /api/files/** 直接访问，文件名随机）
+ * 文件为公开图片（与头像相同，FileStorageService.storeImage：本地磁盘通过 /api/files/** 访问，对象存储为公开域名或 /api/storage/** 转发，文件名随机）
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -17,7 +17,7 @@ public class WmsMaterialImage extends BaseEntity {
 
     private Long materialId;
 
-    /** 访问 URL，如 /api/files/material/2026/11/xxx.jpg */
+    /** 访问 URL，如 /api/files/material/2026/11/xxx.jpg（对象存储时为公开域名或 /api/storage/{配置ID}/... 的地址） */
     private String url;
 
     private String fileName;

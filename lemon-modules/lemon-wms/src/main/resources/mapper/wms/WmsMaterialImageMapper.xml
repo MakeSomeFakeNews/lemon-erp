@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lemon.erp.modules.wms.mapper.WmsMaterialImageMapper">
+
+    <select id="selectUrlRefs" resultType="com.lemon.erp.framework.file.ImageRef">
+        SELECT t.url, MIN(t.tenant_id) AS tenant_id
+        FROM (SELECT url, tenant_id FROM wms_material_image WHERE url LIKE CONCAT(#{prefix}, '%') AND url &gt; #{after}
+              UNION ALL
+              SELECT image_url AS url, tenant_id FROM wms_material WHERE image_url LIKE CONCAT(#{prefix}, '%') AND image_url &gt; #{after}) t
+        GROUP BY t.url
+        ORDER BY t.url
+        LIMIT #{limit}
+    </select>
+
+    <select id="countUrlRefs" resultType="long">
+        SELECT COUNT(DISTINCT t.url)
+        FROM (SELECT url FROM wms_material_image WHERE url LIKE CONCAT(#{prefix}, '%')
+              UNION ALL
+              SELECT image_url AS url FROM wms_material WHERE image_url LIKE CONCAT(#{prefix}, '%')) t
+    </select>
+
+    <update id="replaceUrl">
+        UPDATE wms_material_image SET url = #{newUrl} WHERE url = #{oldUrl}
+    </update>
+
+    <update id="replaceMainUrl">
+        UPDATE wms_material SET image_url = #{newUrl} WHERE image_url = #{oldUrl}
+    </update>
+
+</mapper>

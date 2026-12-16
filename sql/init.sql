@@ -336,6 +336,30 @@ CREATE TABLE sys_config (
     UNIQUE KEY uk_config_key (config_key)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '系统参数';
 
+-- 存储配置（系统管理 → 存储配置）：S3 兼容对象存储（阿里云 OSS、腾讯云 COS、华为云 OBS、七牛 Kodo、MinIO、AWS S3 等），平台级，所有租户共用。
+-- 最多一个为当前使用（新文件保存到这里），没有时使用本地磁盘（lemon.upload.*）；附件记录所在配置（sys_attachment.storage_id），图片 URL 按域名 / 转发地址对应配置。
+-- SecretKey 加密保存（enc: 开头，SecretCipher）；保存过文件（used）的配置不能删除、不能修改路径前缀
+CREATE TABLE sys_storage_config (
+    id            BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    name          VARCHAR(64)  NOT NULL COMMENT '名称',
+    vendor        VARCHAR(16)  NOT NULL COMMENT '服务商 ALIYUN_OSS / TENCENT_COS / HUAWEI_OBS / QINIU_KODO / MINIO / AWS_S3 / OTHER',
+    endpoint      VARCHAR(255) NOT NULL COMMENT '服务地址，如 https://oss-cn-hangzhou.aliyuncs.com',
+    region        VARCHAR(64)           DEFAULT NULL COMMENT '区域，为空时为 us-east-1',
+    bucket        VARCHAR(128) NOT NULL COMMENT '桶名称',
+    access_key    VARCHAR(128) NOT NULL COMMENT 'AccessKey',
+    secret_key    VARCHAR(512) NOT NULL COMMENT 'SecretKey（加密）',
+    path_style    TINYINT      NOT NULL DEFAULT 0 COMMENT '路径风格访问 1是 0否（虚拟主机风格）',
+    public_domain VARCHAR(100)          DEFAULT NULL COMMENT '公开访问域名（CDN），为空时公开图片经后端 /api/storage/** 转发',
+    path_prefix   VARCHAR(50)           DEFAULT NULL COMMENT '对象键前缀',
+    is_default    TINYINT      NOT NULL DEFAULT 0 COMMENT '是否当前使用 1是 0否，最多一个',
+    used          TINYINT      NOT NULL DEFAULT 0 COMMENT '是否保存过文件 1是 0否',
+    remark        VARCHAR(255)          DEFAULT NULL COMMENT '备注',
+    create_time   DATETIME              DEFAULT NULL COMMENT '创建时间',
+    update_time   DATETIME              DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_storage_config_name (name)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '存储配置';
+
 -- 打印模板：租户修改过的单据打印配置（JSON，由前端解释），未修改的单据使用默认版式；上传了 JRXML 的单据按 JRXML 打印。
 -- 同一单据可有多份打印格式（每行一份，如销售出库单的「发货单（不含价格）」），每个模板标识有且只有一份默认格式，有多份启用的格式时打印前选择
 CREATE TABLE sys_print_template (
@@ -704,7 +728,8 @@ CREATE TABLE sys_attachment (
     file_name    VARCHAR(255) NOT NULL COMMENT '原文件名',
     file_size    BIGINT       NOT NULL DEFAULT 0 COMMENT '文件大小(字节)',
     content_type VARCHAR(128)          DEFAULT NULL COMMENT '文件类型',
-    storage_path VARCHAR(255) NOT NULL COMMENT '相对附件目录的存储路径',
+    storage_id   BIGINT                DEFAULT NULL COMMENT '所在存储配置（sys_storage_config），为空表示本地磁盘',
+    storage_path VARCHAR(255) NOT NULL COMMENT '存储路径：本地为相对附件目录的路径，对象存储为对象键',
     remark       VARCHAR(255)          DEFAULT NULL COMMENT '备注（如证件有效期、合同签订日期）',
     create_by    BIGINT                DEFAULT NULL COMMENT '上传人',
     create_time  DATETIME              DEFAULT NULL COMMENT '上传时间',
@@ -8326,6 +8351,14 @@ INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, s
 (3550, 355, '企业信息修改', 'F', NULL, NULL, 'sys:company:edit', NULL, 1, 1, 1, NOW(), NOW());
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES
 (2, 355);
+
+-- 存储配置：平台专属（PlatformFeatures，sys:storage:*），只有超级管理员（拥有全部菜单）使用，不授给其他内置角色（含 SecretKey 掩码等敏感配置）
+INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
+(356, 1, '存储配置', 'C', 'storage', 'system/storage/index', 'sys:storage:list', 'CloudUploadOutlined', 10, 1, 1, NOW(), NOW()),
+(3560, 356, '存储新增', 'F', NULL, NULL, 'sys:storage:add', NULL, 1, 1, 1, NOW(), NOW()),
+(3561, 356, '存储修改', 'F', NULL, NULL, 'sys:storage:edit', NULL, 2, 1, 1, NOW(), NOW()),
+(3562, 356, '存储删除', 'F', NULL, NULL, 'sys:storage:remove', NULL, 3, 1, 1, NOW(), NOW()),
+(3563, 356, '迁移本地文件', 'F', NULL, NULL, 'sys:storage:migrate', NULL, 4, 1, 1, NOW(), NOW());
 INSERT INTO fin_account (code, name, parent_id, category, direction, status, create_time, update_time)
 SELECT '222108', '应交增值税（小规模纳税人）', a.id, 'LIABILITY', 'CREDIT', 1, NOW(), NOW()
 FROM fin_account a WHERE a.code = '2221' AND a.tenant_id = 1;

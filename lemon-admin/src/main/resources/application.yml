@@ -61,10 +61,13 @@ lemon:
     # redis | memory（memory 仅用于本地体验/测试，不支持多实例）
     type: redis
   upload:
-    # 上传文件存储目录，通过 /api/files/** 访问
+    # 本地磁盘存储（没有在「系统管理 → 存储配置」中设置当前使用的对象存储时）：
+    # 公开文件（头像、商品图片）存储目录，通过 /api/files/** 访问
     path: ./uploads
     # 业务附件（合同、简历、原始凭证等）存储目录，不公开访问，按单据权限下载
     attachment-path: ./attachments
+  # 加密保存平台配置中的密钥（如存储配置的 SecretKey），为空时使用 lemon.jwt.secret；更换后需要重新填写这些密钥
+  secret-key: ${LEMON_SECRET_KEY:}
   bi:
     # 数据仓库同步（商务智能），每天凌晨 1:30；设为 "-" 关闭定时同步，仍可在「数据仓库」页面手动执行
     etl-cron: "0 30 1 * * *"

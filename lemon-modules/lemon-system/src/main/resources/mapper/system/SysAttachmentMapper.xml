@@ -19,4 +19,28 @@
         ORDER BY a.biz_id, a.id
     </select>
 
+    <select id="selectStorageCounts" resultType="com.lemon.erp.modules.system.dto.StorageFileCount">
+        SELECT storage_id, COUNT(*) AS file_count
+        FROM sys_attachment
+        WHERE storage_id IS NOT NULL
+        GROUP BY storage_id
+    </select>
+
+    <select id="selectLocal" resultType="com.lemon.erp.modules.system.dto.LocalAttachment">
+        SELECT id, tenant_id, storage_path
+        FROM sys_attachment
+        WHERE storage_id IS NULL AND id &gt; #{afterId}
+        ORDER BY id
+        LIMIT #{limit}
+    </select>
+
+    <select id="countLocal" resultType="long">
+        SELECT COUNT(*) FROM sys_attachment WHERE storage_id IS NULL
+    </select>
+
+    <update id="updateStorage">
+        UPDATE sys_attachment SET storage_id = #{storageId}, storage_path = #{storagePath}
+        WHERE id = #{id} AND storage_id IS NULL
+    </update>
+
 </mapper>
