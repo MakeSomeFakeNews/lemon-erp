@@ -9,7 +9,7 @@
     :disabled="disabled"
     option-filter-prop="label"
     :dropdown-match-select-width="false"
-    @change="(v) => emit('update:value', v ?? null)"
+    @change="onChange"
   >
     <template #option="{ label, code, subject, inactive }">
       <span :class="{ inactive }">{{ label }}</span>
@@ -28,6 +28,7 @@ import { CashAccountType } from '@/constants/enums'
 /**
  * 资金账户选择（收付款、其他收支、报销借款付款、账户调拨、运费现付等的结算账户）：列出「资金账户」中启用的账户名称（如 招行基本户、微信零钱），
  * 值为账户的入账科目 ID（单据中保存的值）。已停用的账户不能选，只在当前值是它时显示（已有单据）。
+ * @select(account)：用户切换时返回资金账户，清空时为 undefined，回填单据时不触发。
  * all：查询条件用，停用的账户也能选；bank：只列出银行类账户（不含现金，银行对账）
  */
 const props = defineProps({
@@ -38,7 +39,7 @@ const props = defineProps({
   allowClear: Boolean,
   disabled: Boolean
 })
-const emit = defineEmits(['update:value'])
+const emit = defineEmits(['update:value', 'select'])
 
 const list = ref([])
 const loading = ref(false)
@@ -54,6 +55,11 @@ const options = computed(() =>
       disabled: !props.all && !a.usable
     }))
 )
+
+function onChange(value) {
+  emit('update:value', value ?? null)
+  emit('select', list.value.find((a) => a.accountId === value))
+}
 
 onMounted(async () => {
   loading.value = true

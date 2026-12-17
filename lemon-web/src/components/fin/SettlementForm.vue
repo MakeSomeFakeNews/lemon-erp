@@ -8,19 +8,24 @@
             <PartnerSelect v-model:value="form.partnerId" :type="conf.partner" :label="partnerLabel" @update:value="loadBills" />
           </a-form-item>
         </a-col>
-        <a-col :xs="12" :sm="6">
+        <a-col :xs="24" :sm="12">
           <a-form-item :label="conf.dateLabel" name="settleDate" :rules="[{ required: true, message: $t('fin.settlementPage.dateRequired') }]">
             <a-date-picker v-model:value="form.settleDate" value-format="YYYY-MM-DD" class="full" @change="refreshRate" />
           </a-form-item>
         </a-col>
-        <a-col :xs="12" :sm="6">
-          <a-form-item :label="$t('fin.settlementPage.method')" name="method">
-            <a-select v-model:value="form.method" :options="methodOptions" />
+        <a-col :xs="24" :sm="6">
+          <a-form-item :label="$t('fin.settlementPage.account')" name="accountId" :rules="[{ required: true, message: $t('fin.settlementPage.accountRequired') }]">
+            <CashAccountSelect v-model:value="form.accountId" @select="onAccountChange" />
           </a-form-item>
         </a-col>
-        <a-col :xs="24" :sm="12">
-          <a-form-item :label="$t('fin.settlementPage.account')" name="accountId" :rules="[{ required: true, message: $t('fin.settlementPage.accountRequired') }]">
-            <CashAccountSelect v-model:value="form.accountId" :placeholder="$t('fin.settlementPage.accountPlaceholder')" />
+        <a-col :xs="24" :sm="6">
+          <a-form-item
+            :label="$t('fin.settlementPage.method')"
+            :tooltip="$t('fin.settlementPage.methodTip')"
+            name="method"
+            :rules="[{ required: true, message: $t('fin.settlementPage.methodRequired') }]"
+          >
+            <a-select v-model:value="form.method" :options="methodOptions" :placeholder="$t('fin.settlementPage.methodRequired')" />
           </a-form-item>
         </a-col>
         <a-col :xs="24" :sm="12">
@@ -155,12 +160,13 @@ import { addSettlement, getSettlement, settlementAdvances, unsettledBills, updat
 import { useDict } from '@/composables/useDict'
 import { useBizRules } from '@/composables/useBizRules'
 import { toOptions } from '@/utils/dict'
+import { SETTLE_METHOD_NOTE } from '@/utils/constants'
 import { nz, round2 } from '@/utils/number'
 import { today } from '@/components/wms/wms'
 import { allocateSettle, formatMoney, settleAllAmounts } from './fin'
 import { BASE_CURRENCY, currencySymbol, fetchRate, isForeign, useCurrencies } from './currency'
 import { t } from '@/locales'
-import { ApproveStatus } from '@/constants/enums'
+import { ApproveStatus, CashAccountType } from '@/constants/enums'
 
 /**
  * 新增 / 修改收款单、付款单（SettlementPage 的子组件，往来汇总也用它对某个单位直接收付款），conf 为页面按收付款区分的文字。
@@ -178,8 +184,23 @@ const draftMode = computed(() => rules['fin.settlement.draft'] === true)
 const dict = useDict('fin_settle_method', 'fin_bill_source')
 // 票据结算由票据业务（收票、背书、开票）自动生成，手工收付款时显示为禁用并说明
 const methodOptions = computed(() =>
-  toOptions(dict.fin_settle_method).map((o) => (o.value !== 'NOTE' ? o : { ...o, label: t('fin.settlementPage.noteMethodHint', { label: o.label }), disabled: true }))
+  toOptions(dict.fin_settle_method).map((o) =>
+    o.value !== SETTLE_METHOD_NOTE ? o : { ...o, label: t('fin.settlementPage.noteMethodHint', { label: o.label }), disabled: true }
+  )
 )
+
+// 只在用户切换账户时带出方式，保留草稿中手工选择的值。业务字典中没有对应项时由用户选择。
+const methodByType = {
+  [CashAccountType.BANK]: 'TRANSFER',
+  [CashAccountType.CASH]: 'CASH',
+  [CashAccountType.ALIPAY]: 'ONLINE',
+  [CashAccountType.WECHAT]: 'ONLINE'
+}
+function onAccountChange(account) {
+  const method = methodByType[account?.type]
+  form.value.method = methodOptions.value.some((o) => o.value === method) ? method : undefined
+  formRef.value?.clearValidate('method')
+}
 
 const billColumns = [
   { title: t('fin.settlementPage.no'), dataIndex: 'billNo', width: 150 },
@@ -296,7 +317,7 @@ async function open(opts = {}) {
   reset()
   editId.value = opts.id
   partnerLabel.value = opts.partnerName
-  form.value = { partnerId: opts.partnerId, settleDate: today(), method: 'TRANSFER', accountId: undefined, remark: '' }
+  form.value = { partnerId: opts.partnerId, settleDate: today(), method: undefined, accountId: undefined, remark: '' }
   visible.value = true
   if (opts.id) {
     await loadForEdit(opts.id)
