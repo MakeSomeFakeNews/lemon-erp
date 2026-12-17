@@ -1671,6 +1671,7 @@ export default {
     cover: 'Stock Cover'
   },
   docNote: {
+    lineNotes: 'Item notes',
     tab: 'Notes',
     tabCount: 'Notes ({n})',
     add: 'Add Note',
@@ -1725,6 +1726,8 @@ export default {
       scm_quotation: 'Sales Quotation',
       scm_sales: 'Sales Order',
       scm_delivery: 'Delivery Notice',
+      wms_in: 'Warehouse receipt',
+      wms_out: 'Warehouse issue',
       scm_salesOut: 'Sales Delivery',
       scm_salesReturn: 'Sales Return',
       scm_purchase: 'Purchase Order',

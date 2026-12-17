@@ -90,6 +90,9 @@
               <div>{{ record.materialCode }} {{ record.materialName }}</div>
               <div class="sub-text">{{ record.spec }}</div>
             </template>
+            <template v-else-if="column.key === 'lineNotes'">
+              <LineNotes :panel="notesPanel" :line-id="record.id" />
+            </template>
             <template v-else-if="column.key === 'location'">{{ locationText(record.locationCode) }}</template>
             <template v-else-if="column.key === 'toLocation'">{{ locationText(record.toLocationCode) }}</template>
             <template v-else-if="column.key === 'batchNo'">
@@ -116,6 +119,10 @@
             </template>
           </template>
         </a-table>
+        <template v-if="showNotes">
+          <a-divider orientation="left">{{ $t('scm.docNote.tab') }}</a-divider>
+          <DocNotePanel ref="notesPanel" :biz-type="'wms_' + kind" :biz-id="detail.id" :lines="detail.items" />
+        </template>
         <TransferTransitPanel v-if="showTransit" ref="transitRef" :doc="detail" @changed="onTransitChanged" @open="(id) => emit('open', id)" />
       </template>
     </a-spin>
@@ -158,6 +165,8 @@
 </template>
 
 <script setup>
+import DocNotePanel from '@/components/scm/DocNotePanel.vue'
+import LineNotes from '@/components/scm/LineNotes.vue'
 import SubPage from '@/components/SubPage.vue'
 import SerialTags from '@/components/wms/SerialTags.vue'
 import { computed, ref, watch } from 'vue'
@@ -238,6 +247,7 @@ const diffAmount = computed(() => Number(detail.value?.transferAmount || 0) - Nu
 const openIo = () => router.push({ path: '/fin/income-expense', query: { id: detail.value.feeIoId } })
 /** 明细带仓库（如销售出库从多个仓库出库）时显示仓库列 */
 const lineWarehouse = computed(() => (detail.value?.items || []).some((i) => i.warehouseId))
+const showNotes = computed(() => props.kind !== 'transfer' && detail.value?.status === WmsDocStatus.DONE)
 const columns = computed(() =>
   [
     { title: t('wms.common.material'), key: 'material', width: 240 },
@@ -264,10 +274,12 @@ const columns = computed(() =>
     hasTransferPrice.value ? { title: t('wms.transfer.transferPrice'), key: 'transferPrice', width: 110, align: 'right' } : null,
     hasTransferPrice.value ? { title: t('wms.transfer.transferAmount'), key: 'transferAmount', width: 120, align: 'right' } : null,
     { title: t('wms.common.serialNo'), key: 'serialNos', width: 260 },
-    { title: t('common.field.remark'), dataIndex: 'remark', width: 150, ellipsis: true }
+    { title: t('common.field.remark'), dataIndex: 'remark', width: 150, ellipsis: true },
+    showNotes.value ? { title: t('scm.docNote.lineNotes'), key: 'lineNotes', width: 210 } : null
   ].filter(Boolean)
 )
 
+const notesPanel = ref()
 const detail = ref()
 
 function print() {

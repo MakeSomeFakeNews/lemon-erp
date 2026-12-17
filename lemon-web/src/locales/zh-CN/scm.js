@@ -1671,6 +1671,7 @@ export default {
     cover: '库存可售'
   },
   docNote: {
+    lineNotes: '商品备注',
     tab: '备注',
     tabCount: '备注 ({n})',
     add: '追加备注',
@@ -1725,6 +1726,8 @@ export default {
       scm_quotation: '销售报价',
       scm_sales: '销售订单',
       scm_delivery: '发货通知',
+      wms_in: '仓库入库单',
+      wms_out: '仓库出库单',
       scm_salesOut: '销售出库',
       scm_salesReturn: '销售退货',
       scm_purchase: '采购订单',

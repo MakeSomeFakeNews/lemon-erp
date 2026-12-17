@@ -24,6 +24,10 @@ import com.lemon.erp.modules.scm.model.DocNoteTarget.Subject;
 import com.lemon.erp.modules.scm.model.OrderKind;
 import com.lemon.erp.modules.scm.model.ScmConstants;
 import com.lemon.erp.modules.scm.model.TradeKind;
+import com.lemon.erp.modules.wms.entity.WmsStockDoc;
+import com.lemon.erp.modules.wms.model.StockBizType;
+import com.lemon.erp.modules.wms.model.WmsConstants;
+import com.lemon.erp.modules.wms.service.WmsStockDocService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -50,6 +54,7 @@ public class ScmDocNoteTargets implements DocNoteTargetProvider {
     private static final DataPermissionRule QUOTATION_RULE = new DataPermissionRule("scm_quotation", "dept_id", "create_by");
     private static final DataPermissionRule DELIVERY_RULE = new DataPermissionRule("scm_delivery", "dept_id", "create_by");
 
+    private final WmsStockDocService stockDocs;
     private final ScmCustomerMapper customerMapper;
     private final ScmOrderMapper orderMapper;
     private final ScmOrderItemMapper orderItemMapper;
@@ -81,7 +86,16 @@ public class ScmDocNoteTargets implements DocNoteTargetProvider {
             list.add(new DocNoteTarget(tradeCode(kind), kind.getLabelKey(), "scm:" + kind.getPath() + ":list", ScmConstants.TRADE_RULE,
                     id -> tradeDoc(id, kind), this::tradeLine));
         }
+        for (StockBizType kind : List.of(StockBizType.IN, StockBizType.OUT)) {
+            list.add(new DocNoteTarget("wms_" + kind.path(), kind.getLabelKey(), "wms:" + kind.path() + ":list",
+                    WmsConstants.STOCK_DOC_RULE, id -> stockDoc(id, kind), stockDocs::noteMaterial));
+        }
         return list;
+    }
+
+    private Subject stockDoc(long id, StockBizType kind) {
+        WmsStockDoc d = stockDocs.completedForNote(kind, id);
+        return d == null ? null : new Subject(d.getDocNo(), null, null, null, d.getDeptId(), d.getCreateBy());
     }
 
     private Subject customer(long id) {
