@@ -56,7 +56,7 @@ import java.util.stream.Collectors;
 public class WmsMaterialService {
 
     /** 记录变更历史的字段 */
-    private static final Map<String, String> CHANGE_FIELDS = ChangeLogger.fields("code", "物料编码", "name", "物料名称", "spec", "规格型号", "unit", "计量单位", "category", "分类", "brand", "品牌", "productType", "产品类型", "weight", "单位重量", // i18n-ignore 字段名写入变更记录
+    private static final Map<String, String> CHANGE_FIELDS = ChangeLogger.fields("code", "物料编码", "name", "物料名称", "spec", "规格型号", "unit", "计量单位", "category", "分类", "brand", "品牌", "productType", "产品类型", "weight", "单位重量", "volume", "单位体积", // i18n-ignore 字段名写入变更记录
             "batchEnabled", "批次管理", "serialEnabled", "序列号管理", "iqcRequired", "来料检验", "safetyStock", "安全库存", "maxStock", "库存上限", "alertMode", "库存预警方式", "reorderPoint", "再订货点", "reorderQty", "再订货量", "barcode", "条码", "defaultWarehouseId", "默认仓库", "refCost", "参考成本价", "costMethod", "计价方法", "remark", "备注", // i18n-ignore
             "retailPrice", "零售价", "wholesalePrice1", "批发价1", "wholesalePrice2", "批发价2", "wholesalePrice3", "批发价3", // i18n-ignore
             "wholesalePrice4", "批发价4", "wholesalePrice5", "批发价5", "wholesalePrice6", "批发价6", "wholesalePrice7", "批发价7", // i18n-ignore
@@ -214,13 +214,20 @@ public class WmsMaterialService {
                 .in(WmsMaterial::getId, ids.stream().distinct().limit(OPTION_LIMIT).toList()));
     }
 
+    /** 明细 Excel 按编码批量解析，范围与可选物料一致。 */
+    public List<WmsMaterial> optionsByCodes(List<String> codes) {
+        return codes.isEmpty() ? List.of() : materialMapper.selectList(optionQuery()
+                .eq(WmsMaterial::getStatus, EnableStatus.ENABLED).eq(WmsMaterial::getIsTemplate, 0)
+                .in(WmsMaterial::getCode, codes));
+    }
+
     /** 下拉返回的列 */
     private static LambdaQueryWrapper<WmsMaterial> optionQuery() {
         return Wrappers.<WmsMaterial>lambdaQuery()
                 .select(WmsMaterial::getId, WmsMaterial::getCode, WmsMaterial::getName, WmsMaterial::getSpec,
                         WmsMaterial::getUnit, WmsMaterial::getBatchEnabled, WmsMaterial::getSerialEnabled,
                         WmsMaterial::getBarcode, WmsMaterial::getDefaultWarehouseId, WmsMaterial::getDefaultLocationId,
-                        WmsMaterial::getImageUrl, WmsMaterial::getWeight);
+                        WmsMaterial::getImageUrl, WmsMaterial::getWeight, WmsMaterial::getVolume, WmsMaterial::getProductType);
     }
 
     /**
@@ -361,6 +368,7 @@ public class WmsMaterialService {
                 .set(WmsMaterial::getBrand, material.getBrand())
                 .set(WmsMaterial::getProductType, material.getProductType())
                 .set(WmsMaterial::getWeight, material.getWeight())
+                .set(WmsMaterial::getVolume, material.getVolume())
                 .set(WmsMaterial::getCategory, material.getCategory())
                 .set(WmsMaterial::getRetailPrice, material.getRetailPrice())
                 .set(WmsMaterial::getWholesalePrice1, material.getWholesalePrice1())

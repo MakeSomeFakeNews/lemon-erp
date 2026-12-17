@@ -13,10 +13,12 @@
       </a-space>
     </div>
 
+    <DocLineTools :key="layoutKey" ref="lineTools" :storage-key="layoutKey" :columns="columns" :items="form.items"
+      :append="direct ? appendImport : undefined" :pricing="direct && !priceLocked" :refresh="direct ? fillPrices : undefined" />
     <LineItemsTable
       class="items-table"
       :items="form.items"
-      :columns="columns"
+      :columns="lineTools?.columns || columns"
       :empty-text="direct ? $t('scm.trade.emptyDirect') : form.orderId ? $t('scm.trade.noItems', { action: conf.action }) : $t('scm.trade.selectOrderFirst')"
     >
       <template #header="{ column }">
@@ -155,6 +157,7 @@
 </template>
 
 <script setup>
+import DocLineTools from '@/components/common/DocLineTools.vue'
 import { computed, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
@@ -214,6 +217,14 @@ function applyAllTaxRate(rate) {
 }
 const addRow = (extra) => lines.addRow(extra)
 
+const lineTools = ref()
+const layoutKey = computed(() => ['trade-lines', props.kind, props.direct ? 'direct' : 'order', props.lineWarehouse ? 'multi' : 'single'].join('-'))
+function appendImport(m) {
+  addRow({ materialId: m.id })
+  const item = props.form.items.at(-1)
+  applyMaterial(item, { ...m, label: [m.code, m.name, m.spec].filter(Boolean).join(' ') }, false)
+  return item
+}
 const columns = computed(() => {
   const c = conf.value
   return [
@@ -300,7 +311,7 @@ function splitRow(row) {
 }
 
 // ---------------------------------------------------------------- 直接开单：商品、默认价、价格参考
-function applyMaterial(row, m) {
+function applyMaterial(row, m, fetchPrice = true) {
   Object.assign(row, {
     materialLabel: m.label,
     materialCode: m.code,
@@ -314,7 +325,7 @@ function applyMaterial(row, m) {
     batchNo: undefined
   })
   clearSlot(row)
-  fillPrices([row])
+  if (fetchPrice) fillPrices([row])
 }
 
 /** 按往来单位、日期带出默认价（只覆盖没有手工改过的单价） */

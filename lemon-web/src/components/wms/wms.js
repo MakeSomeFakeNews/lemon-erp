@@ -250,3 +250,20 @@ export const pickItem = (i, withCost) => ({
   remark: i.remark || null
 })
 
+
+/** 选择物料与导入入库明细共用的物料字段。 */
+export function setInboundMaterial(row, material) {
+  Object.assign(row, {
+    materialLabel: material.label,
+    materialCode: material.code,
+    materialName: material.name,
+    spec: material.spec,
+    unit: material.unit,
+    batchEnabled: material.batchEnabled,
+    serialEnabled: material.serialEnabled,
+    defaultWarehouseId: material.defaultWarehouseId,
+    defaultLocationId: material.defaultLocationId
+  })
+  if (material.batchEnabled !== 1) Object.assign(row, { batchNo: undefined, productionDate: null, expiryDate: null })
+  if (material.serialEnabled !== 1) row.serialNos = undefined
+}

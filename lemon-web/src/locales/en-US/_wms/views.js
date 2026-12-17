@@ -293,6 +293,8 @@ export default {
     barcodeTip: 'Scan to select the material; alternate units can have their own barcodes',
     productType: 'Product Type',
     weight: 'Unit Weight',
+    volume: 'Unit volume',
+    volumeTip: 'Volume per base unit for shipment estimates',
     weightTip: 'Weight (kg) per base unit; document lines use it to show line weight and total weight',
     refCost: 'Reference Cost',
     refCostTip: 'Per base unit; used when there is no actual cost',

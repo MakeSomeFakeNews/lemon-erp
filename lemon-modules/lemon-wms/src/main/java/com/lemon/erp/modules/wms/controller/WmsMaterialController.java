@@ -70,6 +70,12 @@ public class WmsMaterialController {
         return R.ok(ids != null && !ids.isEmpty() ? materialService.optionsByIds(ids) : materialService.options(keyword, current, size));
     }
 
+    @PostMapping("/options/codes")
+    public R<List<WmsMaterial>> optionsByCodes(@RequestBody List<String> codes) {
+        if (codes.size() > 500) throw new com.lemon.erp.common.exception.BizException("wms.error.importMaterialCount");
+        return R.ok(materialService.optionsByCodes(codes));
+    }
+
     /** 扫码：物料条码、包装条码或物料编码 → {material, unit, ratio}，找不到时为空 */
     @GetMapping("/barcode")
     public R<BarcodeMatch> byBarcode(@RequestParam String code) {

@@ -104,6 +104,7 @@
               <DictTag type="wms_product_type" :value="record.productType" />
             </template>
             <template v-else-if="column.key === 'weight'">{{ qty(record.weight, 6) }}</template>
+            <template v-else-if="column.key === 'volume'">{{ qty(record.volume, 6) }}</template>
             <template v-else-if="column.priceLevel != null">{{ record[column.key] == null ? '-' : price(record[column.key]) }}</template>
             <template v-else-if="column.key === 'tracking'">
               <a-tag v-if="record.batchEnabled === 1" color="blue" :bordered="false">{{ $t('wms.common.batch') }}</a-tag>
@@ -207,6 +208,11 @@
             <a-col :xs="24" :sm="colSpan">
               <a-form-item :label="$t('wms.material.weight')" name="weight" :extra="$t('wms.material.weightTip')">
                 <a-input-number v-model:value="form.weight" :min="0" :precision="6" addon-after="kg" class="full" :placeholder="$t('wms.common.optional')" :disabled="basicReadonly" />
+              </a-form-item>
+            </a-col>
+            <a-col :xs="24" :sm="colSpan">
+              <a-form-item :label="$t('wms.material.volume')" name="volume" :extra="$t('wms.material.volumeTip')">
+                <a-input-number v-model:value="form.volume" :min="0" :precision="6" addon-after="m³" class="full" :placeholder="$t('wms.common.optional')" :disabled="basicReadonly" />
               </a-form-item>
             </a-col>
             <a-col :xs="24" :sm="colSpan">
@@ -621,6 +627,7 @@ const importColumns = computed(() => [
   { title: t('pricing.goods.brand'), key: 'brand', dict: 'wms_material_brand' },
   { title: t('wms.material.productType'), key: 'productType', dict: 'wms_product_type' },
   { title: t('wms.material.weight') + ' (kg)', key: 'weight', type: 'number' },
+  { title: t('wms.material.volume') + ' (m³)', key: 'volume', type: 'number' },
   { title: t('wms.material.batchManaged'), key: 'batchEnabled', type: 'bool' },
   { title: t('wms.material.serialManaged'), key: 'serialEnabled', type: 'bool' },
   { title: t('wms.material.iqc'), key: 'iqcRequired', type: 'bool' },
@@ -639,6 +646,7 @@ const columns = [
   { title: t('pricing.goods.brand'), key: 'brand', width: 100, dict: 'wms_material_brand' },
   { title: t('wms.material.productType'), key: 'productType', width: 100, dict: 'wms_product_type' },
   { title: t('wms.material.weight') + ' (kg)', key: 'weight', dataIndex: 'weight', width: 110, align: 'right' },
+  { title: t('wms.material.volume') + ' (m³)', key: 'volume', dataIndex: 'volume', width: 110, align: 'right' },
   ...PRICE_FIELDS.map((key, level) => ({ title: key, key, dataIndex: key, priceLevel: level, width: 100, align: 'right' })),
   { title: t('wms.material.tracking'), key: 'tracking', width: 120 },
   { title: t('wms.material.supplyType'), key: 'supplyType', width: 110 },
@@ -717,6 +725,7 @@ const MATERIAL_FIELDS = [
   'brand',
   'productType',
   'weight',
+  'volume',
   ...PRICE_FIELDS,
   'batchEnabled',
   'serialEnabled',
@@ -746,6 +755,7 @@ const drawerOptions = cf.wrap({
     brand: undefined,
     productType: undefined,
     weight: null,
+    volume: null,
     ...Object.fromEntries(PRICE_FIELDS.map((k) => [k, null])),
     batchEnabled: 0,
     serialEnabled: 0,
@@ -776,7 +786,7 @@ const drawerOptions = cf.wrap({
     const [m, p] = await Promise.all([getMaterial(record.id), canEditPlan.value ? getMaterialPlan(record.id) : null])
     const form = { ...m, safetyStock: num(m.safetyStock), maxStock: num(m.maxStock), alertMode: m.alertMode || StockAlertMode.TOTAL,
       warehouseLimits: (m.warehouseLimits || []).map((r) => ({ key: rowKey(), warehouseId: r.warehouseId, minQty: num(r.minQty), maxQty: num(r.maxQty) })),
-      reorderPoint: num(m.reorderPoint), reorderQty: num(m.reorderQty), refCost: num(m.refCost), weight: num(m.weight), barcode: m.barcode || '' }
+      reorderPoint: num(m.reorderPoint), reorderQty: num(m.reorderQty), refCost: num(m.refCost), weight: num(m.weight), volume: num(m.volume), barcode: m.barcode || '' }
     PRICE_FIELDS.forEach((k) => (form[k] = num(m[k])))
     if (p) {
       Object.assign(form, {
@@ -823,6 +833,7 @@ const drawerOptions = cf.wrap({
       brand: f.brand || null,
       productType: f.productType || null,
       weight: f.weight ?? null,
+      volume: f.volume ?? null,
       barcode: f.barcode?.trim() || null,
       defaultLocationId: f.defaultWarehouseId ? f.defaultLocationId || null : null
     },

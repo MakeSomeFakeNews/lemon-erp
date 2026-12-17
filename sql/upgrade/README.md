@@ -51,6 +51,7 @@
 | `20261215_table_settings.sql` | 列表自定义（issue #160）：个人的列表设置（隐藏列、列宽、列顺序、自定义视图）保存到服务端 `sys_user_setting`（设置项标识 `table:页面标识`），设置项标识 `setting_key` 加长到 64 个字符。只修改列定义，与其他脚本没有依赖 |
 | `20261216_file_storage.sql` | 多种文件存储方式：新表 `sys_storage_config`（存储配置，S3 兼容对象存储，平台级）；附件所在的存储 `sys_attachment.storage_id`（为空表示本地磁盘，已有附件不变）；菜单「系统管理 → 存储配置」（356，`sys:storage:list`，按钮 3560「存储新增」`sys:storage:add`、3561「存储修改」`sys:storage:edit`、3562「存储删除」`sys:storage:remove`、3563「迁移本地文件」`sys:storage:migrate`），平台专属，只有超级管理员使用。没有存储配置时仍使用本地磁盘。与其他脚本没有依赖。升级后清空「用户权限」缓存（`login:perms:*`） |
 | `20261217_ledger_note.sql` | 往来对账逐笔核对备注、对账快照字段及编辑权限（3480），升级后清空用户权限缓存 |
+| `20261217_material_volume.sql` | 物料单位体积（m³），未维护时为空，用于出入库运输估算 |
 
 之后的变更按 `YYYYMMDD_名称.sql`（变更当天的日期）新增，并在上表中登记。
 
