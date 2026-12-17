@@ -35,6 +35,7 @@
             <a-button v-perm="`scm:${kind}:add`" type="primary" @click="tradeForm.openCreate()">
               <template #icon><PlusOutlined /></template>{{ $t('scm.trade.addKind', { kind: conf.label }) }}
             </a-button>
+            <a-button v-if="canCheckout" @click="tradeForm.openCreate(null, true)">{{ t('fin.pos.title') }}</a-button>
           </TableToolbar>
 
           <a-table
@@ -114,6 +115,7 @@
 
 <script setup>
 import { useQuickCreate } from '@/composables/useQuickCreate'
+import { useUserStore } from '@/store/user'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CarOutlined, PlusOutlined } from '@ant-design/icons-vue'
@@ -200,7 +202,14 @@ const { list, loading, size, pagination, load, search, onTableChange, exportAll,
 const { checked, visibleColumns, scrollX } = useColumns(columns, `scm-${props.kind}`, { sorter })
 
 // ---------------------------------------------------------------- 草稿
-const { rules: bizRules } = useBizRules({ 'scm.tradeDoc.draft': false })
+const { rules: bizRules } = useBizRules({
+  'scm.tradeDoc.draft': false, 'scm.directDoc.enabled': true, 'fin.settlement.draft': false
+})
+const user = useUserStore()
+const canCheckout = computed(() => props.kind === 'salesOut' && bizRules['scm.directDoc.enabled']
+  && ['scm:salesOut:add', 'fin:receipt:list', 'fin:receipt:add'].every((perm) => user.hasPerm(perm))
+  && (!bizRules['scm.tradeDoc.draft'] || user.hasPerm('scm:salesOut:post'))
+  && (!bizRules['fin.settlement.draft'] || user.hasPerm('fin:receipt:confirm')))
 const tab = ref(route.query.tab === 'draft' ? 'draft' : 'doc')
 const draftTable = ref()
 const draftTotal = ref(0)
