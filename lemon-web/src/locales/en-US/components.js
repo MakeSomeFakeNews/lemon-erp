@@ -1,5 +1,24 @@
 /** 公共组件、组合式函数和工具 */
 export default {
+  lines: {
+    sort: 'Sort',
+    weight: 'Weight (kg)',
+    volume: 'Volume (m³)',
+    volumeTotal: 'Total volume {n} m³',
+    missing: 'Volume missing on {n} lines, excluded',
+    import: 'Import lines',
+    export: 'Export lines',
+    sheet: 'Document items',
+    line: 'Line number',
+    code: 'Material code',
+    appendHint: 'Leave the line number blank to append. To update a line, match its number and material code. Only quantities and editable prices are imported. Verify batches, locations and serials in the form. Other lines stay unchanged.',
+    updateHint: 'Select lines first, then export and edit quantities. Keep the current line numbers and material codes. Gifts are excluded.',
+    limit: 'Maximum 500 lines',
+    lineRequired: 'Select items first and keep exported line numbers',
+    mismatch: 'Unknown or disabled material, wrong line, duplicate line or gift',
+    badQty: 'Enter a positive quantity with up to 4 decimals, or an integer for serialized items',
+    badPrice: 'Use a nonnegative price with up to 4 decimals'
+  },
   im: {
     dingtalk: 'DingTalk',
     dingtalkShort: 'D',

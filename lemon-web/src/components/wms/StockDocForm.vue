@@ -89,11 +89,13 @@
         </a-space>
       </div>
 
+      <DocLineTools v-if="kind !== 'transfer'" :key="layoutKey" ref="lineTools" :storage-key="layoutKey" :columns="columns"
+        :items="form.items" :append="kind === 'in' ? appendImport : undefined" show-weight />
       <a-table
         row-key="key"
         size="small"
         class="items-table"
-        :columns="columns"
+        :columns="lineTools?.columns || columns"
         :data-source="form.items"
         :pagination="false"
         :scroll="{ x: scrollX }"
@@ -185,6 +187,7 @@
 </template>
 
 <script setup>
+import DocLineTools from '@/components/common/DocLineTools.vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Modal, message } from 'ant-design-vue'
@@ -204,7 +207,7 @@ import { useFormDrawer } from '@/composables/useFormDrawer'
 import { useUserStore } from '@/store/user'
 import { toOptions } from '@/utils/dict'
 import { DOC_KINDS, availableQty, docTypeOptions, fillPutaway, formatQty, ioCategoryDict, locationText, rowKey, today } from './wms'
-import { TRANSFER_PRICE_KEYS, docFormColumns, pickItem, toRow, transferForm, transferPayload } from './wms'
+import { setInboundMaterial, TRANSFER_PRICE_KEYS, docFormColumns, pickItem, toRow, transferForm, transferPayload } from './wms'
 
 import { StockInType, TransferPricing } from '@/constants/enums'
 /**
@@ -240,7 +243,16 @@ const columns = computed(() => [
   ...docFormColumns(props.kind, { cost: showCost.value, transferPrice: props.kind === 'transfer' && canCost.value }),
   { title: '', key: 'action', width: 50, fixed: 'right' }
 ])
-const scrollX = computed(() => columns.value.reduce((sum, c) => sum + c.width, 0))
+const layoutKey = computed(() => 'stock-lines-' + props.kind + (showCost.value ? '-cost' : ''))
+const lineTools = ref()
+function appendImport(m) {
+  addRow()
+  const item = form.value.items.at(-1)
+  item.materialId = m.id
+  applyMaterial(item, { ...m, label: [m.code, m.name, m.spec].filter(Boolean).join(' ') }, false)
+  return item
+}
+const scrollX = computed(() => (lineTools.value?.columns || columns.value).reduce((sum, c) => sum + c.width, 0))
 
 const requiredRule = (msg) => [{ required: true, message: msg }]
 const rules = computed(() => ({
@@ -335,24 +347,12 @@ function addRow() {
 }
 
 /** 入库选择物料后，按物料的管理方式清理批次、序列号 */
-function applyMaterial(row, material) {
-  Object.assign(row, {
-    materialLabel: material.label,
-    materialCode: material.code,
-    materialName: material.name,
-    spec: material.spec,
-    unit: material.unit,
-    batchEnabled: material.batchEnabled,
-    serialEnabled: material.serialEnabled,
-    defaultWarehouseId: material.defaultWarehouseId,
-    defaultLocationId: material.defaultLocationId
-  })
-  if (material.batchEnabled !== 1) Object.assign(row, { batchNo: undefined, productionDate: null, expiryDate: null })
-  if (material.serialEnabled !== 1) row.serialNos = undefined
+function applyMaterial(row, material, fetchCost = true) {
+  setInboundMaterial(row, material)
   applyDefaultLocation(row)
   // 成本价默认当前均价（可修改）；均价只给有「查看成本金额」权限的人，其他人不填时按确认时的均价
   if (showCost.value) row.costPrice = null
-  if (showCost.value && userStore.hasPerm('wms:stock:cost')) {
+  if (fetchCost && showCost.value && userStore.hasPerm('wms:stock:cost')) {
     unitCosts([material.id]).then((m) => {
       if (row.materialId === material.id && row.costPrice == null && m[material.id] != null) row.costPrice = Number(m[material.id])
     })

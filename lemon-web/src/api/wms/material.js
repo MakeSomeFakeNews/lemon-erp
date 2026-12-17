@@ -14,6 +14,7 @@ export const deleteMaterial = (id) => request.delete(`/wms/material/${ids(id)}`)
  * 物料下拉：启用的物料按关键字（编码、名称、规格、条码、拼音首字母、去掉分隔符的缩写）分页搜索；
  * page：{ current, size }（每页最多 50，默认 20）
  */
+export const materialsByCodes = (codes) => request.post('/wms/material/options/codes', codes)
 export const materialOptions = (keyword, page) => request.get('/wms/material/options', { params: { keyword, ...page } })
 /** 按 ID 取物料（含停用的），下拉回显已选的值 */
 export const materialsByIds = batchByIds((idList) => request.get('/wms/material/options', { params: { ids: ids(idList) } }))

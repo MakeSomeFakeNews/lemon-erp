@@ -891,6 +891,7 @@ CREATE TABLE wms_material (
     category       VARCHAR(64)            DEFAULT NULL COMMENT '分类编码(wms_material_category.code，多级分类)',
     brand          VARCHAR(64)            DEFAULT NULL COMMENT '品牌(业务字典 wms_material_brand)',
     product_type   VARCHAR(32)            DEFAULT NULL COMMENT '产品类型(业务字典 wms_product_type)',
+    volume         DECIMAL(18, 6)         DEFAULT NULL COMMENT '单位体积（立方米 / 基本单位）',
     weight         DECIMAL(18, 6)         DEFAULT NULL COMMENT '单位重量（千克 / 基本单位），单据按 数量 × 单位重量 计算重量',
     batch_enabled  TINYINT       NOT NULL DEFAULT 0 COMMENT '是否启用批次管理 1是 0否',
     serial_enabled TINYINT       NOT NULL DEFAULT 0 COMMENT '是否启用序列号管理 1是 0否',

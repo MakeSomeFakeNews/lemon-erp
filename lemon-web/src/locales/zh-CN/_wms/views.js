@@ -293,6 +293,8 @@ export default {
     barcodeTip: '扫码选择物料；辅助单位可单独设置条码',
     productType: '产品类型',
     weight: '单位重量',
+    volume: '单位体积',
+    volumeTip: '基本单位的体积，用于估算运输空间',
     weightTip: '每个基本单位的重量（千克），单据明细据此带出重量、合计总重',
     refCost: '参考成本价',
     refCostTip: '按基本单位，没有实际成本时参考使用',

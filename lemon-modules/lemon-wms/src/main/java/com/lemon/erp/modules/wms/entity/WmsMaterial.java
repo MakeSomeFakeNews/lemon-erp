@@ -62,6 +62,11 @@ public class WmsMaterial extends BaseEntity implements Searchable {
     @Digits(integer = 12, fraction = 6, message = "{wms.valid.weightDigits}")
     private BigDecimal weight;
 
+    /** 基本单位体积（立方米），用于运输估算 */
+    @DecimalMin(value = "0", message = "{wms.valid.volumeRange}")
+    @Digits(integer = 12, fraction = 6, message = "{wms.valid.volumeRange}")
+    private BigDecimal volume;
+
     /** 是否启用批次管理：出入库必须填写批次号。产生库存业务后不能修改 */
     private Integer batchEnabled;
 

@@ -1,5 +1,24 @@
 /** 公共组件、组合式函数和工具 */
 export default {
+  lines: {
+    sort: '排序',
+    weight: '重量 (kg)',
+    volume: '体积 (m³)',
+    volumeTotal: '合计体积 {n} m³',
+    missing: '{n} 行未维护体积，未计入',
+    import: '导入明细',
+    export: '导出明细',
+    sheet: '商品明细',
+    line: '行号',
+    code: '物料编码',
+    appendHint: '行号留空新增，填写行号时必须匹配当前行物料编码。仅导入数量和可修改的单价。批次、库位、序列号请在表单中核对。不会删除未列出的行。',
+    updateHint: '先在单据中选好明细，再导出修改数量。行号和物料编码必须与当前行一致，赠品不导入。',
+    limit: '明细不能超过 500 行',
+    lineRequired: '请先选好明细，导出后保留行号',
+    mismatch: '编码不存在、已停用或与当前行不一致，或行号重复、指向赠品',
+    badQty: '数量必须大于零且最多四位小数，序列号物料须为整数',
+    badPrice: '单价不能为负，最多四位小数'
+  },
   im: {
     dingtalk: '钉钉',
     dingtalkShort: '钉',
