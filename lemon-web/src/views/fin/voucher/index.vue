@@ -102,6 +102,7 @@
 </template>
 
 <script setup>
+import { useQuickCreate } from '@/composables/useQuickCreate'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DownOutlined, PlusOutlined } from '@ant-design/icons-vue'
@@ -212,6 +213,8 @@ function onSaved(id) {
   if (detailOpen.value && (!id || id === detailId.value)) detailRef.value?.reload()
   else if (id) openDetail({ id })
 }
+
+useQuickCreate(`fin:voucher:add`, () => form.value.openCreate())
 </script>
 
 <style scoped>

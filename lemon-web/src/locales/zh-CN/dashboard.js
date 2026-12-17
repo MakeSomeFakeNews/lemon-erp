@@ -1,4 +1,6 @@
 export default {
+  create: '新建单据',
+  findDoc: '搜索单据名称，回车打开第一项',
   hello: '{greeting}，{name}',
   vsLastMonth: '较上月同期',
   modules: '功能导航',

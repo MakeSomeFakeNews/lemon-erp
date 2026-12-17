@@ -113,6 +113,7 @@
 </template>
 
 <script setup>
+import { useQuickCreate } from '@/composables/useQuickCreate'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { CarOutlined, PlusOutlined } from '@ant-design/icons-vue'
@@ -249,6 +250,8 @@ function openDetail(record) {
 }
 
 const createShipment = (record) => router.push({ path: '/scm/shipment', query: { tradeDocId: record.id } })
+
+useQuickCreate(`scm:${props.kind}:add`, () => tradeForm.value.openCreate())
 </script>
 
 <style scoped>

@@ -280,6 +280,10 @@ export default {
     download: '下载 PDF'
   },
   template: {
+    undoEdit: '撤销',
+    redoEdit: '重做',
+    discardEdit: '还原已保存的配置',
+    moveField: '拖动调整顺序',
     title: '打印模板',
     labels: '标签',
     companyFrom: '单据抬头的公司名称取自',

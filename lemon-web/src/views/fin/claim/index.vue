@@ -185,6 +185,7 @@
 </template>
 
 <script setup>
+import { useQuickCreate } from '@/composables/useQuickCreate'
 import { computed, h, onMounted, reactive, ref, watch } from 'vue'
 import { Modal, message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
@@ -430,6 +431,8 @@ function openVoucher(id) {
   voucherId.value = id
   voucherOpen.value = true
 }
+
+useQuickCreate(`fin:claim:add`, () => drawer.openCreate())
 </script>
 
 <style scoped>

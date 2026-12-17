@@ -56,6 +56,11 @@
               <a-button v-perm="'sys:printTemplate:edit'" type="primary" :loading="saving" :disabled="!dirty" @click="save">{{ $t('common.action.save') }}</a-button>
             </div>
 
+            <a-space class="history" wrap>
+              <a-button size="small" :disabled="!past.length" @click="restore(past, future)">{{ t('print.template.undoEdit') }}</a-button>
+              <a-button size="small" :disabled="!future.length" @click="restore(future, past)">{{ t('print.template.redoEdit') }}</a-button>
+              <a-button size="small" :disabled="!dirty" @click="restoreSaved">{{ t('print.template.discardEdit') }}</a-button>
+            </a-space>
             <FormatBar :model-value="currentFormat?.id" :type-key="current" :formats="keyFormats" @update:model-value="selectFormat" @changed="onFormatsChanged" />
 
             <BasicSettings :config="config" :type="type" />
@@ -84,7 +89,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import { BarcodeOutlined, FileTextOutlined, UndoOutlined } from '@ant-design/icons-vue'
@@ -138,7 +143,32 @@ const custom = computed(() => !!saved.value?.jrxml)
 const currentPayload = computed(() => config.value && toPayload(config.value))
 const dirty = computed(() => JSON.stringify(currentPayload.value) !== snapshot.value)
 
+// 只跟踪当前格式的表单值，不回滚 JRXML、底图文件或服务端保存记录。
+const past = ref([])
+const future = ref([])
+let previous
+function restore(from, to) {
+  if (!from.length) return
+  to.push(JSON.stringify(config.value))
+  previous = from.pop()
+  config.value = JSON.parse(previous)
+}
+function restoreSaved() {
+  config.value = buildConfig(type.value, saved.value)
+}
+watch(() => JSON.stringify(config.value), (value) => {
+  if (previous && previous !== value && config.value) {
+    past.value.push(previous)
+    if (past.value.length > 50) past.value.shift()
+    future.value = []
+  }
+  previous = value
+})
+
 function select(key, fid = undefined) {
+  past.value = []
+  future.value = []
+  previous = undefined
   current.value = key
   formatId.value = fid
   if (isLabel(key)) {
@@ -272,6 +302,7 @@ onMounted(async () => {
   flex: none;
   padding-right: 8px;
 }
+.history { margin-bottom: 10px; }
 .editor-head {
   display: flex;
   align-items: center;
