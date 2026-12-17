@@ -1163,3 +1163,9 @@ lemon-erp
    - 需要按部门隔离的数据：表里加 `dept_id`、`create_by`，查询方法加 `@DataPermission`。
    - 新建的表加 `tenant_id`（见「SaaS 多租户」），新租户需要的基础数据实现 `TenantInitializer`，并在模块的 `TenantDataCleaner` 中声明账套初始化时的处理方式（见「平台功能」中的「账套初始化」）。
 3. **配置权限**：在「菜单管理」里新增目录、菜单（组件路径填 `order/xxx/index`）和按钮权限，再到「角色管理」里分配给角色。
+
+## 微信交流群
+
+用微信扫码加入柠檬ERP 交流群。若二维码已过期，可添加微信 **ZHZYM23** 联系入群。
+
+<img src="wechat-group.png" width="311" alt="柠檬ERP 微信交流群二维码" />
