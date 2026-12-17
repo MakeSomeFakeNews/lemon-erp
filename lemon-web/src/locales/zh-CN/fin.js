@@ -1717,6 +1717,12 @@ export default {
     taxpayerOnly: '仅{type}'
   },
   partnerStatement: {
+    reconcileNote: '核对备注',
+    addNote: '添加备注',
+    shared: '对外展示',
+    private: '仅内部',
+    shareNote: '允许在打印、导出和新生成的对账单中对外展示',
+    noteHint: '默认仅供内部核对。勾选后，对方可在新生成并发送的对账单中查看适用的备注。清空后保存可移除备注。已生成的对账单不会改变。',
     netting: '应收应付对冲',
     arKind: '客户（应收）',
     apKind: '供应商（应付）',

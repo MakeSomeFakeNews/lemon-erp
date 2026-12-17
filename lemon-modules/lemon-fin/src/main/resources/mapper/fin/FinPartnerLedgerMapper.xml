@@ -2,6 +2,28 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.lemon.erp.modules.fin.mapper.FinPartnerLedgerMapper">
 
+    <!-- 只允许当前租户、对应方向的有效流水。对冲单有客户和供应商两侧，分别留备注。 -->
+    <select id="lockNoteSource" resultType="java.lang.Long">
+        SELECT id FROM
+        <choose>
+            <when test="n.type.name() == 'BILL'">fin_bill WHERE kind = #{n.kind}</when>
+            <when test="n.type.name() == 'SETTLEMENT'">fin_settlement WHERE kind = #{settle} AND status = 'APPROVED'</when>
+            <when test="n.type.name() == 'ADVANCE'">fin_advance WHERE kind = #{settle}</when>
+            <otherwise>fin_netting WHERE 1 = 1</otherwise>
+        </choose>
+        AND id = #{n.docId} FOR UPDATE
+    </select>
+
+    <insert id="insertNote">
+        INSERT INTO fin_ledger_note (kind, doc_type, doc_id, content, external, revision, update_time)
+        VALUES (#{n.kind}, #{n.type}, #{n.docId}, #{n.content}, #{n.external}, 1, NOW())
+    </insert>
+
+    <update id="updateNote">
+        UPDATE fin_ledger_note SET content = #{n.content}, external = #{n.external}, revision = revision + 1, update_time = NOW()
+        WHERE kind = #{n.kind} AND doc_type = #{n.type} AND doc_id = #{n.docId} AND revision = #{n.revision}
+    </update>
+
     <select id="sumBillsBefore" resultType="java.math.BigDecimal">
         SELECT COALESCE(SUM(amount), 0) FROM fin_bill
         WHERE kind = #{billKind} AND partner_id = #{partnerId} AND bill_date &lt; #{date}
@@ -75,13 +97,16 @@
          分页时每页的余额 = 期初 + running，不依赖之前的页（窗口函数在 LIMIT 之前计算，MySQL 8 与 H2 都支持） -->
     <select id="selectFlows" resultType="com.lemon.erp.modules.fin.dto.FinAnalysis$LedgerRow">
         SELECT f.biz_date AS "bizDate", f.type AS "type", f.doc_no AS "docNo", f.source_type AS "sourceType", f.source_no AS "sourceNo",
-               f.remark AS "remark", f.linked AS "linkedAp",
+               f.remark AS "remark", f.linked AS "linkedAp", f.id AS "docId",
+               ln.content AS "note", ln.external AS "external", ln.revision AS "revision",
                CASE WHEN f.up = 1 THEN f.amount END AS "increase",
                CASE WHEN f.up = 1 THEN NULL ELSE f.amount END AS "decrease",
                CASE WHEN f.discount &lt;&gt; 0 THEN f.discount END AS "discount",
                SUM(CASE WHEN f.up = 1 THEN f.amount ELSE 0 - f.amount END)
                    OVER (ORDER BY f.biz_date, f.linked, f.seq, f.id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS "running"
         FROM (<include refid="flows"/>) f
+        LEFT JOIN fin_ledger_note ln ON ln.doc_type = f.type AND ln.doc_id = f.id
+            AND ln.kind = CASE WHEN f.linked = 1 THEN 'AP' ELSE #{q.billKind} END
         ORDER BY f.biz_date, f.linked, f.seq, f.id
     </select>
 

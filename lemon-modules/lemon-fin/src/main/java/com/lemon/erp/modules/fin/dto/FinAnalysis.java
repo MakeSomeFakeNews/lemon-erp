@@ -4,6 +4,10 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.lemon.erp.modules.fin.model.BillKind;
 import com.lemon.erp.modules.fin.model.PartnerLedgerType;
 import com.lemon.erp.modules.fin.model.SettleKind;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.math.BigDecimal;
@@ -253,6 +257,10 @@ public final class FinAnalysis {
      */
     @Data
     public static class LedgerRow {
+        private Long docId;
+        private String note;
+        private boolean external;
+        private int revision;
         private LocalDate bizDate;
         private PartnerLedgerType type;
         private String docNo;
@@ -288,7 +296,11 @@ public final class FinAnalysis {
     public record StatementLine(LocalDate bizDate, PartnerLedgerType type, String docNo, String sourceType, String sourceNo,
                                 String remark, @JsonInclude(JsonInclude.Include.ALWAYS) BigDecimal increase,
                                 @JsonInclude(JsonInclude.Include.ALWAYS) BigDecimal decrease, BigDecimal discount, BigDecimal balance,
-                                boolean linkedAp) {
+                                boolean linkedAp, Long docId, String note, Boolean external, Integer revision) {
+    }
+
+    public record LedgerNote(@NotNull BillKind kind, @NotNull PartnerLedgerType type, @NotNull @Positive Long docId,
+                             @NotNull @Size(max = 500) String content, Boolean external, @PositiveOrZero Integer revision) {
     }
 
     /**

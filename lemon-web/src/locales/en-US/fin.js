@@ -1717,6 +1717,12 @@ export default {
     taxpayerOnly: '{type} only'
   },
   partnerStatement: {
+    reconcileNote: 'Reconciliation note',
+    addNote: 'Add note',
+    shared: 'Shared',
+    private: 'Internal',
+    shareNote: 'Include in printouts, exports and new statements',
+    noteHint: 'Internal by default. Shared notes are visible on applicable lines in new statements sent to the partner. Clear and save to remove. Existing statements will not change.',
     netting: 'AR/AP netting',
     arKind: 'Customer (Receivable)',
     apKind: 'Supplier (Payable)',

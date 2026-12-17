@@ -44,7 +44,7 @@
         :pagination="data ? pagination : false"
         :row-class-name="(r) => ([OPENING, CARRIED].includes(r.type) ? 'total-row' : '')"
         :locale="{ emptyText: partnerId ? $t('common.msg.noData') : kind === BillKind.AR ? $t('fin.partnerStatement.selectCustomerFirst') : $t('fin.partnerStatement.selectSupplierFirst') }"
-        :scroll="{ x: 1100, y: '100%' }"
+        :scroll="{ x: 1500, y: '100%' }"
         @change="onTableChange"
       >
         <template #bodyCell="{ column, record }">
@@ -56,6 +56,13 @@
                 <MessageOutlined /> {{ $t('scm.docNote.statementNotes', { n: notes[record.sourceNo].length }) }}
               </a>
             </div>
+          </template>
+          <template v-else-if="column.key === 'note' && record.docId">
+            <div class="note-content">{{ record.note }}</div>
+            <a-tag v-if="record.note" :color="record.external ? 'blue' : 'default'">
+              {{ $t(record.external ? 'fin.partnerStatement.shared' : 'fin.partnerStatement.private') }}
+            </a-tag>
+            <a v-if="canEditNote" @click="editNote(record)">{{ $t(record.note ? 'common.action.edit' : 'fin.partnerStatement.addNote') }}</a>
           </template>
           <template v-else-if="column.key === 'increase'">
             <span :class="{ neg: Number(record.increase) < 0 }">{{ moneyOrBlank(record.increase) }}</span>
@@ -75,12 +82,19 @@
               <a-table-summary-cell align="right">{{ formatMoney(data.increase) }}</a-table-summary-cell>
               <a-table-summary-cell align="right">{{ formatMoney(data.decrease) }}</a-table-summary-cell>
               <a-table-summary-cell align="right">{{ formatMoney(data.closing) }}</a-table-summary-cell>
-              <a-table-summary-cell />
+              <a-table-summary-cell :col-span="2" />
             </a-table-summary-row>
           </a-table-summary>
         </template>
       </a-table>
     </a-card>
+    <a-modal v-model:open="noteOpen" :title="t('fin.partnerStatement.reconcileNote') + ' · ' + noteNo" :confirm-loading="savingNote" @ok="saveNote">
+      <a-textarea v-model:value="note.content" :rows="4" :maxlength="500" show-count />
+      <a-checkbox v-model:checked="note.external" :disabled="!note.content.trim()" class="share-note">
+        {{ t('fin.partnerStatement.shareNote') }}
+      </a-checkbox>
+      <div class="sub-text">{{ t('fin.partnerStatement.noteHint') }}</div>
+    </a-modal>
     <TradeDocNotesModal ref="notesRef" />
   </div>
 </template>
@@ -94,7 +108,8 @@ import { DownloadOutlined, MessageOutlined, PrinterOutlined } from '@ant-design/
 import PartnerSelect from '@/components/scm/PartnerSelect.vue'
 import TradeDocNotesModal from '@/components/scm/TradeDocNotesModal.vue'
 import { tradeDocNotes } from '@/api/scm/docNote'
-import { partnerStatement } from '@/api/fin'
+import { message } from 'ant-design-vue'
+import { partnerStatement, saveLedgerNote } from '@/api/fin'
 import { formatMoney, moneyOrBlank } from '@/components/fin/fin'
 import {
   CARRIED, OPENING, exportLedger, ledgerColumns, ledgerLabels, ledgerPrintDoc, ledgerSourceText, ledgerTypeText, printField, withOpening
@@ -133,7 +148,38 @@ const pagination = reactive({
 })
 
 const labels = computed(() => ledgerLabels(kind.value))
-const columns = computed(() => ledgerColumns(labels.value))
+const columns = computed(() => [
+  ...ledgerColumns(labels.value),
+  { title: t('fin.partnerStatement.reconcileNote'), key: 'note', width: 230, fixed: 'right' }
+])
+const canEditNote = useUserStore().hasPerm('fin:partnerStatement:note')
+const noteOpen = ref(false)
+const savingNote = ref(false)
+const noteNo = ref('')
+const note = ref({ content: '' })
+
+function editNote(row) {
+  noteNo.value = row.docNo
+  note.value = {
+    kind: row.linkedAp ? BillKind.AP : kind.value, type: row.type, docId: row.docId,
+    revision: row.revision, content: row.note || '', external: !!row.external
+  }
+  noteOpen.value = true
+}
+
+async function saveNote() {
+  if (savingNote.value) return
+  savingNote.value = true
+  try {
+    await saveLedgerNote(note.value)
+    noteOpen.value = false
+    message.success(t('common.msg.operationSuccess'))
+    await load()
+  } finally {
+    savingNote.value = false
+  }
+}
+
 // 每页首行：第一页为期初余额，之后为承前页余额
 const rows = computed(() => {
   if (!data.value) return []
@@ -232,6 +278,13 @@ async function exportAll() {
 </script>
 
 <style scoped>
+.note-content {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.share-note {
+  margin: 16px 0 6px;
+}
 .filters {
   display: flex;
   flex-wrap: wrap;

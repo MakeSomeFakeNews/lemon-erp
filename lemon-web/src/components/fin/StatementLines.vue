@@ -1,5 +1,5 @@
 <template>
-  <a-table row-key="id" size="small" :columns="columns" :data-source="lines" :pagination="false" :scroll="{ x: 700 }">
+  <a-table row-key="id" size="small" :columns="columns" :data-source="lines" :pagination="false" :scroll="{ x: 980 }">
     <template #bodyCell="{ column, record }">
       <template v-if="column.key === 'source'">
         <DictTag type="fin_bill_source" :value="record.sourceType" />
@@ -14,7 +14,7 @@
       <a-table-summary-row>
         <a-table-summary-cell :col-span="3">{{ $t('fin.statementLines.totalCount', { n: lines.length }) }}</a-table-summary-cell>
         <a-table-summary-cell align="right"><b>¥{{ formatMoney(total) }}</b></a-table-summary-cell>
-        <a-table-summary-cell />
+        <a-table-summary-cell :col-span="2" />
       </a-table-summary-row>
     </template>
   </a-table>
@@ -35,7 +35,8 @@ const columns = [
   { title: t('fin.statementLines.billNo'), dataIndex: 'billNo', width: 170 },
   { title: t('fin.statementLines.source'), key: 'source', width: 240 },
   { title: t('fin.statementLines.amount'), key: 'amount', width: 140, align: 'right' },
-  { title: t('fin.statementLines.tax'), key: 'tax', width: 120, align: 'right' }
+  { title: t('fin.statementLines.tax'), key: 'tax', width: 120, align: 'right' },
+  { title: t('fin.partnerStatement.reconcileNote'), dataIndex: 'reconcileNote', width: 200 }
 ]
 const total = computed(() => props.lines.reduce((s, l) => s + Number(l.amount || 0), 0))
 </script>
