@@ -70,7 +70,9 @@ const loading = ref(false)
 const noteRef = ref()
 const detailRef = ref()
 
+let request = 0
 async function load() {
+  const seq = ++request
   if (!props.bizId) {
     list.value = []
     emit('count', 0)
@@ -78,17 +80,36 @@ async function load() {
   }
   loading.value = true
   try {
-    list.value = await listDocNote(props.bizType, props.bizId)
+    const rows = await listDocNote(props.bizType, props.bizId)
+    if (seq !== request) return
+    list.value = rows
     emit('count', list.value.length)
   } finally {
-    loading.value = false
+    if (seq === request) loading.value = false
   }
 }
-watch(() => [props.bizType, props.bizId], load, { immediate: true })
+watch(() => [props.bizType, props.bizId], () => {
+  list.value = []
+  load()
+}, { immediate: true })
 
 const remove = useAction(deleteDocNote, { successKey: 'common.msg.deleted', reload: () => load() })
 
-defineExpose({ reload: load })
+const byLine = computed(() => {
+  const map = new Map()
+  for (const n of list.value) {
+    if (!n.lineId) continue
+    if (!map.has(n.lineId)) map.set(n.lineId, [])
+    map.get(n.lineId).push(n)
+  }
+  return map
+})
+function openLine(lineId, note) {
+  if (note ? note.editable : canAdd.value) {
+    noteRef.value.open({ bizType: props.bizType, bizId: props.bizId, lines: props.lines, lineId, note })
+  }
+}
+defineExpose({ reload: load, byLine, openLine, canAdd })
 </script>
 
 <style scoped>

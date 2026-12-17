@@ -67,9 +67,9 @@ const forceIssue = ref(false)
 const form = ref({})
 
 const lineOptions = computed(() =>
-  lines.value.map((l) => ({
+  lines.value.map((l, i) => ({
     value: l.id,
-    label: [l.materialCode, l.materialName, l.spec].filter(Boolean).join(' ')
+    label: [i + 1, l.materialCode, l.materialName, l.spec, l.batchNo].filter(Boolean).join(' ')
   }))
 )
 
@@ -78,7 +78,7 @@ const rules = computed(() => ({
   issueType: form.value.asIssue ? [{ required: true, message: t('scm.docNote.issueTypeRequired') }] : []
 }))
 
-function show({ bizType, bizId, lines: docLines = [], note = null, issue = false }) {
+function show({ bizType, bizId, lines: docLines = [], lineId, note = null, issue = false }) {
   target.value = { bizType, bizId }
   lines.value = (docLines || []).filter((l) => l && l.id)
   editing.value = note
@@ -92,7 +92,7 @@ function show({ bizType, bizId, lines: docLines = [], note = null, issue = false
         assigneeId: note.assigneeId ?? undefined,
         assigneeName: note.assigneeName
       }
-    : { lineId: undefined, content: '', asIssue: issue, issueType: undefined, assigneeId: undefined }
+    : { lineId, content: '', asIssue: issue, issueType: undefined, assigneeId: undefined }
   open.value = true
 }
 

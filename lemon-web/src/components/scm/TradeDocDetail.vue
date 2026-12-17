@@ -76,6 +76,9 @@
               <div>{{ record.materialCode }} {{ record.materialName }}<a-tag v-if="record.gift === 1" color="green" :bordered="false" class="gift-tag">{{ $t('scm.trade.giftTag') }}</a-tag></div>
               <div class="sub-text">{{ record.spec }}</div>
             </template>
+            <template v-else-if="column.key === 'lineNotes'">
+              <LineNotes :panel="notesPanel" :line-id="record.id" />
+            </template>
             <template v-else-if="column.key === 'location'">{{ locationText(record.locationCode) }}</template>
             <template v-else-if="column.key === 'batchNo'">
               <span>{{ record.batchNo || '-' }}</span>
@@ -102,13 +105,14 @@
           </template>
         </a-table>
         <a-divider orientation="left">{{ $t('scm.docNote.tab') }}</a-divider>
-        <DocNotePanel :biz-type="`scm_${kind}`" :biz-id="docId" :lines="detail.items" />
+        <DocNotePanel ref="notesPanel" :biz-type="`scm_${kind}`" :biz-id="docId" :lines="detail.items" />
       </template>
     </a-spin>
   </SubPage>
 </template>
 
 <script setup>
+import LineNotes from '@/components/scm/LineNotes.vue'
 import SubPage from '@/components/SubPage.vue'
 import SerialTags from '@/components/wms/SerialTags.vue'
 import DocNotePanel from './DocNotePanel.vue'
@@ -150,9 +154,11 @@ const columns = computed(() => [
   { title: t('common.field.quantity'), key: 'qty', width: 100, align: 'right' },
   { title: t('scm.trade.taxPrice'), key: 'price', width: 130, align: 'right' },
   { title: t('scm.trade.totalAmount'), key: 'amount', width: 130, align: 'right' },
-  { title: t('scm.trade.serialNo'), key: 'serialNos', width: 240 }
+  { title: t('scm.trade.serialNo'), key: 'serialNos', width: 240 },
+  { title: t('scm.docNote.lineNotes'), key: 'lineNotes', width: 210 }
 ])
 
+const notesPanel = ref()
 const detail = ref()
 /** 本单分摊的整单优惠（退货为对应的原单优惠分摊）；明细显示优惠前的单价、金额，合计处扣减 */
 const discount = computed(() => Number(detail.value?.discountAmount) || 0)

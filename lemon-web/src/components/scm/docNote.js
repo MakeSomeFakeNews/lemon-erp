@@ -13,7 +13,9 @@ export const DOC_NOTE_TYPES = [
   'scm_salesReturn',
   'scm_purchase',
   'scm_purchaseIn',
-  'scm_purchaseReturn'
+  'scm_purchaseReturn',
+  'wms_in',
+  'wms_out'
 ]
 
 /** 单据类型 + 单据号（客户本身的事项只显示「客户」） */

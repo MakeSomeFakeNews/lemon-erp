@@ -105,6 +105,17 @@ public class WmsStockDocService {
         return PageResult.of(page);
     }
 
+    /** 完成后明细行 ID 固定，可作核对备注的关联目标。调用方按单据的数据权限读取。 */
+    public WmsStockDoc completedForNote(StockBizType kind, Long id) {
+        WmsStockDoc doc = docMapper.selectById(id);
+        return doc != null && doc.getKind() == kind && doc.getStatus() == DocStatus.DONE ? doc : null;
+    }
+
+    public Long noteMaterial(Long docId, Long lineId) {
+        WmsStockDocItem item = itemMapper.selectById(lineId);
+        return item != null && docId.equals(item.getDocId()) ? item.getMaterialId() : null;
+    }
+
     public WmsStockDoc detail(StockBizType kind, Long id) {
         getAccessible(kind, id);
         WmsStockDoc doc = docMapper.selectDetail(id);
