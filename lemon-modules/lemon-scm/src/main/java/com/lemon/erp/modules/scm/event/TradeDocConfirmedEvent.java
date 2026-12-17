@@ -1,6 +1,5 @@
 package com.lemon.erp.modules.scm.event;
 
-import com.lemon.erp.framework.finance.ExchangeRateProvider;
 import com.lemon.erp.modules.scm.model.TradeKind;
 
 import java.math.BigDecimal;
@@ -21,6 +20,6 @@ public record TradeDocConfirmedEvent(Long docId, TradeKind kind, String docNo, L
     /** 本位币单据 */
     public TradeDocConfirmedEvent(Long docId, TradeKind kind, String docNo, Long partnerId, LocalDate bizDate, BigDecimal totalAmount,
                                   BigDecimal taxAmount) {
-        this(docId, kind, docNo, partnerId, bizDate, totalAmount, taxAmount, ExchangeRateProvider.BASE, BigDecimal.ONE, totalAmount);
+        this(docId, kind, docNo, partnerId, bizDate, totalAmount, taxAmount, null, BigDecimal.ONE, totalAmount);
     }
 }

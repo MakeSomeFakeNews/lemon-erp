@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.fin.service;
 
+import com.lemon.erp.framework.finance.BaseCurrencyProvider;
 import com.lemon.erp.modules.fin.model.AccountRole;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -71,6 +72,7 @@ public class FinSettlementService {
     /** 付款审批（票据背书、开票生成的付款单也按此回调，见 FinNoteService） */
     static final ApprovalFlow PAYMENT_FLOW = new ApprovalFlow(PAYMENT_PROCESS_KEY, "fin_payment:");
 
+    private final BaseCurrencyProvider baseCurrency;
     private final FinSettlementMapper settlementMapper;
     private final FinSettlementItemMapper itemMapper;
     private final FinBillMapper billMapper;
@@ -234,12 +236,12 @@ public class FinSettlementService {
         Map<Long, FinBill> bills = billMapper.selectByIds(req.items().stream().map(SettlementItemRequest::billId).toList())
                 .stream().collect(Collectors.toMap(FinBill::getId, Function.identity()));
         // 外币：同一张收付款单只能核销同一币种的单据，核销金额为原币
-        Set<String> currencies = bills.values().stream().map(FinSettlementService::currencyOf).collect(Collectors.toSet());
+        Set<String> currencies = bills.values().stream().map(this::currencyOf).collect(Collectors.toSet());
         if (currencies.size() > 1) {
             throw new BizException("fin.error.receiptPaymentOnlySettleDocumentsSame");
         }
-        String currency = currencies.isEmpty() ? FinConstants.BASE_CURRENCY : currencies.iterator().next();
-        boolean foreign = !FinConstants.BASE_CURRENCY.equals(currency);
+        String currency = currencies.isEmpty() ? baseCurrency.code() : currencies.iterator().next();
+        boolean foreign = !baseCurrency.code().equals(currency);
         BigDecimal settleRate = !foreign ? BigDecimal.ONE : req.exchangeRate() != null ? req.exchangeRate() : rateProvider.rate(currency, req.settleDate());
         if (settleRate == null) {
             throw new BizException("fin.error.enterExchangeRateReceiptPayment", currency);
@@ -292,7 +294,7 @@ public class FinSettlementService {
             BigDecimal offset = offsets.getOrDefault(i.billId(), BigDecimal.ZERO);
             BigDecimal cash = i.amount().subtract(offset);
             // 本位币为当前余额下的折算（草稿生效时按最新余额重新折算）
-            BigDecimal[] bases = ForeignAmounts.toBase(bill, cash, i.discountOrZero());
+            BigDecimal[] bases = ForeignAmounts.toBase(baseCurrency, bill, cash, i.discountOrZero());
             FinSettlementItem item = new FinSettlementItem();
             item.setBillId(i.billId());
             item.setAmount(bases[0]);
@@ -372,7 +374,7 @@ public class FinSettlementService {
             if (!seen.add(a.getId())) {
                 throw new BizException("fin.error.duplicateDocument", a.getAdvanceNo());
             }
-            String advanceCurrency = a.getCurrency() == null ? FinConstants.BASE_CURRENCY : a.getCurrency();
+            String advanceCurrency = a.getCurrency() == null ? baseCurrency.code() : a.getCurrency();
             if (!advanceCurrency.equals(currency)) {
                 throw new BizException("fin.error.settlementAdvanceCurrencyMismatch", a.getAdvanceNo(), advanceCurrency, currency);
             }
@@ -452,7 +454,7 @@ public class FinSettlementService {
             if (bill == null) {
                 throw new BizException("fin.error.settledDocumentNotFound", item.getBillId());
             }
-            boolean foreign = ForeignAmounts.isForeign(bill.getCurrency());
+            boolean foreign = baseCurrency.foreign(bill.getCurrency());
             BigDecimal remaining = foreign ? bill.getAmountFc().subtract(bill.getSettledFc()) : bill.getAmount().subtract(bill.getSettledAmount());
             BigDecimal used = Decimals.nz(item.getAmountFc()).add(discountFc(item)).add(Decimals.nz(item.getAdvanceOffset()));
             if (used.abs().compareTo(remaining.abs()) > 0) {
@@ -491,7 +493,7 @@ public class FinSettlementService {
                 // 整张由预收预付冲抵
                 continue;
             }
-            BigDecimal[] bases = ForeignAmounts.toBase(bill, fc, discFc);
+            BigDecimal[] bases = ForeignAmounts.toBase(baseCurrency, bill, fc, discFc);
             if (bases[0].compareTo(item.getAmount()) != 0 || bases[1].compareTo(Decimals.nz(item.getDiscount())) != 0) {
                 itemMapper.update(Wrappers.<FinSettlementItem>lambdaUpdate().set(FinSettlementItem::getAmount, bases[0])
                         .set(FinSettlementItem::getDiscount, bases[1]).eq(FinSettlementItem::getId, item.getId()));
@@ -500,7 +502,7 @@ public class FinSettlementService {
             cashBase = cashBase.add(bases[0]);
             discountBase = discountBase.add(bases[1]);
         }
-        boolean foreign = ForeignAmounts.isForeign(s.getCurrency());
+        boolean foreign = baseCurrency.foreign(s.getCurrency());
         if (discountBase.compareTo(Decimals.nz(s.getDiscountAmount())) != 0 || (!foreign && cashBase.compareTo(s.getAmount()) != 0)) {
             s.setDiscountAmount(discountBase);
             if (!foreign) {
@@ -610,8 +612,8 @@ public class FinSettlementService {
         }
     }
 
-    private static String currencyOf(FinBill b) {
-        return b.getCurrency() == null ? FinConstants.BASE_CURRENCY : b.getCurrency();
+    private String currencyOf(FinBill b) {
+        return b.getCurrency() == null ? baseCurrency.code() : b.getCurrency();
     }
 
     /** 明细的折让原币金额（升级前的明细没有原币，与本位币相同） */

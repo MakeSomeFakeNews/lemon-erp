@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.fin.service;
 
+import com.lemon.erp.framework.finance.BaseCurrencyProvider;
 import com.lemon.erp.common.enums.EnableStatus;
 import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.framework.data.Queries;
@@ -38,6 +39,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class FinCurrencyService implements ExchangeRateProvider {
 
+    private final BaseCurrencyProvider baseCurrency;
     private final FinCurrencyMapper currencyMapper;
     private final FinExchangeRateMapper rateMapper;
     private final FinBillMapper billMapper;
@@ -56,7 +58,10 @@ public class FinCurrencyService implements ExchangeRateProvider {
             throw new BizException("fin.error.currencyCodeMustUppercaseLettersE");
         }
         FinCurrency old = currencyMapper.selectOne(Wrappers.<FinCurrency>lambdaQuery().eq(FinCurrency::getCode, c.getCode()));
-        c.setIsBase(BASE.equals(c.getCode()) ? 1 : 0);
+        c.setIsBase(baseCurrency.code().equals(c.getCode()) ? 1 : 0);
+        if (c.getIsBase() == 1 && c.getStatus() == EnableStatus.DISABLED) {
+            throw new BizException("fin.error.invalidBaseCurrency");
+        }
         if (c.getStatus() == null) {
             c.setStatus(EnableStatus.ENABLED);
         }
@@ -83,7 +88,7 @@ public class FinCurrencyService implements ExchangeRateProvider {
     @Transactional
     public void saveRate(String currency, int period, BigDecimal rate) {
         FinConstants.toYearMonth(period);
-        if (BASE.equals(currency)) {
+        if (baseCurrency.code().equals(currency)) {
             throw new BizException("fin.error.baseCurrencyDoesNotNeedExchange");
         }
         if (!currencyMapper.exists(Wrappers.<FinCurrency>lambdaQuery().eq(FinCurrency::getCode, currency))) {
@@ -102,7 +107,7 @@ public class FinCurrencyService implements ExchangeRateProvider {
 
     @Override
     public BigDecimal rate(String currency, LocalDate date) {
-        if (currency == null || BASE.equals(currency)) {
+        if (currency == null || baseCurrency.code().equals(currency)) {
             return BigDecimal.ONE;
         }
         FinExchangeRate r = Queries.first(rateMapper, Wrappers.<FinExchangeRate>lambdaQuery().eq(FinExchangeRate::getCurrency, currency)
@@ -129,7 +134,7 @@ public class FinCurrencyService implements ExchangeRateProvider {
         Long receivable = accountRules.accountId(AccountRole.RECEIVABLE);
         Long payable = accountRules.accountId(AccountRole.PAYABLE);
         Long finance = accountRules.accountId(AccountRole.FINANCE_EXPENSE);
-        for (FxRevaluation.OpenBill b : billMapper.selectOpenForeign(end)) {
+        for (FxRevaluation.OpenBill b : billMapper.selectOpenForeign(end, baseCurrency.code())) {
             String currency = b.getCurrency();
             BigDecimal rate = rates.computeIfAbsent(currency, c -> {
                 FinExchangeRate r = rateMapper.selectOne(Wrappers.<FinExchangeRate>lambdaQuery().eq(FinExchangeRate::getCurrency, c)

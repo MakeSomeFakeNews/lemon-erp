@@ -27,6 +27,6 @@ public interface TenantInitializer {
      * @param menuIds   套餐包含的菜单
      * @param roleIdMap 平台内置角色 ID → 新租户中对应角色 ID（系统模块复制角色后填入，流程模型据此替换审批角色）
      */
-    record Context(Long tenantId, String tenantName, Set<Long> menuIds, Map<Long, Long> roleIdMap) {
+    record Context(Long tenantId, String tenantName, Set<Long> menuIds, Map<Long, Long> roleIdMap, String baseCurrency) {
     }
 }

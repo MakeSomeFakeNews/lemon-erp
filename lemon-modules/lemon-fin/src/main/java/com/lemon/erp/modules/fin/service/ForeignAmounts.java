@@ -2,7 +2,7 @@ package com.lemon.erp.modules.fin.service;
 
 import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.modules.fin.entity.FinBill;
-import com.lemon.erp.modules.fin.model.FinConstants;
+import com.lemon.erp.framework.finance.BaseCurrencyProvider;
 
 import java.math.BigDecimal;
 
@@ -15,11 +15,6 @@ final class ForeignAmounts {
     private ForeignAmounts() {
     }
 
-    /** 是否外币（空视为本位币） */
-    static boolean isForeign(String currency) {
-        return currency != null && !FinConstants.BASE_CURRENCY.equals(currency);
-    }
-
     /**
      * 原币核销金额、原币折让对应的记账本位币
      *
@@ -27,8 +22,8 @@ final class ForeignAmounts {
      * @param discountFc 折让原币金额，没有为 0
      * @return [核销本位币, 折让本位币]
      */
-    static BigDecimal[] toBase(FinBill bill, BigDecimal fc, BigDecimal discountFc) {
-        if (!isForeign(bill.getCurrency())) {
+    static BigDecimal[] toBase(BaseCurrencyProvider baseCurrency, FinBill bill, BigDecimal fc, BigDecimal discountFc) {
+        if (!baseCurrency.foreign(bill.getCurrency())) {
             return new BigDecimal[]{fc, discountFc};
         }
         BigDecimal rate = bill.getExchangeRate();

@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.fin.service;
 
+import com.lemon.erp.framework.finance.BaseCurrencyProvider;
 import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.framework.data.Sort;
 import com.lemon.erp.framework.data.SortParam;
@@ -74,6 +75,7 @@ import java.util.Map;
 public class FinBillService {
 
 
+    private final BaseCurrencyProvider baseCurrency;
     private final FinBillMapper billMapper;
     private final FinSettlementItemMapper settlementItemMapper;
     private final FinVoucherService voucherService;
@@ -370,7 +372,7 @@ public class FinBillService {
         Integer contractDays = kind.getOrderKind() == OrderKind.PURCHASE ? scmQueryService.contractPaymentDays(e.docId()) : null;
         LocalDate due = e.bizDate().plusDays(contractDays != null ? contractDays : paymentDays(billKind, e.partnerId()));
         FinBill bill = newBill(billKind, e.partnerId(), BillSource.valueOf(kind.name()), e.docId(), e.docNo(), e.bizDate(), due, e.totalAmount(), e.taxAmount());
-        if (e.currency() != null && !FinConstants.BASE_CURRENCY.equals(e.currency())) {
+        if (e.currency() != null && !baseCurrency.code().equals(e.currency())) {
             bill.setCurrency(e.currency());
             bill.setExchangeRate(e.exchangeRate());
             bill.setAmountFc(e.totalAmountFc());
@@ -388,7 +390,7 @@ public class FinBillService {
         periodGuard.checkOpen(e.date(), billKind == BillKind.AR ? "fin.label.receivable" : "fin.label.payable");
         FinBill bill = newBill(billKind, e.partnerId(), BillSource.ORDER_ADJUST, e.orderId(), e.orderNo(), e.date(),
                 e.date().plusDays(paymentDays(billKind, e.partnerId())), e.amount(), e.taxAmount());
-        if (e.currency() != null && !FinConstants.BASE_CURRENCY.equals(e.currency())) {
+        if (e.currency() != null && !baseCurrency.code().equals(e.currency())) {
             bill.setCurrency(e.currency());
             bill.setExchangeRate(e.exchangeRate());
             bill.setAmountFc(e.amountFc());
@@ -439,7 +441,7 @@ public class FinBillService {
         if (bill.getVoucherId() == null && bill.getSourceType() != BillSource.MANUAL) {
             throw new BizException(ar ? "fin.error.noReceivableVoucherHasGeneratedGenerate" : "fin.error.noPayableVoucherGenerated", bill.getBillNo());
         }
-        if (bill.getCurrency() != null && !FinConstants.BASE_CURRENCY.equals(bill.getCurrency())) {
+        if (bill.getCurrency() != null && !baseCurrency.code().equals(bill.getCurrency())) {
             throw new BizException(ar ? "fin.error.foreignCurrencyReceivablesReceivePaymentRevalue" : "fin.error.foreignCurrencyPayablesBadDebt");
         }
         LocalDate d = date == null ? LocalDate.now() : date;
@@ -680,7 +682,7 @@ public class FinBillService {
         bill.setInvoicedAmount(BigDecimal.ZERO);
         bill.setBadDebtAmount(BigDecimal.ZERO);
         bill.setDiscountAmount(BigDecimal.ZERO);
-        bill.setCurrency(FinConstants.BASE_CURRENCY);
+        bill.setCurrency(baseCurrency.code());
         bill.setExchangeRate(BigDecimal.ONE);
         bill.setAmountFc(amount);
         bill.setSettledFc(BigDecimal.ZERO);

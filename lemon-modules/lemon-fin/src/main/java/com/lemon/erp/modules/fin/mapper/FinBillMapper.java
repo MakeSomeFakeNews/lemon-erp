@@ -37,7 +37,7 @@ public interface FinBillMapper extends BaseMapper<FinBill> {
     int addSettledFc(@Param("id") Long id, @Param("amount") BigDecimal amount);
 
     /** 截至日期的外币单据未核销余额（期末调汇） */
-    java.util.List<FxRevaluation.OpenBill> selectOpenForeign(@Param("asOf") java.time.LocalDate asOf);
+    java.util.List<FxRevaluation.OpenBill> selectOpenForeign(@Param("asOf") java.time.LocalDate asOf, @Param("base") String base);
 
     /** 累加收付款折让金额 */
     int addDiscount(@Param("id") Long id, @Param("amount") BigDecimal amount);

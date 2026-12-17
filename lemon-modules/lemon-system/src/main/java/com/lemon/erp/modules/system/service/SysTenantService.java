@@ -108,7 +108,7 @@ public class SysTenantService extends ServiceImpl<SysTenantMapper, SysTenant> {
             update(Wrappers.<SysTenant>lambdaUpdate().set(SysTenant::getAdminUserId, adminUserId)
                     .eq(SysTenant::getId, tenant.getId()));
             TenantInitializer.Context context = new TenantInitializer.Context(tenant.getId(), tenant.getName(),
-                    Set.copyOf(menuIds), Map.copyOf(roleIdMap));
+                    Set.copyOf(menuIds), Map.copyOf(roleIdMap), tenant.getBaseCurrency());
             initializers.orderedStream().forEach(i -> i.initialize(context));
         });
     }

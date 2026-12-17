@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.system.service;
 
+import com.lemon.erp.framework.finance.BaseCurrencyProvider;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.common.enums.EnableStatus;
 import com.lemon.erp.common.exception.BizException;
@@ -44,6 +45,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AuthService {
 
+    private final BaseCurrencyProvider baseCurrency;
     private final SysUserMapper userMapper;
     private final SysMenuMapper menuMapper;
     private final PasswordEncoder passwordEncoder;
@@ -151,7 +153,7 @@ public class AuthService {
         SysUser user = userMapper.selectById(loginUser.userId());
         return new UserInfo(user, loginUser.roles(), loginUser.perms(),
                 tenantLookup.isEnabled() ? tenantLookup.currentTenantName() : null,
-                userSettingService.find(loginUser.userId(), UserSettingService.UI), companyService.display());
+                userSettingService.find(loginUser.userId(), UserSettingService.UI), companyService.display(), baseCurrency.current());
     }
 
     /**

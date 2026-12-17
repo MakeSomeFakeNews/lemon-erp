@@ -57,6 +57,10 @@ public class SysTenant extends BaseEntity {
     @Size(max = 255, message = "{system.valid.remarkCannotExceedCharacters}")
     private String remark;
 
+    /** 仅初始化时指定，未传时沿用平台本位币。 */
+    @TableField(exist = false)
+    private String baseCurrency;
+
     /** 新建租户时开通的管理员账号 */
     @NotBlank(groups = Create.class, message = "{system.valid.adminAccountRequired}")
     @Size(max = 64, message = "{system.valid.adminAccountCannotExceedCharacters}")

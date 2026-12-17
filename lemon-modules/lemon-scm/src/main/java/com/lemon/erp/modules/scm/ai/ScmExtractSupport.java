@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.scm.ai;
 
+import com.lemon.erp.framework.finance.BaseCurrencyProvider;
 import com.lemon.erp.common.enums.EnableStatus;
 import com.lemon.erp.common.i18n.Messages;
 import com.lemon.erp.framework.ai.AiPrefill;
@@ -47,6 +48,7 @@ public class ScmExtractSupport {
     private static final Set<String> CNY_ALIASES = Set.of("RMB", "CNY", "人民币", "¥", "￥", "元"); // i18n-ignore 识别人民币的写法
     private static final Pattern EMAIL = Pattern.compile("^[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+$");
 
+    private final BaseCurrencyProvider baseCurrency;
     private final ScmSupplierService supplierService;
     private final ScmCustomerService customerService;
     private final WmsMaterialService materialService;
@@ -284,13 +286,14 @@ public class ScmExtractSupport {
                 w -> w.name());
     }
 
-    /** 币种：人民币不设置（表单默认）；外币须已维护汇率，否则提示并按人民币 */
+    /** 币种：本位币不设置（表单默认）；外币须已维护汇率，否则提示并按本位币 */
     void currency(AiPrefillBuilder b, String raw, LocalDate date) {
         if (raw == null) {
             return;
         }
         String code = raw.trim().toUpperCase(Locale.ROOT);
-        if (CNY_ALIASES.contains(code) || ExchangeRateProvider.BASE.equals(code)) {
+        if (CNY_ALIASES.contains(code)) code = "CNY";
+        if (baseCurrency.code().equals(code)) {
             return;
         }
         BigDecimal rate = CURRENCY_CODE.matcher(code).matches() ? rateProvider.rate(code, date) : null;

@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.scm.service;
 
+import com.lemon.erp.framework.finance.BaseCurrencyProvider;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
@@ -10,7 +11,6 @@ import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.framework.data.Sort;
 import com.lemon.erp.framework.data.SortParam;
 import com.lemon.erp.framework.data.Sorts;
-import com.lemon.erp.framework.finance.ExchangeRateProvider;
 import com.lemon.erp.framework.rule.BizRules;
 import com.lemon.erp.framework.security.LoginUser;
 import com.lemon.erp.framework.security.SecurityUtils;
@@ -82,6 +82,7 @@ import static com.lemon.erp.modules.wms.model.WmsConstants.splitSerials;
 @RequiredArgsConstructor
 public class ScmTradeDocService {
 
+    private final BaseCurrencyProvider baseCurrency;
     private final ScmTradeDocMapper docMapper;
     private final ScmTradeDocItemMapper itemMapper;
     private final BizRules bizRules;
@@ -345,7 +346,7 @@ public class ScmTradeDocService {
         doc.setTotalQty(Decimals.sum(items, ScmTradeDocItem::getQty));
         doc.setTotalAmount(Decimals.sum(items, ScmTradeDocItem::getAmount));
         doc.setTaxAmount(Decimals.sum(items, ScmTradeDocItem::getTaxAmount));
-        doc.setCurrency(order.getCurrency() == null ? ExchangeRateProvider.BASE : order.getCurrency());
+        doc.setCurrency(order.getCurrency() == null ? baseCurrency.code() : order.getCurrency());
         doc.setExchangeRate(rate(order));
         doc.setAmountFc(Decimals.sum(amountsFc, a -> a));
         doc.setWmsDocId(stockDoc.getId());

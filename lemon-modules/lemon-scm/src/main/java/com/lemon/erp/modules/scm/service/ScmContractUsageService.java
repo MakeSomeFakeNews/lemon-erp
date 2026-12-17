@@ -1,8 +1,8 @@
 package com.lemon.erp.modules.scm.service;
 
+import com.lemon.erp.framework.finance.BaseCurrencyProvider;
 import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.common.util.Decimals;
-import com.lemon.erp.framework.finance.ExchangeRateProvider;
 import com.lemon.erp.modules.scm.dto.SrmViews;
 import com.lemon.erp.modules.scm.entity.ScmOrderItem;
 import com.lemon.erp.modules.scm.entity.ScmPurchaseContract;
@@ -31,6 +31,7 @@ import static com.lemon.erp.modules.scm.model.ScmConstants.tax;
 @RequiredArgsConstructor
 public class ScmContractUsageService {
 
+    private final BaseCurrencyProvider baseCurrency;
     private final ScmPurchaseContractMapper contractMapper;
     private final ScmPurchaseContractItemMapper itemMapper;
 
@@ -41,7 +42,7 @@ public class ScmContractUsageService {
      */
     public void apply(Long contractId, Long supplierId, LocalDate orderDate, String currency, List<ScmOrderItem> items, Long orderId) {
         ScmPurchaseContract contract = check(contractId, supplierId, orderDate);
-        if (currency != null && !ExchangeRateProvider.BASE.equals(currency)) {
+        if (currency != null && !baseCurrency.code().equals(currency)) {
             throw new BizException("scm.error.ordersReferencingPurchaseContractOnlyUse");
         }
         Map<Long, ScmPurchaseContractItem> contractItems = contractItems(contractId);

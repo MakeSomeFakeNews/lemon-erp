@@ -1,6 +1,7 @@
 package com.lemon.erp.modules.system.dto;
 
 import com.lemon.erp.framework.company.CompanyProfile;
+import com.lemon.erp.framework.finance.BaseCurrencyProvider;
 import com.lemon.erp.modules.system.entity.SysUser;
 
 import java.util.Map;
@@ -14,5 +15,5 @@ import java.util.Set;
  * @param company    企业信息（打印抬头、开票信息等使用），名称未填写时为租户名称
  */
 public record UserInfo(SysUser user, Set<String> roles, Set<String> perms, String tenantName,
-                       Map<String, Object> uiSettings, CompanyProfile company) {
+                       Map<String, Object> uiSettings, CompanyProfile company, BaseCurrencyProvider.Currency baseCurrency) {
 }
