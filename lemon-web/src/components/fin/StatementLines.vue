@@ -6,14 +6,14 @@
         <span class="source-no">{{ record.sourceNo }}</span>
       </template>
       <template v-else-if="column.key === 'amount'">
-        <span :class="{ negative: Number(record.amount) < 0 }">¥{{ formatMoney(record.amount) }}</span>
+        <span :class="{ negative: Number(record.amount) < 0 }">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</span>
       </template>
-      <template v-else-if="column.key === 'tax'">¥{{ formatMoney(record.taxAmount) }}</template>
+      <template v-else-if="column.key === 'tax'">{{ baseMoney.symbol }}{{ formatMoney(record.taxAmount) }}</template>
     </template>
     <template #summary>
       <a-table-summary-row>
         <a-table-summary-cell :col-span="3">{{ $t('fin.statementLines.totalCount', { n: lines.length }) }}</a-table-summary-cell>
-        <a-table-summary-cell align="right"><b>¥{{ formatMoney(total) }}</b></a-table-summary-cell>
+        <a-table-summary-cell align="right"><b>{{ baseMoney.symbol }}{{ formatMoney(total) }}</b></a-table-summary-cell>
         <a-table-summary-cell :col-span="2" />
       </a-table-summary-row>
     </template>
@@ -21,6 +21,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed } from 'vue'
 import DictTag from '@/components/DictTag.vue'
 import { formatMoney } from './fin'

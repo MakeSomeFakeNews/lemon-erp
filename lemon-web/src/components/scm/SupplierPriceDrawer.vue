@@ -22,7 +22,7 @@
           <div class="sub-text">{{ record.spec }}</div>
         </template>
         <template v-else-if="column.key === 'price'">
-          <div>¥{{ Number(record.price).toLocaleString('zh-CN', { maximumFractionDigits: 4 }) }} / {{ record.unit || $t('common.field.unit') }}</div>
+          <div>{{ baseMoney.symbol }}{{ Number(record.price).toLocaleString('zh-CN', { maximumFractionDigits: 4 }) }} / {{ record.unit || $t('common.field.unit') }}</div>
           <div class="sub-text">
             {{ $t('scm.supplierPrice.taxRateOf', { rate: Number(record.taxRate) }) }}
             <a-tooltip v-if="record.tiers?.length" :title="tierText(record.tiers)">
@@ -60,7 +60,7 @@
         <a-row :gutter="16">
           <a-col :span="12">
             <a-form-item :label="$t('scm.supplierPrice.taxPrice')" name="price">
-              <a-input-number v-model:value="form.price" :min="0" :precision="4" prefix="¥" class="full" />
+              <a-input-number v-model:value="form.price" :min="0" :precision="4" :prefix="baseMoney.symbol" class="full" />
             </a-form-item>
           </a-col>
           <a-col :span="12">
@@ -92,7 +92,7 @@
         <a-form-item :label="$t('scm.supplierPrice.tierPrice')" class="tier-item">
           <div v-for="(t, i) in form.tiers" :key="t.key" class="tier-row">
             <a-input-number v-model:value="t.minQty" :min="0" :precision="4" :addon-before="$t('scm.supplierPrice.qtyGte')" class="tier-input" />
-            <a-input-number v-model:value="t.price" :min="0" :precision="4" prefix="¥" :placeholder="$t('scm.supplierPrice.taxPrice')" class="tier-input" />
+            <a-input-number v-model:value="t.price" :min="0" :precision="4" :prefix="baseMoney.symbol" :placeholder="$t('scm.supplierPrice.taxPrice')" class="tier-input" />
             <a-button type="link" danger size="small" @click="form.tiers.splice(i, 1)">
               <template #icon><DeleteOutlined /></template>
             </a-button>
@@ -127,7 +127,7 @@
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'qty'">{{ formatQty(record.qty) }}</template>
-          <template v-else-if="column.key === 'price'">¥{{ formatPrice(record.price) }}</template>
+          <template v-else-if="column.key === 'price'">{{ baseMoney.symbol }}{{ formatPrice(record.price) }}</template>
           <template v-else-if="column.key === 'taxRate'">{{ Number(record.taxRate || 0) }}%</template>
         </template>
       </a-table>
@@ -136,6 +136,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import SubPage from '@/components/SubPage.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
@@ -195,7 +196,7 @@ const rules = {
   price: [{ required: true, message: t('scm.supplierPrice.priceRequired') }]
 }
 
-const tierText = (tiers) => tiers.map((t) => `≥ ${formatQty(t.minQty)}：¥${formatPrice(t.price)}`).join(t('scm.supplierPrice.sep'))
+const tierText = (tiers) => tiers.map((t) => `≥ ${formatQty(t.minQty)}：${baseMoney.symbol}${formatPrice(t.price)}`).join(t('scm.supplierPrice.sep'))
 const toTier = (t) => ({ key: rowKey(), minQty: t?.minQty != null ? Number(t.minQty) : undefined, price: t?.price != null ? Number(t.price) : undefined })
 
 function addTier() {

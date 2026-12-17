@@ -31,7 +31,7 @@
           <div class="sub-text"><DictTag type="fin_bill_source" :value="record.sourceType" /> {{ record.sourceNo || '' }}</div>
         </template>
         <template v-else-if="column.key === 'discount'">
-          ¥{{ formatMoney(record.discount) }}
+          {{ baseMoney.symbol }}{{ formatMoney(record.discount) }}
           <div v-if="isForeign(record.currency)" class="sub-text">{{ record.currency }} {{ formatMoney(record.discountFc) }}</div>
         </template>
       </template>
@@ -40,6 +40,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { DownloadOutlined } from '@ant-design/icons-vue'
 import DictTag from '@/components/DictTag.vue'

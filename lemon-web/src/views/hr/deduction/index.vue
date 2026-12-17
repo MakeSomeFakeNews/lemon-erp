@@ -55,7 +55,7 @@
           <template v-else-if="column.key === 'type'">
             <DictTag type="hr_deduction_type" :value="record.type" />
           </template>
-          <template v-else-if="column.key === 'monthlyAmount'">¥{{ formatMoney(record.monthlyAmount) }}</template>
+          <template v-else-if="column.key === 'monthlyAmount'">{{ baseMoney.symbol }}{{ formatMoney(record.monthlyAmount) }}</template>
           <template v-else-if="column.key === 'period'">
             {{ periodText(record.startPeriod) }} ~ {{ record.endPeriod ? periodText(record.endPeriod) : $t('hr.deduction.longTerm') }}
             <a-tag v-if="record.endPeriod && record.endPeriod < thisPeriod" :bordered="false" class="tag-gap">{{ $t('hr.deduction.ended') }}</a-tag>
@@ -125,6 +125,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons-vue'

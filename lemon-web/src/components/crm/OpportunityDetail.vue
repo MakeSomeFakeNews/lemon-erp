@@ -36,7 +36,7 @@
           <a-descriptions-item :label="$t('crm.common.f.customer')">{{ detail.customerName }}</a-descriptions-item>
           <a-descriptions-item :label="$t('crm.common.f.contact')">{{ detail.contactName || '-' }}</a-descriptions-item>
           <a-descriptions-item :label="$t('crm.common.f.owner')">{{ detail.ownerName || '-' }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('crm.common.f.amountExpected')"><b>¥{{ formatMoney(detail.amount) }}</b></a-descriptions-item>
+          <a-descriptions-item :label="$t('crm.common.f.amountExpected')"><b>{{ baseMoney.symbol }}{{ formatMoney(detail.amount) }}</b></a-descriptions-item>
           <a-descriptions-item :label="$t('crm.common.f.probability')">{{ detail.probability }}%</a-descriptions-item>
           <a-descriptions-item :label="$t('crm.common.f.expectedDate')">{{ detail.expectedDate || '-' }}</a-descriptions-item>
           <a-descriptions-item :label="$t('crm.common.f.source')">
@@ -54,9 +54,9 @@
               <template #bodyCell="{ column, record }">
                 <template v-if="column.key === 'material'">{{ record.materialCode }} {{ record.materialName }}</template>
                 <template v-else-if="column.key === 'qty'">{{ Number(record.qty) }} {{ record.unit }}</template>
-                <template v-else-if="column.key === 'price'">¥{{ formatMoney(record.price) }}</template>
+                <template v-else-if="column.key === 'price'">{{ baseMoney.symbol }}{{ formatMoney(record.price) }}</template>
                 <template v-else-if="column.key === 'taxRate'">{{ Number(record.taxRate) }}%</template>
-                <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
+                <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
               </template>
             </a-table>
             <div v-if="!detail.items.length" class="sub-text empty">{{ $t('crm.opportunityDetail.noItems') }}</div>
@@ -70,7 +70,7 @@
             </div>
             <a-table row-key="id" size="small" :columns="quotationColumns" :data-source="quotations" :loading="relatedLoading" :pagination="false" :scroll="{ x: 640 }">
               <template #bodyCell="{ column, record }">
-                <template v-if="column.key === 'totalAmount'">¥{{ formatMoney(record.totalAmount) }}</template>
+                <template v-if="column.key === 'totalAmount'">{{ baseMoney.symbol }}{{ formatMoney(record.totalAmount) }}</template>
                 <template v-else-if="column.key === 'status'"><DictTag type="scm_quotation_status" :value="record.status" /></template>
                 <template v-else-if="column.key === 'orderNo'">
                   <router-link v-if="record.orderId" :to="{ path: '/scm/sales', query: { id: record.orderId } }">{{ record.orderNo }}</router-link>
@@ -91,8 +91,8 @@
                   <router-link :to="{ path: '/crm/contract', query: { id: record.id } }">{{ record.name }}</router-link>
                   <div class="sub-text">{{ record.contractNo }}</div>
                 </template>
-                <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
-                <template v-else-if="column.key === 'received'">¥{{ formatMoney(record.receivedAmount || 0) }}</template>
+                <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
+                <template v-else-if="column.key === 'received'">{{ baseMoney.symbol }}{{ formatMoney(record.receivedAmount || 0) }}</template>
                 <template v-else-if="column.key === 'status'"><DictTag type="crm_contract_status" :value="record.status" /></template>
               </template>
             </a-table>
@@ -136,6 +136,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import SubPage from '@/components/SubPage.vue'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'

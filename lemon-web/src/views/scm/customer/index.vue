@@ -84,7 +84,7 @@
             <div>{{ record.contact || '-' }}</div>
             <div v-if="record.phone" class="sub-text">{{ record.phone }}</div>
           </template>
-          <template v-else-if="column.key === 'creditLimit'">{{ record.creditLimit != null ? '¥' + formatMoney(record.creditLimit) : $t('scm.customer.unlimited') }}</template>
+          <template v-else-if="column.key === 'creditLimit'">{{ record.creditLimit != null ? baseMoney.symbol + formatMoney(record.creditLimit) : $t('scm.customer.unlimited') }}</template>
           <template v-else-if="column.key === 'paymentDays'">{{ record.paymentDays ? $t('scm.customer.days', { n: record.paymentDays }) : $t('scm.customer.cash') }}</template>
           <template v-else-if="column.key === 'status'">
             <StatusSwitch
@@ -168,7 +168,7 @@
           </a-col>
           <a-col :xs="24" :sm="12">
             <a-form-item :label="$t('scm.customer.creditLimit')" name="creditLimit" :extra="$t('scm.customer.creditLimitTip')">
-              <a-input-number v-model:value="form.creditLimit" :min="0" :precision="2" prefix="¥" class="full" />
+              <a-input-number v-model:value="form.creditLimit" :min="0" :precision="2" :prefix="baseMoney.symbol" class="full" />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12">
@@ -226,6 +226,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertOutlined, DollarOutlined, DownOutlined, ExportOutlined, ImportOutlined, MergeCellsOutlined, PaperClipOutlined, PlusOutlined, UserOutlined } from '@ant-design/icons-vue'

@@ -21,10 +21,10 @@
           <a-descriptions-item :label="$t('scm.quotation.quoteDate')">{{ detail.quoteDate }}</a-descriptions-item>
           <a-descriptions-item :label="$t('scm.quotation.validTo')">{{ detail.validTo || $t('scm.quotation.unlimited') }}</a-descriptions-item>
           <a-descriptions-item :label="$t('scm.quotation.amount')">
-            <b>¥{{ formatMoney(detail.totalAmount) }}</b>
+            <b>{{ baseMoney.symbol }}{{ formatMoney(detail.totalAmount) }}</b>
             <span class="sub-text">{{ $t('scm.quotation.taxAmountParen', { amount: formatMoney(detail.taxAmount) }) }}</span>
           </a-descriptions-item>
-          <a-descriptions-item v-if="Number(detail.wholeDiscount)" :label="$t('scm.wholeDiscount.label')">¥{{ formatMoney(detail.wholeDiscount) }}</a-descriptions-item>
+          <a-descriptions-item v-if="Number(detail.wholeDiscount)" :label="$t('scm.wholeDiscount.label')">{{ baseMoney.symbol }}{{ formatMoney(detail.wholeDiscount) }}</a-descriptions-item>
           <a-descriptions-item v-if="detail.invoiceKind" :label="$t('scm.taxRate.invoiceKind')">
             <DictTag type="scm_invoice_kind" :value="detail.invoiceKind" />
           </a-descriptions-item>
@@ -60,11 +60,11 @@
             </template>
             <template v-else-if="column.key === 'qty'">{{ formatQty(record.qty) }} {{ record.unit }}</template>
             <template v-else-if="column.key === 'price'">
-              <div>¥{{ formatMoney(record.price) }}</div>
+              <div>{{ baseMoney.symbol }}{{ formatMoney(record.price) }}</div>
               <div class="sub-text">{{ $t('scm.quotation.taxRateVal', { n: Number(record.taxRate) }) }}</div>
               <PriceHint :price="record.price" :list-price="record.listPrice" />
             </template>
-            <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
+            <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
           </template>
         </a-table>
         <a-divider orientation="left">{{ $t('scm.docNote.tab') }}</a-divider>
@@ -100,6 +100,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { useI18n } from 'vue-i18n'
 import SubPage from '@/components/SubPage.vue'
 import { computed, reactive, ref, watch } from 'vue'

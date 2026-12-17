@@ -6,13 +6,10 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 
 /**
- * 财务模块的通用约定：本位币、物料分类、岗位类别、会计期间换算。
+ * 财务模块的通用约定：物料分类、岗位类别、会计期间换算。
  * 科目编码不在这里写死：自动生成凭证、结算科目（库存现金、银行存款）等使用的科目见 {@link AccountRole}，可在「凭证科目设置」中修改
  */
 public final class FinConstants {
-
-    /** 本位币 */
-    public static final String BASE_CURRENCY = "CNY";
 
     /** 物料分类：原材料、半成品、成品（字典 wms_material_category） */
     public static final String CATEGORY_RAW = "RAW";

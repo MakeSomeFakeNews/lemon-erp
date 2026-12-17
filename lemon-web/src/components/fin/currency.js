@@ -1,11 +1,10 @@
 import { ref } from 'vue'
 import { currencies, rateOf } from '@/api/fin'
-import { cached } from '@/utils/cache'
 import { formatMoney } from '@/components/scm/scm'
 import { STATUS_DISABLED } from '@/utils/constants'
+import { BASE_CURRENCY, baseMoney } from '@/utils/baseCurrency'
 
-/** 本位币 */
-export const BASE_CURRENCY = 'CNY'
+export { BASE_CURRENCY }
 
 /** 是否外币（空视为本位币） */
 export const isForeign = (code) => !!code && code !== BASE_CURRENCY
@@ -14,15 +13,34 @@ const FALLBACK_SYMBOLS = { CNY: '¥', USD: '$', EUR: '€', GBP: '£', JPY: 'JP�
 const list = ref([])
 
 /** 币种列表（全局共享，短时缓存），返回 ref */
+let updated = 0
+let request = 0
+let pending
+export function clearCurrencies() {
+  request++
+  list.value = []
+  updated = 0
+  pending = undefined
+}
+
 export function useCurrencies(force) {
-  const loader = force ? currencies() : cached('fin-currencies', currencies, 60000)
-  loader.then((r) => (list.value = r || [])).catch(() => {})
+  if (force || (!pending && Date.now() - updated >= 60000)) {
+    const id = ++request
+    pending = currencies().then((rows) => {
+      if (id !== request) return
+      list.value = rows || []
+      updated = Date.now()
+    }).catch(() => {}).finally(() => {
+      if (id === request) pending = undefined
+    })
+  }
   return list
 }
 
 /** 币种符号，未维护时用常见符号或币种编码 */
 export const currencySymbol = (code) => {
   const c = code || BASE_CURRENCY
+  if (c === BASE_CURRENCY) return baseMoney.symbol
   return list.value.find((x) => x.code === c)?.symbol || FALLBACK_SYMBOLS[c] || `${c} `
 }
 

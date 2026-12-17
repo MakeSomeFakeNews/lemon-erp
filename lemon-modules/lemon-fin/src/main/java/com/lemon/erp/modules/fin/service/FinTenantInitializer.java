@@ -1,6 +1,8 @@
 package com.lemon.erp.modules.fin.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.lemon.erp.common.enums.EnableStatus;
+import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.framework.tenant.TenantContext;
 import com.lemon.erp.framework.tenant.TenantInitializer;
 import com.lemon.erp.modules.fin.entity.FinAccount;
@@ -37,6 +39,13 @@ public class FinTenantInitializer implements TenantInitializer {
     public void initialize(Context context) {
         List<FinCurrency> currencies = TenantContext.callAs(TenantContext.PLATFORM_TENANT_ID,
                 () -> currencyMapper.selectList(Wrappers.emptyWrapper()));
+        String base = context.baseCurrency();
+        if (base != null && !base.isBlank()) {
+            if (currencies.stream().noneMatch(c -> base.equals(c.getCode()) && c.getStatus() == EnableStatus.ENABLED)) {
+                throw new BizException("fin.error.invalidBaseCurrency");
+            }
+            currencies.forEach(c -> c.setIsBase(base.equals(c.getCode()) ? 1 : 0));
+        }
         currencies.forEach(c -> currencyMapper.insert(TenantInitializer.asNew(c)));
 
         List<FinAccount> accounts = TenantContext.callAs(TenantContext.PLATFORM_TENANT_ID,

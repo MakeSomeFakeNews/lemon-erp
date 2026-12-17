@@ -51,7 +51,7 @@
             <div>{{ record.userName }}</div>
             <div class="sub-text">{{ record.deptName || '-' }}</div>
           </template>
-          <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
+          <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
           <template v-else-if="column.key === 'loan'">
             <template v-if="record.loanId">
               <div>{{ record.loanNo }}</div>
@@ -118,7 +118,7 @@
       <div class="items-head">
         <span class="section-title">{{ $t('fin.claim.items') }}</span>
         <a-space>
-          <span>{{ $t('common.field.total') }} <b class="total">¥{{ formatMoney(itemTotal) }}</b></span>
+          <span>{{ $t('common.field.total') }} <b class="total">{{ baseMoney.symbol }}{{ formatMoney(itemTotal) }}</b></span>
           <a-button size="small" @click="addItem"><template #icon><PlusOutlined /></template>{{ $t('common.action.addRow') }}</a-button>
         </a-space>
       </div>
@@ -166,7 +166,7 @@
           ? $t('fin.claim.payTipLoan', { no: payTarget.loanNo })
           : $t('fin.claim.payTip')"
       />
-      <p v-if="payTarget">{{ $t('fin.claim.payLine', { name: payTarget.userName }) }} <b>¥{{ formatMoney(payTarget.amount) }}</b></p>
+      <p v-if="payTarget">{{ $t('fin.claim.payLine', { name: payTarget.userName }) }} <b>{{ baseMoney.symbol }}{{ formatMoney(payTarget.amount) }}</b></p>
       <a-form layout="vertical">
         <a-form-item :label="$t('fin.claim.payAccount')" :required="!payTarget?.loanId" :extra="payTarget?.loanId ? $t('fin.claim.payAccountExtra') : ''">
           <CashAccountSelect v-model:value="payForm.accountId" :placeholder="$t('fin.claim.payAccountPh')" />
@@ -185,6 +185,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { useQuickCreate } from '@/composables/useQuickCreate'
 import { computed, h, onMounted, reactive, ref, watch } from 'vue'
 import { Modal, message } from 'ant-design-vue'

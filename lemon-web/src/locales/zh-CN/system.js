@@ -344,6 +344,7 @@ export default {
     expireTip: '为空表示长期有效；到期后无法登录',
     accountLimit: '账号数量上限',
     accountLimitTip: '为空不限',
+    baseCurrencyTip: '开通后不能直接更换。请先在平台「币种汇率」中维护并启用币种。业务价格、期初和汇率需按新本位币录入。',
     adminUsername: '管理员账号',
     adminPlaceholder: '如：admin',
     adminPassword: '管理员密码',

@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.crm.service;
 
+import com.lemon.erp.framework.finance.BaseCurrencyProvider;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
@@ -56,6 +57,7 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class CrmTicketService {
 
+    private final BaseCurrencyProvider baseCurrency;
     private final CrmTicketMapper ticketMapper;
     private final CrmTicketLogMapper logMapper;
     private final CrmContactMapper contactMapper;
@@ -305,7 +307,7 @@ public class CrmTicketService {
                 req.amount(), tax, req.remark() == null ? "服务费 " + t.getTitle() : req.remark(), null); // i18n-ignore 存库的单据摘要
         ticketMapper.update(Wrappers.<CrmTicket>lambdaUpdate().set(CrmTicket::getFeeAmount, req.amount())
                 .set(CrmTicket::getFeeBillId, bill.getId()).eq(CrmTicket::getId, id));
-        log(id, TicketAction.PROCESS, "服务收费 ¥" + req.amount().stripTrailingZeros().toPlainString() + "，应收单 " + bill.getBillNo()); // i18n-ignore 存库的处理记录
+        log(id, TicketAction.PROCESS, "服务收费 " + baseCurrency.code() + " " + req.amount().stripTrailingZeros().toPlainString() + "，应收单 " + bill.getBillNo()); // i18n-ignore 存库的处理记录
     }
 
     private void log(Long ticketId, TicketAction action, String content) {

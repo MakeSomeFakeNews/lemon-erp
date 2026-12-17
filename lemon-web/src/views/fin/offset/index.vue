@@ -44,7 +44,7 @@
             <div class="sub-text">{{ record.partnerCode }}</div>
           </template>
           <template v-else-if="column.key === 'item'"><DictTag type="fin_offset_item" :value="record.item" /></template>
-          <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
+          <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
           <template v-else-if="column.key === 'period'">
             <span v-if="record.beginDate || record.endDate">{{ record.beginDate || '' }} ~ {{ record.endDate || '' }}</span>
           </template>
@@ -108,7 +108,7 @@
           </a-col>
           <a-col :xs="12" :sm="6">
             <a-form-item :label="$t('fin.offset.amount')" name="amount">
-              <a-input-number v-model:value="form.amount" :min="0.01" :precision="2" prefix="¥" class="full" />
+              <a-input-number v-model:value="form.amount" :min="0.01" :precision="2" :prefix="baseMoney.symbol" class="full" />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12">
@@ -143,7 +143,7 @@
         <a-descriptions-item :label="$t('fin.offset.partner')">{{ viewing.partnerCode }} {{ viewing.partnerName }}</a-descriptions-item>
         <a-descriptions-item :label="$t('fin.offset.date')">{{ viewing.offsetDate }}</a-descriptions-item>
         <a-descriptions-item :label="$t('fin.offset.item')"><DictTag type="fin_offset_item" :value="viewing.item" /></a-descriptions-item>
-        <a-descriptions-item :label="$t('fin.offset.amount')"><b>¥{{ formatMoney(viewing.amount) }}</b></a-descriptions-item>
+        <a-descriptions-item :label="$t('fin.offset.amount')"><b>{{ baseMoney.symbol }}{{ formatMoney(viewing.amount) }}</b></a-descriptions-item>
         <a-descriptions-item :label="$t('fin.offset.period')">{{ viewing.beginDate || '' }} ~ {{ viewing.endDate || '' }}</a-descriptions-item>
         <a-descriptions-item :label="$t('fin.offset.ticketNo')">{{ viewing.ticketNo || '-' }}</a-descriptions-item>
         <a-descriptions-item :label="$t('fin.offset.handler')">{{ viewing.handlerName || '-' }}</a-descriptions-item>
@@ -161,6 +161,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PlusOutlined } from '@ant-design/icons-vue'

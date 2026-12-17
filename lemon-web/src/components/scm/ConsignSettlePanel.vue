@@ -86,7 +86,7 @@
           />
         </template>
         <template v-else-if="column.key === 'price'">
-          <a-input-number v-model:value="record.price" :min="0" :precision="4" prefix="¥" :placeholder="conf.pricePlaceholder" class="full" />
+          <a-input-number v-model:value="record.price" :min="0" :precision="4" :prefix="baseMoney.symbol" :placeholder="conf.pricePlaceholder" class="full" />
         </template>
         <template v-else-if="column.key === 'taxRate'">
           <a-input-number v-model:value="record.taxRate" :min="0" :max="100" :precision="2" addon-after="%" :placeholder="$t('scm.consign.default')" class="full" />
@@ -108,6 +108,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'

@@ -45,7 +45,7 @@
         </template>
         <template v-else-if="column.key === 'limit'">
           <div>{{ formatQty(record.limit) }} {{ record.unit }}</div>
-          <div class="sub-text">¥{{ formatMoney(record.grossPrice ?? record.price) }} / {{ record.unit || $t('common.field.unit') }}</div>
+          <div class="sub-text">{{ baseMoney.symbol }}{{ formatMoney(record.grossPrice ?? record.price) }} / {{ record.unit || $t('common.field.unit') }}</div>
         </template>
         <template v-else-if="column.key === 'warehouse'">
           <WarehouseSelect
@@ -102,7 +102,7 @@
         </template>
         <template v-else-if="column.key === 'price'">
           <a-form-item :name="lines.itemName(record, 'price')" :rules="requiredRule($t('scm.trade.inputPrice'))" class="cell-item">
-            <a-input-number v-model:value="record.price" :min="0" :precision="4" prefix="¥" class="full" :disabled="priceLocked" @change="record.priceAuto = false" />
+            <a-input-number v-model:value="record.price" :min="0" :precision="4" :prefix="baseMoney.symbol" class="full" :disabled="priceLocked" @change="record.priceAuto = false" />
           </a-form-item>
           <div class="sub-text price-links">
             <span v-if="priceLocked">{{ $t('scm.lineDiscount.priceLocked') }}</span>
@@ -123,7 +123,7 @@
         </template>
         <template v-else-if="column.key === 'amount'">
           <LineAmountCell v-if="!record.gift" :row="record" :disabled="discountLocked" />
-          <div v-else class="amount">¥{{ formatMoney(0) }}</div>
+          <div v-else class="amount">{{ baseMoney.symbol }}{{ formatMoney(0) }}</div>
         </template>
         <template v-else-if="column.key === 'serialNos'">
           <SerialInput
@@ -157,6 +157,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import DocLineTools from '@/components/common/DocLineTools.vue'
 import { computed, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'

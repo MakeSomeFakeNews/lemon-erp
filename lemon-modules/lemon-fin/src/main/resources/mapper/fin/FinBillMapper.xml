@@ -92,7 +92,7 @@
         SELECT id AS "id", kind AS "kind", partner_id AS "partnerId", currency AS "currency",
                amount_fc - settled_fc AS "remainingFc", amount - settled_amount AS "remainingBase"
         FROM fin_bill
-        WHERE currency &lt;&gt; 'CNY' AND amount_fc &lt;&gt; settled_fc AND bill_date &lt;= #{asOf}
+        WHERE currency &lt;&gt; #{base} AND amount_fc &lt;&gt; settled_fc AND bill_date &lt;= #{asOf}
     </select>
 
     <update id="addDiscount">

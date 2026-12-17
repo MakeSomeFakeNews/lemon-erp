@@ -33,8 +33,8 @@
           </div>
           <TableToolbar v-model:size="size" v-model:checked="checked" :columns="baseColumns" class="stats-bar" @refresh="load">
             <div class="stats">
-              <span>{{ $t('fin.invoice.pageTotal') }} <b>¥{{ formatMoney(pageTotal.amount) }}</b></span>
-              <span>{{ $t('fin.invoice.taxAmount') }} ¥{{ formatMoney(pageTotal.tax) }}</span>
+              <span>{{ $t('fin.invoice.pageTotal') }} <b>{{ baseMoney.symbol }}{{ formatMoney(pageTotal.amount) }}</b></span>
+              <span>{{ $t('fin.invoice.taxAmount') }} {{ baseMoney.symbol }}{{ formatMoney(pageTotal.tax) }}</span>
               <span class="sub-text">{{ $t('fin.invoice.voidExcluded') }}</span>
             </div>
           </TableToolbar>
@@ -55,7 +55,7 @@
               </template>
               <template v-else-if="column.key === 'invoiceType'"><DictTag type="fin_invoice_type" :value="record.invoiceType" /></template>
               <template v-else-if="column.key === 'amount'">
-                <span :class="{ neg: Number(record.amount) < 0, void: record.status === InvoiceStatus.VOID }">¥{{ formatMoney(record.amount) }}</span>
+                <span :class="{ neg: Number(record.amount) < 0, void: record.status === InvoiceStatus.VOID }">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</span>
               </template>
               <template v-else-if="column.key === 'taxAmount'">
                 <span :class="{ void: record.status === InvoiceStatus.VOID }">{{ formatMoney(record.taxAmount) }}</span>
@@ -106,6 +106,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ImportOutlined, LinkOutlined, PlusOutlined, SafetyCertificateOutlined, StopOutlined } from '@ant-design/icons-vue'

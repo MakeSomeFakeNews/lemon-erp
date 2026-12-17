@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.scm.service;
 
+import com.lemon.erp.framework.finance.BaseCurrencyProvider;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.enums.EnableStatus;
@@ -49,6 +50,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class ScmChannelService {
 
+    private final BaseCurrencyProvider baseCurrency;
     private final ScmChannelReportMapper reportMapper;
     private final ScmPriceListMapper priceListMapper;
     private final ScmOrderMapper orderMapper;
@@ -121,7 +123,7 @@ public class ScmChannelService {
         }
         ScmOrder created = orderMapper.selectById(id);
         messageSender.sendToPermission("scm:sales:approve", MessageSender.Message.of(MessageCategory.REMIND,
-                "经销商订货待审核：" + created.getOrderNo(), dealer.getName() + " 订货 ¥" + created.getTotalAmount().stripTrailingZeros().toPlainString(), // i18n-ignore
+                "经销商订货待审核：" + created.getOrderNo(), dealer.getName() + " 订货 " + baseCurrency.code() + " " + created.getTotalAmount().stripTrailingZeros().toPlainString(), // i18n-ignore
                 "/scm/sales?id=" + id));
         return id;
     }

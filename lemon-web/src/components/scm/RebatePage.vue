@@ -33,7 +33,7 @@
           </template>
           <template v-else-if="column.key === 'result'">
             <template v-if="record.status === RebateStatus.SETTLED">
-              ¥{{ formatMoney(record.rebateAmount) }}
+              {{ baseMoney.symbol }}{{ formatMoney(record.rebateAmount) }}
               <div v-if="record.rate != null" class="sub-text">{{ tx('timesRate', { sales: formatMoney(record.salesAmount), rate: Number(record.rate) }) }}</div>
             </template>
             <span v-else class="sub-text">-</span>
@@ -93,7 +93,7 @@
               <a-input v-if="column.key === 'itemName'" v-model:value="record.itemName" :maxlength="64" :placeholder="$t('scm.rebate.itemNamePh')" />
               <a-select v-else-if="column.key === 'brand'" v-model:value="record.brand" :options="toOptions(dict.wms_material_brand)" allow-clear class="full" />
               <MaterialCategorySelect v-else-if="column.key === 'category'" v-model="record.category" usable-only class="full" />
-              <a-input-number v-else-if="column.key === 'amount'" v-model:value="record.amount" :min="0.01" :precision="2" prefix="¥" class="full" />
+              <a-input-number v-else-if="column.key === 'amount'" v-model:value="record.amount" :min="0.01" :precision="2" :prefix="baseMoney.symbol" class="full" />
             </template>
           </LineItemsTable>
           <a-button type="dashed" block class="add-line" @click="items.addRow()">
@@ -104,7 +104,7 @@
           <div class="section-title">{{ $t('scm.rebate.tiers') }} <span class="sub-text">{{ tx('tiersTip') }}</span></div>
           <LineItemsTable :items="form.tiers" :columns="tierColumns" :min-rows="1">
             <template #cell="{ column, record }">
-              <a-input-number v-if="column.key === 'minAmount'" v-model:value="record.minAmount" :min="0" :precision="2" prefix="¥" class="full" />
+              <a-input-number v-if="column.key === 'minAmount'" v-model:value="record.minAmount" :min="0" :precision="2" :prefix="baseMoney.symbol" class="full" />
               <a-input-number v-else-if="column.key === 'rate'" v-model:value="record.rate" :min="0.01" :max="100" :precision="2" addon-after="%" class="full" />
             </template>
           </LineItemsTable>
@@ -123,6 +123,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import MaterialCategorySelect from '@/components/wms/MaterialCategorySelect.vue'
 import { onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'

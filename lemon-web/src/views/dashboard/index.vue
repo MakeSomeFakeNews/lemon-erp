@@ -40,8 +40,8 @@
         </span>
         <div class="stat-body">
           <div class="stat-label">{{ c.label }}</div>
-          <div class="stat-value" :data-key="c.key" :title="c.kind === 'MONEY' ? `¥${money(c.value)}` : undefined">
-            <template v-if="c.kind === 'MONEY'"><span class="stat-unit">¥</span>{{ compactKeys.has(c.key) ? shortMoney(c.value) : money(c.value) }}</template>
+          <div class="stat-value" :data-key="c.key" :title="c.kind === 'MONEY' ? `${baseMoney.symbol}${money(c.value)}` : undefined">
+            <template v-if="c.kind === 'MONEY'"><span class="stat-unit">{{ baseMoney.symbol }}</span>{{ compactKeys.has(c.key) ? shortMoney(c.value) : money(c.value) }}</template>
             <template v-else>{{ Number(c.value) }}<span class="stat-unit suffix">{{ cardMeta[c.key].unit }}</span></template>
           </div>
           <div v-if="c.previous != null" class="stat-sub" :title="`${$t('dashboard.vsLastMonth')} ${trend(c).text}`">
@@ -141,6 +141,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import QuickCreate from './QuickCreate.vue'
 import { useI18n } from 'vue-i18n'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'

@@ -207,6 +207,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import MaterialCategorySelect from '@/components/wms/MaterialCategorySelect.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import dayjs from 'dayjs'
@@ -267,7 +268,7 @@ const forecastOption = computed(() => {
   const lastFull = h.filter((x) => x.period < current).at(-1)
   if (lastFull) fcMap[lastFull.period] = Number(lastFull.amount)
   return {
-    tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '-' : `¥ ${shortMoney(v)}`) },
+    tooltip: { trigger: 'axis', valueFormatter: (v) => (v == null ? '-' : `${baseMoney.symbol} ${shortMoney(v)}`) },
     legend: { top: 0 },
     grid: { left: 16, right: 24, top: 36, bottom: 8, containLabel: true },
     xAxis: { type: 'category', data: periods.map(periodLabel) },

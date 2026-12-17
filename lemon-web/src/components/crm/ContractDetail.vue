@@ -28,7 +28,7 @@
 
         <a-descriptions :column="{ xs: 1, sm: 2, lg: 3 }" size="small" class="block">
           <a-descriptions-item :label="$t('crm.common.f.customer')">{{ detail.customerName }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('crm.common.f.contractAmount')"><b>¥{{ formatMoney(detail.amount) }}</b></a-descriptions-item>
+          <a-descriptions-item :label="$t('crm.common.f.contractAmount')"><b>{{ baseMoney.symbol }}{{ formatMoney(detail.amount) }}</b></a-descriptions-item>
           <a-descriptions-item :label="$t('crm.common.f.owner')">{{ detail.ownerName || '-' }}</a-descriptions-item>
           <a-descriptions-item :label="$t('crm.common.f.signDate')">{{ detail.signDate }}</a-descriptions-item>
           <a-descriptions-item :label="$t('crm.contractDetail.term')">{{ detail.startDate || '-' }} ~ {{ detail.endDate || '-' }}</a-descriptions-item>
@@ -43,7 +43,7 @@
 
         <div class="progress-head">
           <span class="section-title">{{ $t('crm.contractDetail.progress') }}</span>
-          <span>{{ $t('crm.contractDetail.received') }} <b>¥{{ formatMoney(detail.receivedAmount || 0) }}</b> / ¥{{ formatMoney(detail.amount) }}</span>
+          <span>{{ $t('crm.contractDetail.received') }} <b>{{ baseMoney.symbol }}{{ formatMoney(detail.receivedAmount || 0) }}</b> / {{ baseMoney.symbol }}{{ formatMoney(detail.amount) }}</span>
         </div>
         <a-progress :percent="percent" :status="percent >= 100 ? 'success' : 'active'" />
         <div class="sub-text block">{{ $t('crm.contractDetail.progressTip') }}</div>
@@ -51,8 +51,8 @@
         <a-table row-key="id" size="small" :columns="planColumns" :data-source="detail.plans || []" :pagination="false" :scroll="{ x: 640 }">
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'seq'">{{ $t('crm.contractDetail.seqText', { seq: record.seq }) }}</template>
-            <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
-            <template v-else-if="column.key === 'receivedAmount'">¥{{ formatMoney(record.receivedAmount || 0) }}</template>
+            <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
+            <template v-else-if="column.key === 'receivedAmount'">{{ baseMoney.symbol }}{{ formatMoney(record.receivedAmount || 0) }}</template>
             <template v-else-if="column.key === 'collectStatus'">
               <a-tag :color="COLLECT_STATUS[record.collectStatus]?.color" :bordered="false">
                 {{ COLLECT_STATUS[record.collectStatus]?.label || record.collectStatus || '-' }}
@@ -92,6 +92,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import SubPage from '@/components/SubPage.vue'
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -170,7 +171,7 @@ const linkOrderId = ref()
 const orders = ref([])
 const orderLoading = ref(false)
 const orderOptions = computed(() =>
-  orders.value.map((o) => ({ value: o.id, label: `${o.orderNo}　${o.orderDate || ''}　¥${formatMoney(o.totalAmount)}` }))
+  orders.value.map((o) => ({ value: o.id, label: `${o.orderNo}　${o.orderDate || ''}　${baseMoney.symbol}${formatMoney(o.totalAmount)}` }))
 )
 async function openLink() {
   linkOrderId.value = undefined

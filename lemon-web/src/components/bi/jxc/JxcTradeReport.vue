@@ -35,12 +35,12 @@
             <a-tooltip :title="$t('jxc.common.salesAmountTip')">
               <div class="kpi">
                 <div class="sub-text">{{ $t('jxc.field.salesAmount') }}</div>
-                <b>¥{{ money(total.salesAmount) }}</b>
+                <b>{{ baseMoney.symbol }}{{ money(total.salesAmount) }}</b>
               </div>
             </a-tooltip>
             <div class="kpi">
               <div class="sub-text">{{ $t('jxc.field.profit') }}</div>
-              <b :class="{ neg: Number(total.profit) < 0 }">¥{{ money(total.profit) }}</b>
+              <b :class="{ neg: Number(total.profit) < 0 }">{{ baseMoney.symbol }}{{ money(total.profit) }}</b>
             </div>
             <div class="kpi">
               <div class="sub-text">{{ $t('jxc.field.margin') }}</div>
@@ -49,16 +49,16 @@
           </template>
           <div class="kpi">
             <div class="sub-text">{{ $t('jxc.field.netAmount') }}</div>
-            <b>¥{{ money(total.netAmount) }}</b>
+            <b>{{ baseMoney.symbol }}{{ money(total.netAmount) }}</b>
           </div>
           <div class="kpi">
             <div class="sub-text">{{ $t('jxc.field.taxedAmount') }}</div>
-            <b>¥{{ money(total.taxedAmount) }}</b>
+            <b>{{ baseMoney.symbol }}{{ money(total.taxedAmount) }}</b>
           </div>
           <a-tooltip v-if="!sales && Number(total.settleDiscount)" :title="$t('jxc.common.purchaseDiscountTip')">
             <div class="kpi">
               <div class="sub-text">{{ $t('jxc.field.netAfterDiscount') }}</div>
-              <b>¥{{ money(total.netAfterDiscount) }}</b>
+              <b>{{ baseMoney.symbol }}{{ money(total.netAfterDiscount) }}</b>
             </div>
           </a-tooltip>
           <div class="kpi">
@@ -142,6 +142,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import MaterialCategorySelect from '@/components/wms/MaterialCategorySelect.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { DownloadOutlined, QuestionCircleOutlined } from '@ant-design/icons-vue'

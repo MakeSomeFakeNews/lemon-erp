@@ -10,7 +10,7 @@
     <template v-if="matchInvoiceRow">
       <p>
         {{ $t('fin.invoice.matchSummary', { partner: matchInvoiceRow.partnerName, amount: formatMoney(matchInvoiceRow.amount) }) }}
-        <b>¥{{ formatMoney(unmatchedAmount(matchInvoiceRow)) }}</b>{{ $t('fin.invoice.matchSummary2') }} <b class="total">¥{{ formatMoney(itemTotal) }}</b>
+        <b>{{ baseMoney.symbol }}{{ formatMoney(unmatchedAmount(matchInvoiceRow)) }}</b>{{ $t('fin.invoice.matchSummary2') }} <b class="total">{{ baseMoney.symbol }}{{ formatMoney(itemTotal) }}</b>
       </p>
       <a-table
         row-key="id"
@@ -44,6 +44,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'

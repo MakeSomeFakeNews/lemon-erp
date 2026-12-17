@@ -33,23 +33,23 @@
           <a-descriptions-item v-if="conf.returns" :label="$t('scm.trade.returnMode')">
             {{ detail.replenish === 1 ? (conf.orderKind === 'sales' ? $t('scm.trade.returnReship') : $t('scm.trade.returnRereceive')) : $t('scm.trade.returnRefund') }}
           </a-descriptions-item>
-          <a-descriptions-item v-if="discount || discountAdjust" :label="$t('print.name.grossTotal')">¥{{ formatMoney(grossTotal) }}</a-descriptions-item>
+          <a-descriptions-item v-if="discount || discountAdjust" :label="$t('print.name.grossTotal')">{{ baseMoney.symbol }}{{ formatMoney(grossTotal) }}</a-descriptions-item>
           <a-descriptions-item v-if="discount || discountAdjust" :label="discountLabel">
             <a-tooltip :title="conf.returns ? $t('scm.wholeDiscount.returnShareHint') : kind === 'purchaseIn' ? $t('scm.wholeDiscount.orderSharePurchaseHint') : $t('scm.wholeDiscount.hint')">
-              <span class="dashed">−¥{{ formatMoney(discount) }}</span>
+              <span class="dashed">−{{ baseMoney.symbol }}{{ formatMoney(discount) }}</span>
             </a-tooltip>
             <div v-if="discountAdjust" class="sub-text">
               {{ $t('scm.wholeDiscount.orderDiscountAdjusted', { diff: discountAdjust > 0 ? $t('scm.wholeDiscount.more') : $t('scm.wholeDiscount.less'), amount: formatMoney(Math.abs(discountAdjust)) }) }}
             </div>
           </a-descriptions-item>
           <a-descriptions-item :label="discount ? (conf.returns ? $t('scm.wholeDiscount.refundAfter') : $t('scm.wholeDiscount.after')) : $t('scm.trade.totalAmount')">
-            <b>¥{{ formatMoney(detail.totalAmount) }}</b>
+            <b>{{ baseMoney.symbol }}{{ formatMoney(detail.totalAmount) }}</b>
             <span class="sub-text">{{ $t('scm.trade.taxPart', { amount: formatMoney(detail.taxAmount) }) }}</span>
             <div v-if="isForeign(detail.currency)" class="sub-text">{{ $t('scm.trade.originalCurrency') }} {{ fcText(detail.currency, detail.amountFc, detail.exchangeRate) }}</div>
           </a-descriptions-item>
           <a-descriptions-item v-if="Number(detail.freight)" :label="$t('scm.freight.label')">
             <div>
-              <span class="nowrap">¥{{ formatMoney(detail.freight) }}</span>
+              <span class="nowrap">{{ baseMoney.symbol }}{{ formatMoney(detail.freight) }}</span>
               <a-tag :bordered="false" class="freight-tag">{{ bearerLabel }}</a-tag>
               <DictTag v-if="detail.freightSettle" type="scm_freight_settle" :value="detail.freightSettle" />
               <div class="sub-text">
@@ -62,9 +62,9 @@
             </div>
           </a-descriptions-item>
           <a-descriptions-item v-if="advanceTotal != null" :label="$t(`scm.freight.advanceTotal.${kind}`)">
-            <b>¥{{ formatMoney(advanceTotal) }}</b>
+            <b>{{ baseMoney.symbol }}{{ formatMoney(advanceTotal) }}</b>
           </a-descriptions-item>
-          <a-descriptions-item v-if="Number(detail.lineDiscount)" :label="$t('scm.lineDiscount.lineTotal')">¥{{ formatMoney(detail.lineDiscount) }}</a-descriptions-item>
+          <a-descriptions-item v-if="Number(detail.lineDiscount)" :label="$t('scm.lineDiscount.lineTotal')">{{ baseMoney.symbol }}{{ formatMoney(detail.lineDiscount) }}</a-descriptions-item>
           <a-descriptions-item v-if="Number(detail.totalWeight)" :label="$t('scm.weight.totalTitle')">{{ formatWeight(detail.totalWeight) }}</a-descriptions-item>
           <a-descriptions-item :label="$t('scm.trade.prepared')">{{ detail.createByName || '-' }} {{ detail.createTime }}</a-descriptions-item>
           <a-descriptions-item v-if="detail.postTime" :label="$t('scm.trade.postedBy')">{{ detail.postByName || '-' }} {{ detail.postTime }}</a-descriptions-item>
@@ -90,14 +90,14 @@
               <div v-if="Number(record.weight)" class="sub-text">{{ $t('scm.weight.line', { weight: formatWeight(record.weight) }) }}</div>
             </template>
             <template v-else-if="column.key === 'price'">
-              <div>¥{{ formatMoney(grossPrice(record)) }}</div>
+              <div>{{ baseMoney.symbol }}{{ formatMoney(grossPrice(record)) }}</div>
               <div v-if="Number(record.discountAmount)" class="sub-text">
-                <del>¥{{ formatMoney(record.origPrice) }}</del>
+                <del>{{ baseMoney.symbol }}{{ formatMoney(record.origPrice) }}</del>
                 {{ $t('scm.lineDiscount.lineValue', { rate: Number(record.discountRate) || '-', amount: formatMoney(record.discountAmount) }) }}
               </div>
             </template>
             <template v-else-if="column.key === 'amount'">
-              <div>¥{{ formatMoney(grossAmount(record)) }}</div>
+              <div>{{ baseMoney.symbol }}{{ formatMoney(grossAmount(record)) }}</div>
               <div class="sub-text">{{ $t('scm.trade.taxRateN', { rate: Number(record.taxRate) }) }}</div>
             </template>
             <template v-else-if="column.key === 'serialNos'">
@@ -114,6 +114,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import PosTicket from '@/components/fin/PosTicket.vue'
 import LineNotes from '@/components/scm/LineNotes.vue'
 import SubPage from '@/components/SubPage.vue'
@@ -216,12 +217,12 @@ function print() {
       [t('scm.trade.bizDate'), d.bizDate],
       [t('scm.trade.wmsDocNo'), d.wmsDocNo],
       ...(d.invoiceKind ? [[t('print.name.invoiceKind'), findDict(dict.scm_invoice_kind, d.invoiceKind)?.label || d.invoiceKind]] : []),
-      ...(Number(d.lineDiscount) ? [[t('print.name.lineDiscount'), `¥${formatMoney(d.lineDiscount)}`]] : []),
-      ...(discount.value ? [[t('print.name.grossTotal'), `¥${formatMoney(grossTotal.value)}`],
-        [c.returns ? t('print.name.discountShare') : t('scm.wholeDiscount.label'), `¥${formatMoney(discount.value)}`]] : []),
-      [discount.value ? t('print.name.discountedTotal') : t('scm.trade.totalAmount'), `¥${formatMoney(d.totalAmount)}`],
-      ...(Number(d.freight) ? [[t('print.name.freight'), `¥${formatMoney(d.freight)}`], [t('print.name.freightBearer'), bearerLabel.value]] : []),
-      ...(advanceTotal.value != null ? [[t('print.name.advanceTotal'), `¥${formatMoney(advanceTotal.value)}`]] : []),
+      ...(Number(d.lineDiscount) ? [[t('print.name.lineDiscount'), `${baseMoney.symbol}${formatMoney(d.lineDiscount)}`]] : []),
+      ...(discount.value ? [[t('print.name.grossTotal'), `${baseMoney.symbol}${formatMoney(grossTotal.value)}`],
+        [c.returns ? t('print.name.discountShare') : t('scm.wholeDiscount.label'), `${baseMoney.symbol}${formatMoney(discount.value)}`]] : []),
+      [discount.value ? t('print.name.discountedTotal') : t('scm.trade.totalAmount'), `${baseMoney.symbol}${formatMoney(d.totalAmount)}`],
+      ...(Number(d.freight) ? [[t('print.name.freight'), `${baseMoney.symbol}${formatMoney(d.freight)}`], [t('print.name.freightBearer'), bearerLabel.value]] : []),
+      ...(advanceTotal.value != null ? [[t('print.name.advanceTotal'), `${baseMoney.symbol}${formatMoney(advanceTotal.value)}`]] : []),
       ...(Number(d.totalWeight) ? [[t('print.name.totalWeight'), formatWeight(d.totalWeight)]] : []),
       ...(isForeign(d.currency) ? [[t('scm.trade.originalCurrency'), fcText(d.currency, d.amountFc, d.exchangeRate)]] : [])
     ],

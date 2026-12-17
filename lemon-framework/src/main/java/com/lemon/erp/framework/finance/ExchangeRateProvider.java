@@ -8,9 +8,6 @@ import java.time.LocalDate;
  */
 public interface ExchangeRateProvider {
 
-    /** 本位币代码 */
-    String BASE = "CNY";
-
     /**
      * 外币在某日所在月份的汇率（1 外币 = rate 本位币），该月没有维护时取之前最近一个月的；本位币为 1
      *

@@ -58,7 +58,7 @@
             <div class="sub-text ellipsis" :title="record.address">{{ record.address }}</div>
           </template>
           <template v-else-if="column.key === 'freight'">
-            {{ record.freight != null ? '¥' + formatMoney(record.freight) : '-' }}
+            {{ record.freight != null ? baseMoney.symbol + formatMoney(record.freight) : '-' }}
             <div v-if="record.freight != null && record.freightBearer === FreightBearer.CUSTOMER" class="sub-text">{{ $t('scm.shipment.customerBears') }}</div>
           </template>
           <template v-else-if="column.key === 'status'">
@@ -137,7 +137,7 @@
           </a-col>
           <a-col :xs="24" :sm="12">
             <a-form-item :label="$t('scm.shipment.freight')" name="freight">
-              <a-input-number v-model:value="form.freight" :min="0" :precision="2" prefix="¥" class="full" :disabled="billed" />
+              <a-input-number v-model:value="form.freight" :min="0" :precision="2" :prefix="baseMoney.symbol" class="full" :disabled="billed" />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12">
@@ -186,7 +186,7 @@
             <a-descriptions-item :label="$t('scm.shipment.carrier')"><DictTag type="scm_carrier" :value="detail.carrier" /></a-descriptions-item>
             <a-descriptions-item :label="$t('scm.shipment.trackingNo')">{{ detail.trackingNo || '-' }}</a-descriptions-item>
             <a-descriptions-item :label="$t('scm.shipment.freight')">
-              {{ detail.freight != null ? '¥' + formatMoney(detail.freight) : '-' }}
+              {{ detail.freight != null ? baseMoney.symbol + formatMoney(detail.freight) : '-' }}
               <span v-if="detail.carrierSupplierName && !detail.freightOnDoc" class="sub-text">{{ detail.freightBillId ? $t('scm.shipment.supplierBilled', { name: detail.carrierSupplierName }) : $t('scm.shipment.supplierParen', { name: detail.carrierSupplierName }) }}</span>
               <div v-if="detail.freight != null" class="sub-text">
                 <template v-if="detail.freightOnDoc">{{ $t('scm.freight.onDocHint', { no: detail.tradeDocNo }) }}</template>
@@ -249,6 +249,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import SubPage from '@/components/SubPage.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'

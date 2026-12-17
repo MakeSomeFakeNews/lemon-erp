@@ -25,7 +25,7 @@
             <div class="sub-text">{{ record.orderDate }}</div>
           </template>
           <template v-else-if="column.key === 'amount'">
-            ¥{{ formatMoney(record.totalAmount) }}
+            {{ baseMoney.symbol }}{{ formatMoney(record.totalAmount) }}
             <div v-if="Number(record.discountAmount) || Number(record.rebateAmount) || Number(record.wholeDiscount)" class="sub-text">
               {{ $t('dealer.order.discount', { amount: formatMoney(Number(record.discountAmount || 0) + Number(record.rebateAmount || 0) + Number(record.wholeDiscount || 0)) }) }}
             </div>
@@ -55,14 +55,14 @@
             <div class="sub-text">{{ record.spec }}</div>
           </template>
           <template v-else-if="column.key === 'price'">
-            ¥{{ formatMoney(record.price) }} / {{ record.unit }}
+            {{ baseMoney.symbol }}{{ formatMoney(record.price) }} / {{ record.unit }}
             <div v-for="t in record.tiers" :key="t.minQty" class="sub-text">{{ $t('dealer.order.tierPrice', { qty: formatQty(t.minQty), unit: record.unit, price: formatMoney(t.price) }) }}</div>
           </template>
           <template v-else-if="column.key === 'qty'">
             <a-input-number v-model:value="qty[record.materialId]" :min="0" :addon-after="record.unit" class="full" />
           </template>
           <template v-else-if="column.key === 'amount'">
-            <span v-if="qty[record.materialId]">¥{{ formatMoney(lineAmount(record)) }}</span>
+            <span v-if="qty[record.materialId]">{{ baseMoney.symbol }}{{ formatMoney(lineAmount(record)) }}</span>
           </template>
         </template>
       </a-table>
@@ -74,7 +74,7 @@
         </a-col>
         <a-col v-if="rebateBalance > 0" :xs="24" :sm="8">
           <a-form-item :label="$t('dealer.order.useRebate')" :extra="$t('dealer.order.rebateBalance', { amount: formatMoney(rebateBalance) })">
-            <a-input-number v-model:value="order.rebateAmount" :min="0" :max="Math.min(rebateBalance, cartAmount)" :precision="2" prefix="¥" class="full" />
+            <a-input-number v-model:value="order.rebateAmount" :min="0" :max="Math.min(rebateBalance, cartAmount)" :precision="2" :prefix="baseMoney.symbol" class="full" />
           </a-form-item>
         </a-col>
         <a-col :xs="24" :sm="8">
@@ -83,7 +83,7 @@
           </a-form-item>
         </a-col>
       </a-row>
-      <div class="total">{{ $t('dealer.order.totalByList') }} <b>¥{{ formatMoney(cartAmount) }}</b><span class="sub-text">{{ $t('dealer.order.totalTip') }}</span></div>
+      <div class="total">{{ $t('dealer.order.totalByList') }} <b>{{ baseMoney.symbol }}{{ formatMoney(cartAmount) }}</b><span class="sub-text">{{ $t('dealer.order.totalTip') }}</span></div>
     </SubPage>
 
     <SubPage :open="detailOpen" :title="detail ? $t('dealer.order.detailTitle', { no: detail.orderNo }) : ''" width="min(900px, 100vw)" @close="detailOpen = false">
@@ -97,10 +97,10 @@
           <a-descriptions-item :label="$t('dealer.order.orderDate')">{{ detail.orderDate }}</a-descriptions-item>
           <a-descriptions-item :label="$t('dealer.order.expected')">{{ detail.deliveryDate || '-' }}</a-descriptions-item>
           <a-descriptions-item :label="$t('common.field.status')"><DictTag type="scm_order_status" :value="detail.status" /></a-descriptions-item>
-          <a-descriptions-item :label="$t('common.field.amount')">¥{{ formatMoney(detail.totalAmount) }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('dealer.order.promoDiscount')">¥{{ formatMoney(detail.discountAmount) }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('dealer.order.rebateDeduct')">¥{{ formatMoney(detail.rebateAmount) }}</a-descriptions-item>
-          <a-descriptions-item v-if="Number(detail.wholeDiscount)" :label="$t('dealer.order.wholeDiscount')">¥{{ formatMoney(detail.wholeDiscount) }}</a-descriptions-item>
+          <a-descriptions-item :label="$t('common.field.amount')">{{ baseMoney.symbol }}{{ formatMoney(detail.totalAmount) }}</a-descriptions-item>
+          <a-descriptions-item :label="$t('dealer.order.promoDiscount')">{{ baseMoney.symbol }}{{ formatMoney(detail.discountAmount) }}</a-descriptions-item>
+          <a-descriptions-item :label="$t('dealer.order.rebateDeduct')">{{ baseMoney.symbol }}{{ formatMoney(detail.rebateAmount) }}</a-descriptions-item>
+          <a-descriptions-item v-if="Number(detail.wholeDiscount)" :label="$t('dealer.order.wholeDiscount')">{{ baseMoney.symbol }}{{ formatMoney(detail.wholeDiscount) }}</a-descriptions-item>
           <a-descriptions-item v-if="detail.remark" :label="$t('common.field.remark')" :span="3">{{ detail.remark }}</a-descriptions-item>
         </a-descriptions>
         <a-table row-key="id" size="small" :columns="itemColumns" :data-source="detail.items" :pagination="false" :scroll="{ x: 760 }">
@@ -111,10 +111,10 @@
             </template>
             <template v-else-if="column.key === 'qty'">{{ formatQty(record.qty) }} {{ record.unit }}</template>
             <template v-else-if="column.key === 'price'">
-              ¥{{ formatMoney(record.price) }}
-              <div v-if="record.origPrice != null" class="sub-text"><del>¥{{ formatMoney(record.origPrice) }}</del> {{ record.promotionName || '' }}</div>
+              {{ baseMoney.symbol }}{{ formatMoney(record.price) }}
+              <div v-if="record.origPrice != null" class="sub-text"><del>{{ baseMoney.symbol }}{{ formatMoney(record.origPrice) }}</del> {{ record.promotionName || '' }}</div>
             </template>
-            <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
+            <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
             <template v-else-if="column.key === 'done'">{{ formatQty(record.doneQty) }}</template>
           </template>
         </a-table>
@@ -124,6 +124,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { useI18n } from 'vue-i18n'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'

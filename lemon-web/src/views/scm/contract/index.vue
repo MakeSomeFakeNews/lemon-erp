@@ -69,7 +69,7 @@
           </a-col>
           <a-col :xs="12" :sm="6">
             <a-form-item :label="$t('scm.contract.amountLimit')" name="amountLimit" :extra="$t('scm.contract.amountLimitTip')">
-              <a-input-number v-model:value="form.amountLimit" :min="0.01" :precision="2" prefix="¥" class="full" />
+              <a-input-number v-model:value="form.amountLimit" :min="0.01" :precision="2" :prefix="baseMoney.symbol" class="full" />
             </a-form-item>
           </a-col>
           <a-col :xs="12" :sm="6">
@@ -114,7 +114,7 @@
             </template>
             <template v-else-if="column.key === 'price'">
               <a-form-item :name="['items', index, 'price']" :rules="[{ required: true, message: $t('scm.contract.priceRequired') }]" class="cell-item">
-                <a-input-number v-model:value="record.price" :min="0" :precision="4" prefix="¥" class="full" />
+                <a-input-number v-model:value="record.price" :min="0" :precision="4" :prefix="baseMoney.symbol" class="full" />
               </a-form-item>
             </template>
             <template v-else-if="column.key === 'taxRate'">
@@ -188,7 +188,7 @@
                   {{ record.materialCode }} {{ record.materialName }}
                   <div class="sub-text">{{ record.spec }}</div>
                 </template>
-                <template v-else-if="column.key === 'price'">¥{{ Number(record.price) }}<div class="sub-text">{{ $t('scm.contract.taxRateOf', { rate: Number(record.taxRate) }) }}</div></template>
+                <template v-else-if="column.key === 'price'">{{ baseMoney.symbol }}{{ Number(record.price) }}<div class="sub-text">{{ $t('scm.contract.taxRateOf', { rate: Number(record.taxRate) }) }}</div></template>
                 <template v-else-if="column.key === 'progress'">
                   <template v-if="record.qtyLimit != null">
                     <a-progress :percent="pct(record.orderedQty, record.qtyLimit)" size="small" />
@@ -197,7 +197,7 @@
                   <span v-else>{{ $t('scm.contract.orderedQty', { qty: formatQty(record.orderedQty), unit: record.unit || '' }) }}<span class="sub-text">{{ $t('scm.contract.unlimitedParen') }}</span></span>
                 </template>
                 <template v-else-if="column.key === 'received'">{{ formatQty(record.receivedQty) }}</template>
-                <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.orderedAmount) }}</template>
+                <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.orderedAmount) }}</template>
               </template>
             </a-table>
           </a-tab-pane>
@@ -205,7 +205,7 @@
             <a-table row-key="id" size="small" :columns="orderColumns" :data-source="orders" :pagination="false">
               <template #bodyCell="{ column, record }">
                 <template v-if="column.key === 'status'"><DictTag type="scm_order_status" :value="record.status" /></template>
-                <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.totalAmount) }}</template>
+                <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.totalAmount) }}</template>
                 <template v-else-if="column.key === 'qty'">{{ formatQty(record.doneQty) }} / {{ formatQty(record.totalQty) }}</template>
                 <template v-else-if="column.key === 'confirm'">
                   <DictTag v-if="record.supplierConfirm" type="scm_supplier_confirm" :value="record.supplierConfirm" />
@@ -231,6 +231,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'

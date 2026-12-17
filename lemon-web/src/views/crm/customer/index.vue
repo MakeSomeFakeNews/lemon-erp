@@ -95,7 +95,7 @@
           <template v-else-if="column.key === 'opp'">
             <template v-if="record.openOppCount">
               <div>{{ $t('crm.common.countN', { n: record.openOppCount }) }}</div>
-              <div class="sub-text">¥{{ formatMoney(record.openOppAmount) }}</div>
+              <div class="sub-text">{{ baseMoney.symbol }}{{ formatMoney(record.openOppAmount) }}</div>
             </template>
             <span v-else class="sub-text">-</span>
           </template>
@@ -203,6 +203,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'

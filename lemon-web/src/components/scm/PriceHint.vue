@@ -6,6 +6,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed } from 'vue'
 import { price as formatPrice } from '@/utils/number'
 
@@ -14,7 +15,7 @@ const props = defineProps({
   price: [Number, String],
   listPrice: [Number, String],
   /** 币种符号（外币订单时价目价已折算为外币） */
-  symbol: { type: String, default: '¥' }
+  symbol: { type: String, default: () => baseMoney.symbol }
 })
 
 

@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.fin.service;
 
+import com.lemon.erp.framework.finance.BaseCurrencyProvider;
 import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.modules.fin.model.FinConstants;
 import com.lemon.erp.modules.fin.model.BillKind;
@@ -47,6 +48,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class FinAdvanceService {
 
+    private final BaseCurrencyProvider baseCurrency;
     private final FinAdvanceMapper advanceMapper;
     private final FinAdvanceApplyMapper applyMapper;
     private final FinSettlementAdvanceMapper settlementAdvanceMapper;
@@ -80,8 +82,8 @@ public class FinAdvanceService {
         periodGuard.checkOpen(req.advanceDate(), receipt ? "fin.label.advanceReceipt" : "fin.label.advancePayment");
         accountService.requireCashAccount(req.accountId(), req.advanceDate());
         String partner = billService.partnerName(req.kind(), req.partnerId());
-        String currency = req.currency() == null || req.currency().isBlank() ? FinConstants.BASE_CURRENCY : req.currency().trim();
-        boolean foreign = ForeignAmounts.isForeign(currency);
+        String currency = req.currency() == null || req.currency().isBlank() ? baseCurrency.code() : req.currency().trim();
+        boolean foreign = baseCurrency.foreign(currency);
         BigDecimal rate = !foreign ? BigDecimal.ONE : req.exchangeRate() != null ? req.exchangeRate() : rateProvider.rate(currency, req.advanceDate());
         if (rate == null) {
             throw new BizException("fin.error.enterExchangeRateAdvance", currency);
@@ -200,17 +202,17 @@ public class FinAdvanceService {
             if (bill == null || bill.getKind() != billKind || !bill.getPartnerId().equals(a.getPartnerId())) {
                 throw receipt ? new BizException("fin.error.offsetDocumentDoesNotBelongCustomer") : new BizException("fin.error.offsetDocumentDoesNotBelongSupplier");
             }
-            String billCurrency = bill.getCurrency() == null ? FinConstants.BASE_CURRENCY : bill.getCurrency();
+            String billCurrency = bill.getCurrency() == null ? baseCurrency.code() : bill.getCurrency();
             if (!currency.equals(billCurrency)) {
                 throw new BizException("fin.error.advanceCurrencyMismatch", bill.getBillNo(), billCurrency, currency);
             }
             if (!seen.add(bill.getId()) || item.amount().signum() <= 0 || bill.getAmount().signum() <= 0) {
                 throw new BizException("fin.error.offsetAmountMustGreaterDocumentsCannot", bill.getBillNo());
             }
-            BigDecimal base = ForeignAmounts.toBase(bill, item.amount(), BigDecimal.ZERO)[0];
+            BigDecimal base = ForeignAmounts.toBase(baseCurrency, bill, item.amount(), BigDecimal.ZERO)[0];
             if (billMapper.addSettled(bill.getId(), base) == 0) {
                 throw new BizException("fin.error.offsetAmountExceedsOutstandingAmount", bill.getBillNo(),
-                        ForeignAmounts.isForeign(currency) ? bill.getAmountFc().subtract(bill.getSettledFc()).toPlainString()
+                        baseCurrency.foreign(currency) ? bill.getAmountFc().subtract(bill.getSettledFc()).toPlainString()
                                 : bill.getAmount().subtract(bill.getSettledAmount()).toPlainString());
             }
             billMapper.addSettledFc(bill.getId(), item.amount());
@@ -245,8 +247,8 @@ public class FinAdvanceService {
     }
 
     /** 各冲抵行的预收预付本位币：原币 × 预收预付汇率；本次冲抵完全部原币余额时，最后一行取剩余本位币 */
-    private static List<BigDecimal> applyBases(FinAdvance a, List<SettlementItemRequest> items, BigDecimal totalFc) {
-        boolean foreign = ForeignAmounts.isForeign(currencyOf(a));
+    private List<BigDecimal> applyBases(FinAdvance a, List<SettlementItemRequest> items, BigDecimal totalFc) {
+        boolean foreign = baseCurrency.foreign(currencyOf(a));
         List<BigDecimal> bases = new ArrayList<>();
         for (SettlementItemRequest item : items) {
             bases.add(foreign ? Decimals.money(item.amount().multiply(a.getExchangeRate())) : item.amount());
@@ -259,8 +261,8 @@ public class FinAdvanceService {
         return bases;
     }
 
-    private static String currencyOf(FinAdvance a) {
-        return a.getCurrency() == null ? FinConstants.BASE_CURRENCY : a.getCurrency();
+    private String currencyOf(FinAdvance a) {
+        return a.getCurrency() == null ? baseCurrency.code() : a.getCurrency();
     }
 
     /** 删除：未冲抵且凭证未审核的预收预付单，同时删除其凭证 */

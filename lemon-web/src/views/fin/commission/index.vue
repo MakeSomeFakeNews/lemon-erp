@@ -11,7 +11,7 @@
                 <a-tag :color="sheet.status === CommissionStatus.CONFIRMED ? 'green' : 'default'" :bordered="false">
                   {{ sheet.status === CommissionStatus.CONFIRMED ? $t('fin.commission.confirmed') : $t('fin.commission.draft') }}
                 </a-tag>
-                <span>{{ $t('fin.commission.totalLabel') }} <b>¥{{ formatMoney(sheet.totalAmount) }}</b></span>
+                <span>{{ $t('fin.commission.totalLabel') }} <b>{{ baseMoney.symbol }}{{ formatMoney(sheet.totalAmount) }}</b></span>
               </template>
             </a-space>
             <a-space v-perm="'fin:commission:edit'">
@@ -104,7 +104,7 @@
     <a-modal v-model:open="adjustOpen" :title="adjustRow ? $t('fin.commission.adjustTitle', { name: adjustRow.salesmanName }) : ''" :confirm-loading="adjusting" @ok="submitAdjust">
       <a-form layout="vertical">
         <a-form-item :label="$t('fin.commission.adjustAmount')" :extra="$t('fin.commission.adjustExtra')">
-          <a-input-number v-model:value="adjustForm.adjustAmount" :precision="2" prefix="¥" class="full" />
+          <a-input-number v-model:value="adjustForm.adjustAmount" :precision="2" :prefix="baseMoney.symbol" class="full" />
         </a-form-item>
         <a-form-item :label="$t('fin.commission.adjustReason')">
           <a-input v-model:value="adjustForm.remark" :maxlength="255" />
@@ -131,7 +131,7 @@
         <a-row :gutter="16">
           <a-col :span="12">
             <a-form-item :label="$t('fin.commission.threshold')" name="threshold" :extra="$t('fin.commission.thresholdExtra')">
-              <a-input-number v-model:value="form.threshold" :min="0" :precision="2" prefix="¥" class="full" />
+              <a-input-number v-model:value="form.threshold" :min="0" :precision="2" :prefix="baseMoney.symbol" class="full" />
             </a-form-item>
           </a-col>
           <a-col :span="12">
@@ -152,6 +152,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import MaterialCategorySelect from '@/components/wms/MaterialCategorySelect.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'

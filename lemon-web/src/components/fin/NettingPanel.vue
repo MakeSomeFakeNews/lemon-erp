@@ -31,7 +31,7 @@
           <div>{{ record.supplierName }}</div>
           <div class="sub-text">{{ record.supplierCode }}</div>
         </template>
-        <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
+        <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
         <template v-else-if="column.key === 'voucher'">
           <a v-if="record.voucherId" @click="openVoucher(record.voucherId)">{{ record.voucherNo }}</a>
         </template>
@@ -51,7 +51,7 @@
               <DictTag type="fin_bill_source" :value="item.sourceType" /> <span class="sub-text">{{ item.sourceNo }}</span>
             </template>
             <template v-else-if="column.key === 'amount'">
-              <span :class="{ neg: Number(item.amount) < 0 }">¥{{ formatMoney(item.amount) }}</span>
+              <span :class="{ neg: Number(item.amount) < 0 }">{{ baseMoney.symbol }}{{ formatMoney(item.amount) }}</span>
             </template>
           </template>
         </a-table>
@@ -64,6 +64,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { PlusOutlined } from '@ant-design/icons-vue'
 import DictTag from '@/components/DictTag.vue'

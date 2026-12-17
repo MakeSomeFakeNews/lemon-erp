@@ -83,12 +83,12 @@
                 {{ $t('mes.workCenter.reference', { v: formatMoney(referenceRate) }) }}
                 <a @click="form.laborRate = Number(referenceRate)">{{ $t('mes.workCenter.use') }}</a>
               </template>
-              <a-input-number v-model:value="form.laborRate" :min="0" :precision="2" prefix="¥" :addon-after="$t('mes.workCenter.perHourUnit')" class="full" />
+              <a-input-number v-model:value="form.laborRate" :min="0" :precision="2" :prefix="baseMoney.symbol" :addon-after="$t('mes.workCenter.perHourUnit')" class="full" />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12">
             <a-form-item :label="$t('mes.workCenter.overheadRate')" name="overheadRate">
-              <a-input-number v-model:value="form.overheadRate" :min="0" :precision="2" prefix="¥" :addon-after="$t('mes.workCenter.perHourUnit')" class="full" />
+              <a-input-number v-model:value="form.overheadRate" :min="0" :precision="2" :prefix="baseMoney.symbol" :addon-after="$t('mes.workCenter.perHourUnit')" class="full" />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12">
@@ -123,6 +123,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PlusOutlined } from '@ant-design/icons-vue'

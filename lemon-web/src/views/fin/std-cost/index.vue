@@ -151,7 +151,7 @@
           <MaterialSelect v-model:value="priceForm.materialId" />
         </a-form-item>
         <a-form-item :label="$t('fin.stdCost.stdPrice')" required :extra="$t('fin.stdCost.stdPriceExtra')">
-          <a-input-number v-model:value="priceForm.price" :min="0" :precision="4" prefix="¥" class="full" />
+          <a-input-number v-model:value="priceForm.price" :min="0" :precision="4" :prefix="baseMoney.symbol" class="full" />
         </a-form-item>
       </a-form>
     </a-modal>
@@ -187,6 +187,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { PlusOutlined } from '@ant-design/icons-vue'

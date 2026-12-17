@@ -1,7 +1,7 @@
 package com.lemon.erp.modules.scm.service;
 
+import com.lemon.erp.framework.finance.BaseCurrencyProvider;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.lemon.erp.framework.finance.ExchangeRateProvider;
 import com.lemon.erp.modules.scm.entity.ScmOrder;
 import com.lemon.erp.modules.scm.entity.ScmOrderItem;
 import com.lemon.erp.modules.scm.event.OrderCloseAdjustedEvent;
@@ -37,6 +37,7 @@ import static com.lemon.erp.modules.scm.model.ScmConstants.tax;
 @RequiredArgsConstructor
 public class ScmOrderCloseAdjuster {
 
+    private final BaseCurrencyProvider baseCurrency;
     private final ScmOrderMapper orderMapper;
     private final ScmOrderItemMapper itemMapper;
     private final ScmTradeDocItemMapper tradeItemMapper;
@@ -77,7 +78,7 @@ public class ScmOrderCloseAdjuster {
         }
         if (total.signum() != 0) {
             eventPublisher.publishEvent(new OrderCloseAdjustedEvent(order.getKind(), order.getId(), order.getOrderNo(), order.getPartnerId(),
-                    LocalDate.now(), total, totalTax, order.getCurrency() == null ? ExchangeRateProvider.BASE : order.getCurrency(), rate, totalFc));
+                    LocalDate.now(), total, totalTax, order.getCurrency() == null ? baseCurrency.code() : order.getCurrency(), rate, totalFc));
         }
     }
 

@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.fin.service;
 
+import com.lemon.erp.framework.finance.BaseCurrencyProvider;
 import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.modules.fin.model.AccountRole;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -48,6 +49,7 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class FinNoteService {
+    private final BaseCurrencyProvider baseCurrency;
     private final FinNoteMapper noteMapper;
     private final FinNoteLogMapper logMapper;
     private final FinSettlementMapper settlementMapper;
@@ -318,7 +320,7 @@ public class FinNoteService {
 
     private FinSettlement requireCnySettlement(Long settlementId) {
         FinSettlement s = settlementMapper.selectById(settlementId);
-        if (s.getCurrency() != null && !FinConstants.BASE_CURRENCY.equals(s.getCurrency())) {
+        if (s.getCurrency() != null && !baseCurrency.code().equals(s.getCurrency())) {
             throw new BizException("fin.error.notesOnlySettleCnyDocuments");
         }
         return s;

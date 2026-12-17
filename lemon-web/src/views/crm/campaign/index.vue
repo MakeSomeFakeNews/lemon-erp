@@ -40,7 +40,7 @@
           <template v-else-if="column.key === 'type'"><DictTag type="crm_campaign_type" :value="record.type" /></template>
           <template v-else-if="column.key === 'status'"><DictTag type="crm_campaign_status" :value="record.status" /></template>
           <template v-else-if="column.key === 'cost'">
-            <div>¥{{ formatMoney(record.actualCost) }}</div>
+            <div>{{ baseMoney.symbol }}{{ formatMoney(record.actualCost) }}</div>
             <div class="sub-text">{{ $t('crm.campaign.budgetText', { amount: formatMoney(record.budget) }) }}</div>
           </template>
           <template v-else-if="column.key === 'leads'">
@@ -51,9 +51,9 @@
             <div>{{ record.convertedCount }}</div>
             <div class="sub-text">{{ record.leadCount ? percent((record.convertedCount * 100) / record.leadCount) : '-' }}</div>
           </template>
-          <template v-else-if="column.key === 'won'">¥{{ formatMoney(record.wonAmount) }}</template>
+          <template v-else-if="column.key === 'won'">{{ baseMoney.symbol }}{{ formatMoney(record.wonAmount) }}</template>
           <template v-else-if="column.key === 'actual'">
-            <div>¥{{ formatMoney(record.orderAmount) }}</div>
+            <div>{{ baseMoney.symbol }}{{ formatMoney(record.orderAmount) }}</div>
             <div class="sub-text">{{ $t('crm.campaign.receivedText', { amount: formatMoney(record.receivedAmount) }) }}</div>
           </template>
           <template v-else-if="column.key === 'roi'">
@@ -95,12 +95,12 @@
           </a-col>
           <a-col :xs="24" :sm="12">
             <a-form-item :label="$t('crm.campaign.budget')" name="budget">
-              <a-input-number v-model:value="form.budget" :min="0" :precision="2" prefix="¥" class="full" />
+              <a-input-number v-model:value="form.budget" :min="0" :precision="2" :prefix="baseMoney.symbol" class="full" />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12">
             <a-form-item :label="$t('crm.campaign.actualCost')" name="actualCost">
-              <a-input-number v-model:value="form.actualCost" :min="0" :precision="2" prefix="¥" class="full" />
+              <a-input-number v-model:value="form.actualCost" :min="0" :precision="2" :prefix="baseMoney.symbol" class="full" />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12">
@@ -125,6 +125,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'

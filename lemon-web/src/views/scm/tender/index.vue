@@ -168,7 +168,7 @@
               </template>
               <template v-else-if="column.bid">
                 <template v-if="priceOf(column.bid, record.id)">
-                  <span :class="{ best: isBest(column.bid, record.id) }">¥{{ Number(priceOf(column.bid, record.id).price) }}</span>
+                  <span :class="{ best: isBest(column.bid, record.id) }">{{ baseMoney.symbol }}{{ Number(priceOf(column.bid, record.id).price) }}</span>
                   <div class="sub-text">{{ $t('scm.tender.subtotal', { amount: formatMoney(Number(priceOf(column.bid, record.id).price) * Number(record.qty)) }) }}</div>
                 </template>
               </template>
@@ -177,7 +177,7 @@
               <a-table-summary-row>
                 <a-table-summary-cell>{{ $t('scm.tender.totalAndDays') }}</a-table-summary-cell>
                 <a-table-summary-cell v-for="b in detail.bids" :key="b.id">
-                  <b :class="{ best: b.id === lowestBidId }">¥{{ formatMoney(b.totalAmount) }}</b>
+                  <b :class="{ best: b.id === lowestBidId }">{{ baseMoney.symbol }}{{ formatMoney(b.totalAmount) }}</b>
                   <div class="sub-text">{{ b.deliveryDays != null ? $t('scm.tender.days', { n: b.deliveryDays }) : '-' }}{{ b.remark ? ' · ' + b.remark : '' }}</div>
                   <a-button
                     v-if="detail.status === TenderStatus.OPENED"
@@ -228,7 +228,7 @@
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'material'">{{ record.label }}</template>
             <template v-else-if="column.key === 'price'">
-              <a-input-number v-model:value="record.price" :min="0" :precision="4" prefix="¥" class="full" />
+              <a-input-number v-model:value="record.price" :min="0" :precision="4" :prefix="baseMoney.symbol" class="full" />
             </template>
             <template v-else-if="column.key === 'taxRate'">
               <a-input-number v-model:value="record.taxRate" :min="0" :max="100" addon-after="%" class="full" />
@@ -278,6 +278,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { useI18n } from 'vue-i18n'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
@@ -474,7 +475,7 @@ async function submitBid() {
 // 定标
 const awardOpen = ref(false)
 const award = ref({})
-const bidderOptions = computed(() => (detail.value?.bids || []).map((b) => ({ value: b.supplierId, label: `${b.supplierName}（¥${formatMoney(b.totalAmount)}）` })))
+const bidderOptions = computed(() => (detail.value?.bids || []).map((b) => ({ value: b.supplierId, label: `${b.supplierName}（${baseMoney.symbol}${formatMoney(b.totalAmount)}）` })))
 function openAward(supplierId) {
   award.value = {
     supplierId: supplierId ?? detail.value.bids.find((b) => b.id === lowestBidId.value)?.supplierId ?? detail.value.bids[0]?.supplierId,

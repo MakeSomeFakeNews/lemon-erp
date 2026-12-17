@@ -13,7 +13,7 @@
         @change="onTableChange"
       >
         <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
+          <template v-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
           <template v-else-if="column.key === 'status'"><DictTag type="qms_claim_status" :value="record.status" /></template>
         </template>
       </a-table>
@@ -22,6 +22,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { useI18n } from 'vue-i18n'
 import { onMounted, reactive } from 'vue'
 import DictTag from '@/components/DictTag.vue'

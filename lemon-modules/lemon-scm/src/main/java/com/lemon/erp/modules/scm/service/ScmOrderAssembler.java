@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.scm.service;
 
+import com.lemon.erp.framework.finance.BaseCurrencyProvider;
 import com.lemon.erp.common.enums.EnableStatus;
 import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.common.util.Decimals;
@@ -33,6 +34,7 @@ import static com.lemon.erp.modules.scm.model.ScmConstants.tax;
 @RequiredArgsConstructor
 public class ScmOrderAssembler {
 
+    private final BaseCurrencyProvider baseCurrency;
     private final ScmSupplierService supplierService;
     private final ScmCustomerService customerService;
     private final WmsMaterialService materialService;
@@ -108,9 +110,9 @@ public class ScmOrderAssembler {
 
     /** 币种、汇率（外币没有填写时取汇率表），往来单位等表头字段和合计 */
     public void fillHeader(ScmOrder order, OrderRequest req, List<ScmOrderItem> items) {
-        String currency = req.currency() == null || req.currency().isBlank() ? ExchangeRateProvider.BASE : req.currency().trim();
+        String currency = req.currency() == null || req.currency().isBlank() ? baseCurrency.code() : req.currency().trim();
         BigDecimal rate = BigDecimal.ONE;
-        if (!ExchangeRateProvider.BASE.equals(currency)) {
+        if (!baseCurrency.code().equals(currency)) {
             rate = req.exchangeRate() != null ? req.exchangeRate() : rateProvider.rate(currency, req.orderDate());
             if (rate == null) {
                 throw new BizException("scm.error.noExchangeRateMaintainCurrencyRates", currency);

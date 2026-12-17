@@ -105,6 +105,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
@@ -288,8 +289,8 @@ const executable = [OrderStatus.APPROVED, OrderStatus.PARTIAL]
 const sourceOptions = computed(() =>
   sources.value.map((s) =>
     sourceByDoc.value
-      ? { value: s.id, label: `${s.docNo}　${s.partnerName}　${s.bizDate}　¥${formatMoney(s.totalAmount)}` }
-      : { value: s.id, label: `${s.orderNo}　${s.partnerName}　¥${formatMoney(s.totalAmount)}` }
+      ? { value: s.id, label: `${s.docNo}　${s.partnerName}　${s.bizDate}　${baseMoney.symbol}${formatMoney(s.totalAmount)}` }
+      : { value: s.id, label: `${s.orderNo}　${s.partnerName}　${baseMoney.symbol}${formatMoney(s.totalAmount)}` }
   )
 )
 let timer

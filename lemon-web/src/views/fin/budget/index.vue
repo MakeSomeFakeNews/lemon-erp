@@ -32,9 +32,9 @@
             <div>{{ record.accountCode }} {{ record.accountName }}</div>
             <div class="sub-text">{{ record.deptName }}</div>
           </template>
-          <template v-else-if="column.key === 'totalBudget'">¥{{ formatMoney(record.totalBudget) }}</template>
+          <template v-else-if="column.key === 'totalBudget'">{{ baseMoney.symbol }}{{ formatMoney(record.totalBudget) }}</template>
           <template v-else-if="column.key === 'totalActual'">
-            <span :class="{ over: overBudget(record) }">¥{{ formatMoney(record.totalActual) }}</span>
+            <span :class="{ over: overBudget(record) }">{{ baseMoney.symbol }}{{ formatMoney(record.totalActual) }}</span>
           </template>
           <template v-else-if="column.key === 'rate'">
             <a-progress
@@ -72,7 +72,7 @@
             <div>{{ record.accountCode }} {{ record.accountName }}</div>
             <div class="sub-text">{{ record.deptId === 0 ? $t('fin.budget.company') : record.deptName }}</div>
           </template>
-          <template v-else-if="column.key === 'total'">¥{{ formatMoney(record.total) }}</template>
+          <template v-else-if="column.key === 'total'">{{ baseMoney.symbol }}{{ formatMoney(record.total) }}</template>
           <template v-else-if="column.key === 'controlMode'"><DictTag type="fin_budget_control" :value="record.controlMode || 'NONE'" /></template>
           <template v-else-if="column.key === 'months'">
             <span class="sub-text">{{ MONTH_KEYS.map((k) => short(record[k])).join(' · ') }}</span>
@@ -138,6 +138,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, ref, watch } from 'vue'
 import dayjs from 'dayjs'
 import { message } from 'ant-design-vue'

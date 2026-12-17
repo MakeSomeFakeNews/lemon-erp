@@ -65,7 +65,7 @@
               </template>
               <template v-else-if="column.key === 'totalQty'">{{ formatQty(record.totalQty) }}</template>
               <template v-else-if="column.key === 'discount'">
-                <span v-if="tradeDiscount(record)">¥{{ formatMoney(tradeDiscount(record)) }}</span>
+                <span v-if="tradeDiscount(record)">{{ baseMoney.symbol }}{{ formatMoney(tradeDiscount(record)) }}</span>
               </template>
               <template v-else-if="column.key === 'discountRatio'">
                 <span v-if="discountRatio(tradeDiscount(record), record.totalAmount) != null">{{ discountRatio(tradeDiscount(record), record.totalAmount) }}%</span>
@@ -74,9 +74,9 @@
                 <span v-if="Number(record.totalWeight)">{{ formatWeight(record.totalWeight) }}</span>
               </template>
               <template v-else-if="column.key === 'totalAmount'">
-                ¥{{ formatMoney(record.totalAmount) }}
-                <div v-if="Number(record.discountAmount)" class="sub-text">{{ $t('scm.wholeDiscount.value', { amount: '¥' + formatMoney(record.discountAmount) }) }}</div>
-                <div v-if="Number(record.freight)" class="sub-text">{{ $t('scm.freight.value', { amount: '¥' + formatMoney(record.freight) }) }}</div>
+                {{ baseMoney.symbol }}{{ formatMoney(record.totalAmount) }}
+                <div v-if="Number(record.discountAmount)" class="sub-text">{{ $t('scm.wholeDiscount.value', { amount: baseMoney.symbol + formatMoney(record.discountAmount) }) }}</div>
+                <div v-if="Number(record.freight)" class="sub-text">{{ $t('scm.freight.value', { amount: baseMoney.symbol + formatMoney(record.freight) }) }}</div>
               </template>
               <template v-else-if="column.key === 'action'">
                 <TableActions
@@ -114,6 +114,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { useQuickCreate } from '@/composables/useQuickCreate'
 import { useUserStore } from '@/store/user'
 import { computed, onMounted, reactive, ref } from 'vue'

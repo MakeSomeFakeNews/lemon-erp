@@ -30,9 +30,9 @@
             <ArrowRightOutlined class="arrow" />
             <span>{{ record.toAccountName }}</span>
           </template>
-          <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
+          <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
           <template v-else-if="column.key === 'fee'">
-            <span v-if="Number(record.fee)">¥{{ formatMoney(record.fee) }}</span>
+            <span v-if="Number(record.fee)">{{ baseMoney.symbol }}{{ formatMoney(record.fee) }}</span>
             <span v-else class="sub-text">-</span>
           </template>
           <template v-else-if="column.key === 'feeBearer'">
@@ -62,7 +62,7 @@
           </a-col>
           <a-col :xs="24" :sm="12">
             <a-form-item :label="$t('common.field.amount')" name="amount">
-              <a-input-number v-model:value="form.amount" :min="0.01" :precision="2" prefix="¥" class="full" />
+              <a-input-number v-model:value="form.amount" :min="0.01" :precision="2" :prefix="baseMoney.symbol" class="full" />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12">
@@ -77,7 +77,7 @@
           </a-col>
           <a-col :xs="24" :sm="12">
             <a-form-item :label="$t('fin.transfer.fee')" name="fee" :extra="$t('fin.transfer.feeExtra')">
-              <a-input-number v-model:value="form.fee" :min="0" :precision="2" prefix="¥" class="full" />
+              <a-input-number v-model:value="form.fee" :min="0" :precision="2" :prefix="baseMoney.symbol" class="full" />
             </a-form-item>
           </a-col>
           <!-- 手续费支付账户始终显示（默认转出账户支付），手续费为 0 时不起作用 -->
@@ -113,8 +113,8 @@
         <a-descriptions-item :label="$t('fin.transfer.date')">{{ viewing.transferDate }}</a-descriptions-item>
         <a-descriptions-item :label="$t('fin.transfer.from')">{{ viewing.fromAccountName }}</a-descriptions-item>
         <a-descriptions-item :label="$t('fin.transfer.to')">{{ viewing.toAccountName }}</a-descriptions-item>
-        <a-descriptions-item :label="$t('common.field.amount')"><b>¥{{ formatMoney(viewing.amount) }}</b></a-descriptions-item>
-        <a-descriptions-item :label="$t('fin.transfer.fee')">¥{{ formatMoney(viewing.fee) }}</a-descriptions-item>
+        <a-descriptions-item :label="$t('common.field.amount')"><b>{{ baseMoney.symbol }}{{ formatMoney(viewing.amount) }}</b></a-descriptions-item>
+        <a-descriptions-item :label="$t('fin.transfer.fee')">{{ baseMoney.symbol }}{{ formatMoney(viewing.fee) }}</a-descriptions-item>
         <a-descriptions-item :label="$t('fin.transfer.feeBearer')">
           <template v-if="Number(viewing.fee)">
             <DictTag type="fin_fee_bearer" :value="viewing.feeBearer" />
@@ -142,6 +142,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ArrowRightOutlined, PlusOutlined } from '@ant-design/icons-vue'

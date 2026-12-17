@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.fin.service;
 
+import com.lemon.erp.framework.finance.BaseCurrencyProvider;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
@@ -53,6 +54,7 @@ public class FinNettingService {
     /** 对冲单号的编码规则标识 */
     public static final String DOC_NO = "DC";
 
+    private final BaseCurrencyProvider baseCurrency;
     private final FinNettingMapper nettingMapper;
     private final FinNettingItemMapper itemMapper;
     private final FinBillMapper billMapper;
@@ -177,12 +179,12 @@ public class FinNettingService {
     }
 
     /** 单据属于该客户（应收）或其关联供应商（应付）、本位币、未核销完，金额与余额同号且不超过余额 */
-    private static void check(FinBill bill, BigDecimal amount, Long customerId, Long supplierId) {
+    private void check(FinBill bill, BigDecimal amount, Long customerId, Long supplierId) {
         if (bill == null || !(bill.getKind() == BillKind.AR && Objects.equals(bill.getPartnerId(), customerId)
                 || bill.getKind() == BillKind.AP && Objects.equals(bill.getPartnerId(), supplierId))) {
             throw new BizException("fin.error.nettingBillNotOfPartner");
         }
-        if (bill.getCurrency() != null && !FinConstants.BASE_CURRENCY.equals(bill.getCurrency())) {
+        if (bill.getCurrency() != null && !baseCurrency.code().equals(bill.getCurrency())) {
             throw new BizException("fin.error.nettingForeignBill", bill.getBillNo());
         }
         BigDecimal remaining = bill.getAmount().subtract(bill.getSettledAmount());
@@ -192,7 +194,7 @@ public class FinNettingService {
         }
     }
 
-    private static List<FinBill> baseCurrencyOnly(List<FinBill> bills) {
-        return bills.stream().filter(b -> b.getCurrency() == null || FinConstants.BASE_CURRENCY.equals(b.getCurrency())).toList();
+    private List<FinBill> baseCurrencyOnly(List<FinBill> bills) {
+        return bills.stream().filter(b -> b.getCurrency() == null || baseCurrency.code().equals(b.getCurrency())).toList();
     }
 }

@@ -73,7 +73,7 @@
             <div class="sub-text">{{ periodText(record.period) }}</div>
           </template>
           <template v-else-if="column.key === 'amount'">
-            <span :class="{ neg: Number(record.totalDebit) < 0 }">¥{{ formatMoney(record.totalDebit) }}</span>
+            <span :class="{ neg: Number(record.totalDebit) < 0 }">{{ baseMoney.symbol }}{{ formatMoney(record.totalDebit) }}</span>
           </template>
           <template v-else-if="column.key === 'status'">
             <DictTag type="fin_voucher_status" :value="record.status" />
@@ -102,6 +102,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { useQuickCreate } from '@/composables/useQuickCreate'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'

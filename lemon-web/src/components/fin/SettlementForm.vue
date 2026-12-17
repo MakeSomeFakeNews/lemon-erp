@@ -46,16 +46,16 @@
     <!-- 本次收付款总额：默认 = 勾选单据的未核销合计；自动核销按单据日期从早到晚分配（红字先冲抵） -->
     <div class="pay-bar">
       <span class="section-title">{{ conf.thisTotal }}</span>
-      <a-input-number v-model:value="payTotal" :min="0" :precision="2" class="pay-input" :prefix="foreign ? currencySymbol(settleCurrency) : '¥'" @change="payTouched = true" />
+      <a-input-number v-model:value="payTotal" :min="0" :precision="2" class="pay-input" :prefix="foreign ? currencySymbol(settleCurrency) : baseMoney.symbol" @change="payTouched = true" />
       <a-tooltip :title="$t('fin.settlementForm.autoTip')">
         <a-button type="primary" ghost :disabled="!checked.length" @click="autoSettle">{{ $t('fin.settlementForm.auto') }}</a-button>
       </a-tooltip>
       <a-button :disabled="!checked.length" @click="fillAll">{{ $t('fin.settlementPage.fillAll') }}</a-button>
       <span class="summary">
-        {{ $t('fin.settlementForm.settledTotal') }} <b class="total">{{ foreign ? settleCurrency + ' ' : '¥' }}{{ formatMoney(total) }}</b>
-        <template v-if="advanceTotal"> · {{ conf.advanceOffsetLabel }} <b>{{ foreign ? settleCurrency + ' ' : '¥' }}{{ formatMoney(advanceTotal) }}</b> · {{ conf.paidLabel }} <b>{{ foreign ? settleCurrency + ' ' : '¥' }}{{ formatMoney(cash) }}</b></template>
-        <template v-if="discountTotal"> · {{ $t('fin.settlementForm.discountTotal') }} <b>{{ foreign ? settleCurrency + ' ' : '¥' }}{{ formatMoney(discountTotal) }}</b></template>
-        <template v-if="foreign"> · {{ conf.foreignTotal(settleCurrency, formatMoney(total)) }} <b>¥{{ formatMoney(baseTotal) }}</b></template>
+        {{ $t('fin.settlementForm.settledTotal') }} <b class="total">{{ foreign ? settleCurrency + ' ' : baseMoney.symbol }}{{ formatMoney(total) }}</b>
+        <template v-if="advanceTotal"> · {{ conf.advanceOffsetLabel }} <b>{{ foreign ? settleCurrency + ' ' : baseMoney.symbol }}{{ formatMoney(advanceTotal) }}</b> · {{ conf.paidLabel }} <b>{{ foreign ? settleCurrency + ' ' : baseMoney.symbol }}{{ formatMoney(cash) }}</b></template>
+        <template v-if="discountTotal"> · {{ $t('fin.settlementForm.discountTotal') }} <b>{{ foreign ? settleCurrency + ' ' : baseMoney.symbol }}{{ formatMoney(discountTotal) }}</b></template>
+        <template v-if="foreign"> · {{ conf.foreignTotal(settleCurrency, formatMoney(total)) }} <b>{{ baseMoney.symbol }}{{ formatMoney(baseTotal) }}</b></template>
       </span>
     </div>
     <a-alert v-if="cash < 0" type="error" show-icon class="block" :message="$t('fin.settlementForm.advanceTooMuch', { amount: formatMoney(-cash) })" />
@@ -93,7 +93,7 @@
         <template v-else-if="column.key === 'amount'">
           <template v-if="isForeign(record.currency)">
             <div>{{ record.currency }} {{ formatMoney(record.amountFc) }}</div>
-            <div class="sub-text">¥{{ formatMoney(record.amount) }} @{{ Number(record.exchangeRate) }}</div>
+            <div class="sub-text">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }} @{{ Number(record.exchangeRate) }}</div>
           </template>
           <template v-else>{{ formatMoney(record.amount) }}</template>
         </template>
@@ -147,6 +147,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import SubPage from '@/components/SubPage.vue'

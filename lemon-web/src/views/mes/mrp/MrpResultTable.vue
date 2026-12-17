@@ -91,7 +91,7 @@
             @update:value="(v) => saveSupplier(record, v)"
           />
           <div v-else class="ellipsis" :title="record.supplierName">{{ record.supplierName || '-' }}</div>
-          <div v-if="record.price != null" class="sub-text">¥{{ formatMoney(record.price) }}</div>
+          <div v-if="record.price != null" class="sub-text">{{ baseMoney.symbol }}{{ formatMoney(record.price) }}</div>
         </template>
         <span v-else class="sub-text">-</span>
       </template>
@@ -114,6 +114,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, reactive } from 'vue'
 import { useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'

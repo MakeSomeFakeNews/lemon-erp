@@ -31,7 +31,7 @@
             <a-table row-key="stage" size="small" :columns="funnelColumns" :data-source="funnel" :pagination="false">
               <template #bodyCell="{ column, record }">
                 <template v-if="column.key === 'stage'"><DictTag type="crm_opp_stage" :value="record.stage" /></template>
-                <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
+                <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
                 <template v-else-if="column.key === 'conversion'">{{ record.conversion == null ? '-' : percent(record.conversion) }}</template>
               </template>
             </a-table>
@@ -62,9 +62,9 @@
             <template v-else-if="column.key === 'monthlyFrequency'">
               <span :class="record.frequent ? 'good' : 'bad'">{{ record.monthlyFrequency }}</span>
             </template>
-            <template v-else-if="column.key === 'monetary'">¥{{ formatMoney(record.monetary) }}</template>
+            <template v-else-if="column.key === 'monetary'">{{ baseMoney.symbol }}{{ formatMoney(record.monetary) }}</template>
             <template v-else-if="column.key === 'avgAmount'">
-              <span :class="record.valuable ? 'good' : 'bad'">¥{{ formatMoney(record.avgAmount) }}</span>
+              <span :class="record.valuable ? 'good' : 'bad'">{{ baseMoney.symbol }}{{ formatMoney(record.avgAmount) }}</span>
             </template>
             <template v-else-if="column.key === 'segment'">
               <a-tag :color="segmentColor(record.segment)" :bordered="false">{{ segmentText(record.segment) }}</a-tag>
@@ -80,7 +80,7 @@
               <template #bodyCell="{ column, record }">
                 <template v-if="column.key === 'source'"><DictTag type="crm_source" :value="record.source" /></template>
                 <template v-else-if="column.key === 'rate'">{{ record.leads ? percent((record.converted * 100) / record.leads) : '-' }}</template>
-                <template v-else-if="column.key === 'wonAmount'">¥{{ formatMoney(record.wonAmount) }}</template>
+                <template v-else-if="column.key === 'wonAmount'">{{ baseMoney.symbol }}{{ formatMoney(record.wonAmount) }}</template>
               </template>
             </a-table>
           </a-card>
@@ -98,7 +98,7 @@
             <template v-if="column.key === 'rank'">
               <span :class="['rank', { top: index < 3 }]">{{ index + 1 }}</span>
             </template>
-            <template v-else-if="['pipeline', 'wonAmount'].includes(column.key)">¥{{ formatMoney(record[column.key]) }}</template>
+            <template v-else-if="['pipeline', 'wonAmount'].includes(column.key)">{{ baseMoney.symbol }}{{ formatMoney(record[column.key]) }}</template>
           </template>
         </a-table>
       </a-card>
@@ -121,6 +121,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DictTag from '@/components/DictTag.vue'
@@ -181,8 +182,8 @@ const kpis = computed(() => {
   return [
     { label: t('crm.analysis.kpi.newCustomers'), value: num(o.newCustomers), sub: t('crm.analysis.kpi.newCustomersSub', { owned: num(o.ownedCustomers), pool: num(o.poolCustomers) }) },
     { label: t('crm.analysis.kpi.newLeads'), value: num(o.newLeads), sub: t('crm.analysis.kpi.newLeadsSub', { n: num(o.convertedLeads) }) },
-    { label: t('crm.analysis.kpi.pipeline'), value: `¥${shortMoney(o.pipeline)}`, sub: t('crm.analysis.kpi.pipelineSub', { n: num(o.openOpps), w: shortMoney(o.weightedPipeline) }) },
-    { label: t('crm.analysis.kpi.won'), value: `¥${shortMoney(o.wonAmount)}`, sub: t('crm.analysis.kpi.wonSub', { n: num(o.wonCount) }) },
+    { label: t('crm.analysis.kpi.pipeline'), value: `${baseMoney.symbol}${shortMoney(o.pipeline)}`, sub: t('crm.analysis.kpi.pipelineSub', { n: num(o.openOpps), w: shortMoney(o.weightedPipeline) }) },
+    { label: t('crm.analysis.kpi.won'), value: `${baseMoney.symbol}${shortMoney(o.wonAmount)}`, sub: t('crm.analysis.kpi.wonSub', { n: num(o.wonCount) }) },
     { label: t('crm.analysis.kpi.winRate'), value: o.winRate == null ? '-' : percent(o.winRate), sub: t('crm.analysis.kpi.winRateSub', { won: num(o.wonTotal), lost: num(o.lostTotal) }) },
     {
       label: t('crm.analysis.kpi.openTickets'),

@@ -53,7 +53,7 @@
     <div class="items-head">
       <span class="section-title">{{ $t('fin.io.items') }}</span>
       <a-space>
-        <span>{{ $t('common.field.total') }} <b class="total">¥{{ formatMoney(itemTotal) }}</b></span>
+        <span>{{ $t('common.field.total') }} <b class="total">{{ baseMoney.symbol }}{{ formatMoney(itemTotal) }}</b></span>
         <a-button size="small" @click="lines.addRow()"><template #icon><PlusOutlined /></template>{{ $t('common.action.addRow') }}</a-button>
       </a-space>
     </div>
@@ -87,6 +87,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PlusOutlined } from '@ant-design/icons-vue'

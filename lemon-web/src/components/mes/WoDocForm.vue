@@ -81,7 +81,7 @@
             </a-form-item>
           </template>
           <template v-else-if="column.key === 'costPrice'">
-            <a-input-number v-model:value="record.costPrice" :min="0" :precision="4" prefix="¥" class="full" />
+            <a-input-number v-model:value="record.costPrice" :min="0" :precision="4" :prefix="baseMoney.symbol" class="full" />
           </template>
           <template v-else-if="column.key === 'serialNos'">
             <SerialInput
@@ -109,6 +109,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import SubPage from '@/components/SubPage.vue'
 import { computed, ref, watch } from 'vue'
 import { Modal, message } from 'ant-design-vue'

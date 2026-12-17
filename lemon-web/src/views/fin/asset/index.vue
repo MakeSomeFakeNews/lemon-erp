@@ -34,7 +34,7 @@
               </template>
               <template v-else-if="column.key === 'category'"><DictTag type="fin_asset_category" :value="record.category" /></template>
               <template v-else-if="column.key === 'value'">
-                <div>¥{{ formatMoney(record.originalValue) }}</div>
+                <div>{{ baseMoney.symbol }}{{ formatMoney(record.originalValue) }}</div>
                 <div class="sub-text">{{ $t('fin.asset.residualRateText', { rate: Number(record.residualRate) }) }}</div>
               </template>
               <template v-else-if="column.key === 'depreciation'">
@@ -42,7 +42,7 @@
                 <div class="sub-text">{{ $t('fin.asset.progressText', { done: record.depreciatedMonths, total: record.usefulMonths, monthly: formatMoney(record.monthlyDepreciation) }) }}</div>
               </template>
               <template v-else-if="column.key === 'net'">
-                <div>¥{{ formatMoney(record.netValue) }}</div>
+                <div>{{ baseMoney.symbol }}{{ formatMoney(record.netValue) }}</div>
                 <div class="sub-text">{{ $t('fin.asset.accumulatedText', { amount: formatMoney(record.accumulated) }) }}</div>
               </template>
               <template v-else-if="column.key === 'status'">
@@ -81,7 +81,7 @@
           >
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'asset'">{{ record.assetCode }} {{ record.assetName }}</template>
-              <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
+              <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
               <template v-else-if="column.key === 'voucher'">{{ record.voucherNo || '-' }}</template>
             </template>
           </a-table>
@@ -134,7 +134,7 @@
           </a-col>
           <a-col :xs="24" :sm="8">
             <a-form-item :label="$t('fin.asset.originalValue')" name="originalValue">
-              <a-input-number v-model:value="form.originalValue" :min="0" :precision="2" prefix="¥" :disabled="locked" class="full" />
+              <a-input-number v-model:value="form.originalValue" :min="0" :precision="2" :prefix="baseMoney.symbol" :disabled="locked" class="full" />
             </a-form-item>
           </a-col>
           <a-col :xs="12" :sm="8">
@@ -155,7 +155,7 @@
             </a-col>
             <a-col :xs="12" :sm="12">
               <a-form-item :label="$t('fin.asset.openingAccumulated')" name="openingAccumulated">
-                <a-input-number v-model:value="form.openingAccumulated" :min="0" :precision="2" prefix="¥" class="full" />
+                <a-input-number v-model:value="form.openingAccumulated" :min="0" :precision="2" :prefix="baseMoney.symbol" class="full" />
               </a-form-item>
             </a-col>
             <template v-if="!form.openingMonths">
@@ -166,7 +166,7 @@
               </a-col>
               <a-col :xs="24" :sm="10">
                 <a-form-item :label="$t('fin.asset.taxAmount')" name="taxAmount">
-                  <a-input-number v-model:value="form.taxAmount" :min="0" :precision="2" prefix="¥" :disabled="!form.supplierId && !form.payAccountId" class="full" />
+                  <a-input-number v-model:value="form.taxAmount" :min="0" :precision="2" :prefix="baseMoney.symbol" :disabled="!form.supplierId && !form.payAccountId" class="full" />
                 </a-form-item>
               </a-col>
               <a-col v-if="!form.supplierId" :xs="24" :sm="14">
@@ -265,6 +265,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'

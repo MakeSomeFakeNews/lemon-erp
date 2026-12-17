@@ -62,15 +62,15 @@
             <template v-if="column.key === 'material'">{{ record.materialCode }} {{ record.materialName }}<div class="sub-text">{{ record.spec }} {{ record.remark || '' }}</div></template>
             <template v-else-if="column.key === 'qty'">{{ formatQty(record.qty) }} {{ record.unit }}</template>
             <template v-else-if="column.key === 'price'">
-              <a-input-number v-if="biddable(detail)" v-model:value="prices[record.id].price" :min="0" :precision="4" prefix="¥" class="full" />
-              <span v-else>{{ prices[record.id]?.price != null ? '¥' + prices[record.id].price : '-' }}</span>
+              <a-input-number v-if="biddable(detail)" v-model:value="prices[record.id].price" :min="0" :precision="4" :prefix="baseMoney.symbol" class="full" />
+              <span v-else>{{ prices[record.id]?.price != null ? baseMoney.symbol + prices[record.id].price : '-' }}</span>
             </template>
             <template v-else-if="column.key === 'taxRate'">
               <a-input-number v-if="biddable(detail)" v-model:value="prices[record.id].taxRate" :min="0" :max="100" addon-after="%" class="full" />
               <span v-else>{{ prices[record.id]?.taxRate != null ? prices[record.id].taxRate + '%' : '-' }}</span>
             </template>
             <template v-else-if="column.key === 'amount'">
-              ¥{{ formatMoney(Number(prices[record.id]?.price || 0) * Number(record.qty)) }}
+              {{ baseMoney.symbol }}{{ formatMoney(Number(prices[record.id]?.price || 0) * Number(record.qty)) }}
             </template>
           </template>
         </a-table>
@@ -86,13 +86,14 @@
             </a-form-item>
           </a-col>
         </a-row>
-        <div class="total">{{ $t('portal.tender.total') }} <b>¥{{ formatMoney(total) }}</b></div>
+        <div class="total">{{ $t('portal.tender.total') }} <b>{{ baseMoney.symbol }}{{ formatMoney(total) }}</b></div>
       </template>
     </SubPage>
   </div>
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { useI18n } from 'vue-i18n'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'

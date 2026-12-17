@@ -46,7 +46,7 @@
             <a-descriptions-item :label="$t('wms.transfer.diffAmount')">{{ money(diffAmount) }}</a-descriptions-item>
           </template>
           <a-descriptions-item v-if="Number(detail.fee)" :label="$t('wms.transfer.fee')">
-            <span :class="negativeClass(detail.fee)">¥{{ money(detail.fee) }}</span>
+            <span :class="negativeClass(detail.fee)">{{ baseMoney.symbol }}{{ money(detail.fee) }}</span>
             <DictTag v-if="detail.feeSettle" type="scm_freight_settle" :value="detail.feeSettle" class="fee-tag" />
             <div class="sub-text">{{ [detail.feeCarrierName, detail.feeAccountName].filter(Boolean).join(' · ') }}</div>
             <div v-if="detail.feeIoId" class="sub-text">
@@ -165,6 +165,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import DocNotePanel from '@/components/scm/DocNotePanel.vue'
 import LineNotes from '@/components/scm/LineNotes.vue'
 import SubPage from '@/components/SubPage.vue'

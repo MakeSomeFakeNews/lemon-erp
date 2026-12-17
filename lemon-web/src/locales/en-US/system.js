@@ -344,6 +344,7 @@ export default {
     expireTip: 'Leave empty for no expiry; users cannot sign in after expiry',
     accountLimit: 'Account Limit',
     accountLimitTip: 'Leave empty for unlimited',
+    baseCurrencyTip: 'This choice is permanent. Enable the currency on the platform first. Enter prices, opening balances and exchange rates in the new base currency.',
     adminUsername: 'Admin Account',
     adminPlaceholder: 'e.g. admin',
     adminPassword: 'Admin Password',

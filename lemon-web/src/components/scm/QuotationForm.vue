@@ -75,7 +75,7 @@
                 v-model:value="record.price"
                 :min="0"
                 :precision="4"
-                prefix="¥"
+                :prefix="baseMoney.symbol"
                 class="full"
                 @change="record.priceAuto = false"
               />
@@ -90,7 +90,7 @@
             <a-input-number v-model:value="record.taxRate" :min="0" :max="100" :precision="2" addon-after="%" class="full" />
           </template>
           <template v-else-if="column.key === 'amount'">
-            <div class="amount">¥{{ formatMoney(lineAmount(record.qty, record.price)) }}</div>
+            <div class="amount">{{ baseMoney.symbol }}{{ formatMoney(lineAmount(record.qty, record.price)) }}</div>
             <div class="sub-text">{{ $t('scm.quotation.taxAmountVal', { amount: formatMoney(lineTax(lineAmount(record.qty, record.price), record.taxRate)) }) }}</div>
           </template>
           <template v-else-if="column.key === 'remark'">
@@ -111,6 +111,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { useI18n } from 'vue-i18n'
 import { ref } from 'vue'
 import { message } from 'ant-design-vue'
