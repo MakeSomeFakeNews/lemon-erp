@@ -83,6 +83,17 @@ export default {
     opState: { DONE: '已完成', DOING: '进行中', WAITING: '未开始' }
   },
   bom: {
+    exportItems: '导出子件',
+    importItems: '导入子件',
+    sheet: 'BOM 子件',
+    merge: '允许修改已有版本',
+    allowDelete: '允许删除标记的子件',
+    productCodeExcel: '产品编码',
+    partCodeExcel: '子件编码',
+    unitQtyExcel: '单位用量',
+    removeExcel: '删除子件 (Y/N)',
+    importHint: '按产品编码和版本分组，每行一个子件，最多 2000 行。默认只新增版本。修改时保留未列出的子件和工序，列出的子件按表格内容更新，留空会清除位号和备注。删除请填 Y 并勾选允许删除。任一行报错整批不保存。',
+    exportLimit: '超过 2000 行，请缩小查询范围后分批导出。',
     product: '产品',
     materialKeyword: '物料编码或名称',
     add: '新增 BOM',

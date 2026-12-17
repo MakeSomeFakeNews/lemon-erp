@@ -23,6 +23,7 @@
         <a-button v-perm="'mes:bom:add'" type="primary" @click="drawer.openCreate()">
           <template #icon><PlusOutlined /></template>{{ $t('mes.bom.add') }}
         </a-button>
+        <BomExcel :query="query" @success="search" />
       </TableToolbar>
 
       <a-table
@@ -257,6 +258,7 @@
 </template>
 
 <script setup>
+import BomExcel from './BomExcel.vue'
 import SubPage from '@/components/SubPage.vue'
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

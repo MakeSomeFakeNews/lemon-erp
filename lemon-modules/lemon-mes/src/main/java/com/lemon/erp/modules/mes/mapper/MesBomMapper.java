@@ -15,6 +15,8 @@ public interface MesBomMapper extends BaseMapper<MesBom> {
     /** @param keyword 产品编码或名称 */
     IPage<MesBom> selectPageList(IPage<MesBom> page, @Param("keyword") String keyword, @Param("status") EnableStatus status);
 
+    MesBom lockVersion(@Param("materialId") Long materialId, @Param("version") String version);
+
     MesBom selectDetail(@Param("id") Long id);
 
     /** 产品的默认 BOM（启用的） */

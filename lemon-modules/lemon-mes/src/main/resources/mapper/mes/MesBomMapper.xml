@@ -2,6 +2,10 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.lemon.erp.modules.mes.mapper.MesBomMapper">
 
+    <select id="lockVersion" resultType="com.lemon.erp.modules.mes.entity.MesBom">
+        SELECT * FROM mes_bom WHERE material_id = #{materialId} AND version = #{version} FOR UPDATE
+    </select>
+
     <sql id="viewSelect">
         SELECT b.*, m.code AS material_code, m.name AS material_name, m.spec, m.unit, e.ecn_no, e.status AS ecn_status,
                (SELECT COUNT(*) FROM mes_bom_item i WHERE i.bom_id = b.id) AS item_count,

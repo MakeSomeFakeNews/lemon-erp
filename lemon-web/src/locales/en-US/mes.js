@@ -83,6 +83,17 @@ export default {
     opState: { DONE: 'Done', DOING: 'In progress', WAITING: 'Not started' }
   },
   bom: {
+    exportItems: 'Export components',
+    importItems: 'Import components',
+    sheet: 'BOM components',
+    merge: 'Update existing versions',
+    allowDelete: 'Allow marked deletions',
+    productCodeExcel: 'Product code',
+    partCodeExcel: 'Component code',
+    unitQtyExcel: 'Quantity per unit',
+    removeExcel: 'Delete (Y/N)',
+    importHint: 'One row per component, grouped by product code and version. Maximum 2,000 rows. New versions only by default. Updates preserve unlisted components and operations. Blank designators and remarks clear the old values. Mark Y and allow deletions to remove a component. Any error cancels the entire import.',
+    exportLimit: 'Narrow the search to export up to 2,000 component rows at a time.',
     product: 'Product',
     materialKeyword: 'Material code or name',
     add: 'New BOM',

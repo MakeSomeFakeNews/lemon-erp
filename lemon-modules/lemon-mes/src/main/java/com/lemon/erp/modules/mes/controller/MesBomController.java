@@ -20,7 +20,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import com.lemon.erp.framework.excel.ImportRequest;
+import com.lemon.erp.framework.excel.ImportResult;
+import com.lemon.erp.modules.mes.dto.BomImportRow;
 import com.lemon.erp.modules.mes.dto.BomRequest;
+import com.lemon.erp.modules.mes.entity.MesBomItem;
+import com.lemon.erp.modules.mes.service.MesBomExcelService;
 import com.lemon.erp.modules.mes.entity.MesBom;
 import com.lemon.erp.modules.mes.service.MesBomService;
 
@@ -30,6 +35,22 @@ import com.lemon.erp.modules.mes.service.MesBomService;
 public class MesBomController {
 
     private final MesBomService bomService;
+    private final MesBomExcelService excelService;
+
+    @GetMapping("/components")
+    @PreAuthorize("@ss.hasPerm('mes:bom:list')")
+    public R<java.util.Map<Long, List<MesBomItem>>> components(@RequestParam List<Long> ids) {
+        return R.ok(excelService.components(ids));
+    }
+
+    @PostMapping("/import")
+    @PreAuthorize("@ss.hasPerm('mes:bom:list') and @ss.hasAnyPerm('mes:bom:add', 'mes:bom:edit')")
+    @OperLog(title = "BOM", type = OperType.IMPORT)
+    public R<ImportResult> importItems(@Valid @RequestBody ImportRequest<BomImportRow> req,
+                                       @RequestParam(defaultValue = "false") boolean merge,
+                                       @RequestParam(defaultValue = "false") boolean allowDelete) {
+        return R.ok(excelService.importItems(req, merge, allowDelete));
+    }
 
     @GetMapping
     @PreAuthorize("@ss.hasPerm('mes:bom:list')")
