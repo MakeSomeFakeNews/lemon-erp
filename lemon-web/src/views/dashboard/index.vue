@@ -16,6 +16,7 @@
         </div>
       </div>
       <div class="hero-actions">
+        <QuickCreate :pages="pages" />
         <router-link v-for="a in quickActions" :key="a.path" :to="a.path" class="hero-action">
           <MenuIcon :name="a.icon" />
           <span>{{ a.title }}</span>
@@ -140,6 +141,7 @@
 </template>
 
 <script setup>
+import QuickCreate from './QuickCreate.vue'
 import { useI18n } from 'vue-i18n'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'

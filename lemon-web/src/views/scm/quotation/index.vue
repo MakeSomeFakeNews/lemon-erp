@@ -89,6 +89,7 @@
 </template>
 
 <script setup>
+import { useQuickCreate } from '@/composables/useQuickCreate'
 import { useI18n } from 'vue-i18n'
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -189,6 +190,8 @@ async function remove(ids) {
   selectedKeys.value = selectedKeys.value.filter((k) => !ids.includes(k))
   load()
 }
+
+useQuickCreate(`scm:quotation:add`, () => form.value.openCreate())
 </script>
 
 <style scoped>

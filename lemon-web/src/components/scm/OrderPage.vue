@@ -131,6 +131,7 @@
 </template>
 
 <script setup>
+import { useQuickCreate } from '@/composables/useQuickCreate'
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -328,6 +329,8 @@ async function remove(ids) {
   selectedKeys.value = selectedKeys.value.filter((k) => !ids.includes(k))
   load()
 }
+
+useQuickCreate(`scm:${props.kind}:add`, () => form.value.openCreate())
 </script>
 
 <style scoped>

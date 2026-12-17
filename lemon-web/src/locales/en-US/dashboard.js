@@ -1,4 +1,6 @@
 export default {
+  create: 'New document',
+  findDoc: 'Search documents and press Enter to open the first result',
   hello: '{greeting}, {name}',
   vsLastMonth: 'vs. last month',
   modules: 'Modules',

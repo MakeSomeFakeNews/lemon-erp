@@ -280,6 +280,10 @@ export default {
     download: 'Download PDF'
   },
   template: {
+    undoEdit: 'Undo',
+    redoEdit: 'Redo',
+    discardEdit: 'Revert to saved settings',
+    moveField: 'Drag to reorder',
     title: 'Print Templates',
     labels: 'Labels',
     companyFrom: 'The company name in document headers comes from',

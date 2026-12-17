@@ -125,6 +125,7 @@
 </template>
 
 <script setup>
+import { useQuickCreate } from '@/composables/useQuickCreate'
 import SubPage from '@/components/SubPage.vue'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { Modal, message } from 'ant-design-vue'
@@ -274,6 +275,8 @@ function openVoucher(id) {
   voucherId.value = id
   voucherOpen.value = true
 }
+
+useQuickCreate(`fin:${props.kind}:add`, () => openCreate())
 </script>
 
 <style scoped>

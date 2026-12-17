@@ -95,6 +95,7 @@
 </template>
 
 <script setup>
+import { useQuickCreate } from '@/composables/useQuickCreate'
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { PlusOutlined, RedoOutlined } from '@ant-design/icons-vue'
@@ -190,6 +191,8 @@ function onReworkCreated(id) {
   load()
   offerOpen(t('mes.wo.reworkCreated'), t('mes.wo.reworkCreatedContent'), () => openDetail(id))
 }
+
+useQuickCreate(`mes:wo:add`, () => formRef.value.openCreate())
 </script>
 
 <style scoped>
