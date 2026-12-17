@@ -166,7 +166,8 @@ import { today } from '@/components/wms/wms'
 import { allocateSettle, formatMoney, settleAllAmounts } from './fin'
 import { BASE_CURRENCY, currencySymbol, fetchRate, isForeign, useCurrencies } from './currency'
 import { t } from '@/locales'
-import { ApproveStatus, CashAccountType } from '@/constants/enums'
+import { accountMethod } from './settlementMethod'
+import { ApproveStatus } from '@/constants/enums'
 
 /**
  * 新增 / 修改收款单、付款单（SettlementPage 的子组件，往来汇总也用它对某个单位直接收付款），conf 为页面按收付款区分的文字。
@@ -190,15 +191,8 @@ const methodOptions = computed(() =>
 )
 
 // 只在用户切换账户时带出方式，保留草稿中手工选择的值。业务字典中没有对应项时由用户选择。
-const methodByType = {
-  [CashAccountType.BANK]: 'TRANSFER',
-  [CashAccountType.CASH]: 'CASH',
-  [CashAccountType.ALIPAY]: 'ONLINE',
-  [CashAccountType.WECHAT]: 'ONLINE'
-}
 function onAccountChange(account) {
-  const method = methodByType[account?.type]
-  form.value.method = methodOptions.value.some((o) => o.value === method) ? method : undefined
+  form.value.method = accountMethod(account, methodOptions.value)
   formRef.value?.clearValidate('method')
 }
 

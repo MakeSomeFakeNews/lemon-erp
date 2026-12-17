@@ -29,6 +29,7 @@ export function asPrefilled(fn) {
  *
  * @param {object}   options
  * @param {Function} options.emptyForm  返回空表单
+ * @param {Function} [options.beforeSubmit] 校验通过后、组装数据前执行，返回 false 中止保存（含键盘快捷键）
  * @param {Function} [options.beforeOpen] (record | null) => Promise，打开前加载下拉选项等依赖数据
  * @param {Function} [options.fetch]    (record) => Promise<详情>，不传则直接使用表格行数据
  * @param {Function} options.create     (payload) => Promise
@@ -94,6 +95,7 @@ export function useFormDrawer(options) {
     }
     saving.value = true
     try {
+      if (options.beforeSubmit && !(await options.beforeSubmit())) return
       const { id, ...rest } = form.value
       const payload = toPayload ? toPayload(form.value) : omit(rest, READONLY_FIELDS)
       const created = id != null ? await update(id, payload) : await create(payload)

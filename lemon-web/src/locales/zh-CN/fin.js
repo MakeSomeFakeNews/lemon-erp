@@ -1,5 +1,20 @@
 /** 财务模块的界面文字（fin.<页面或组件>.<文字>） */
 export default {
+  pos: {
+    title: 'POS 收银',
+    due: '应收',
+    balance: '待分配',
+    split: '组合收款',
+    checkout: '确认收款并出库',
+    offline: '仅登记实际到账金额，不会发起扣款。确认后将生成销售出库单并按收款明细核销应收。',
+    invalid: '请选择结算账户和方式，每笔收款须大于零，合计须等于应收。',
+    confirm: '确认已收到 {amount} 并出库？',
+    scan: '扫描商品或包装条码，也可以输入物料编码后回车',
+    add: '扫码添加',
+    ticket: '收银小票',
+    reprint: '补打小票',
+    paid: '实收'
+  },
   finUtil: {
     periodText: '{year} 年 {month} 月',
     aux: {

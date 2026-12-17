@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lemon.erp.modules.fin.mapper.FinPosMapper">
+    <select id="findCheckout" resultType="java.lang.Long">
+        SELECT trade_doc_id FROM fin_pos_payment WHERE checkout_key = #{key} AND line_no = 1
+    </select>
+
+    <insert id="insertLinks">
+        INSERT INTO fin_pos_payment (checkout_key, line_no, trade_doc_id, settlement_id) VALUES
+        <foreach collection="rows" item="row" separator=",">
+            (#{key}, #{row.lineNo}, #{docId}, #{row.settlementId})
+        </foreach>
+    </insert>
+
+    <select id="receipts" resultType="com.lemon.erp.modules.fin.dto.PosCheckout$Receipt">
+        SELECT s.settle_no, s.method, s.amount
+        FROM fin_pos_payment p JOIN fin_settlement s ON s.id = p.settlement_id
+        WHERE p.trade_doc_id = #{docId} AND s.kind = 'RECEIPT' AND s.status = 'APPROVED'
+        ORDER BY p.line_no
+    </select>
+</mapper>

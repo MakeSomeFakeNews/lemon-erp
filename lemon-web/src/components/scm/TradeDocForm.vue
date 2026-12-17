@@ -2,7 +2,7 @@
   <FormDrawer
     page
     :drawer="drawer"
-    :create-title="$t('scm.trade.addKind', { kind: conf.label })"
+    :create-title="pos ? t('fin.pos.title') : $t('scm.trade.addKind', { kind: conf.label })"
     :edit-title="$t('scm.trade.editDraft', { kind: conf.label, no: form.docNo || '' })"
     width="min(1320px, 100vw)"
   >
@@ -48,7 +48,7 @@
         </a-col>
       </a-row>
 
-      <a-form-item name="orderId" class="source-item" :rules="allowDirect ? [] : [{ required: true, message: sourceRequired }]">
+      <a-form-item v-if="!pos" name="orderId" class="source-item" :rules="allowDirect ? [] : [{ required: true, message: sourceRequired }]">
         <div class="source-bar">
           <span class="source-label">{{ sourceByDoc ? $t('scm.trade.sourceDoc', { kind: sourceConf.label }) : $t('scm.trade.refOrder') }}</span>
           <a-select
@@ -79,15 +79,20 @@
 
       <HoldShipmentAlert v-if="kind === 'salesOut'" ref="holdRef" :customer-id="form.partnerId" :order-id="form.orderId" />
 
-      <TradeDocItems :kind="kind" :form="form" :direct="direct" :line-warehouse="lineWarehouse" />
+      <PosScan v-if="pos" :form="form" :editor="itemEditor" />
+      <TradeDocItems ref="itemEditor" :kind="kind" :form="form" :direct="direct" :line-warehouse="lineWarehouse" />
 
       <!-- 运费：采购入库生成运费应付单；销售出库、退货的运费见 TradeFreight（issue #72、#73） -->
-      <TradeFreight :kind="kind" :form="form" :purchase-freight-cost="bizRules['scm.purchaseFreight.cost']" />
-      <div class="tip sub-text">{{ tip }}</div>
+      <PosPayments v-if="pos" ref="payments" :due="due" />
+      <TradeFreight v-else :kind="kind" :form="form" :purchase-freight-cost="bizRules['scm.purchaseFreight.cost']" />
+      <div v-if="!pos" class="tip sub-text">{{ tip }}</div>
       <div v-if="showDraftActions" class="tip sub-text">{{ $t('scm.trade.draftHint') }}</div>
     </a-form>
     <!-- 先存草稿（业务参数 scm.tradeDoc.draft）或修改草稿：「保存草稿」不出入库，「审核」出入库并生成应收应付 -->
-    <template v-if="showDraftActions" #actions="{ saving, loading }">
+    <template v-if="pos" #actions="{ saving, loading }">
+      <a-button type="primary" :loading="saving" :disabled="loading" @click="drawer.submit()">{{ t('fin.pos.checkout') }}</a-button>
+    </template>
+    <template v-else-if="showDraftActions" #actions="{ saving, loading }">
       <a-button v-perm="`scm:${kind}:add`" :loading="saving && mode === 'draft'" :disabled="loading || saving" @click="submit('draft')">
         {{ $t('scm.trade.saveDraft') }}
       </a-button>
@@ -96,6 +101,7 @@
       </a-button>
     </template>
   </FormDrawer>
+  <PosTicket ref="ticket" />
 </template>
 
 <script setup>
@@ -106,6 +112,10 @@ import FormDrawer from '@/components/FormDrawer.vue'
 import IdentityUserSelect from '@/components/common/IdentityUserSelect.vue'
 import WarehouseSelect from '@/components/wms/WarehouseSelect.vue'
 import PartnerSelect from './PartnerSelect.vue'
+import PosScan from './PosScan.vue'
+import PosPayments from '@/components/fin/PosPayments.vue'
+import PosTicket from '@/components/fin/PosTicket.vue'
+import { round2 } from '@/utils/number'
 import TradeDocItems from './TradeDocItems.vue'
 import TradeFreight from './TradeFreight.vue'
 import InvoiceKindSelect from './InvoiceKindSelect.vue'
@@ -177,11 +187,17 @@ function onInvoiceKindChange(kind, rate) {
  * 保存方式：save 保存即审核（未开启草稿）；draft 保存草稿；post 审核（新单直接保存并审核，草稿先按表单修改再审核）。
  * Ctrl / ⌘ + Enter 在先存草稿或修改草稿时保存草稿
  */
+const pos = ref(false)
+const itemEditor = ref()
+const payments = ref()
+const ticket = ref()
+const due = computed(() => round2((itemEditor.value?.discountBase || 0) - Number(form.value.wholeDiscount || 0)))
 const mode = ref('save')
 const posted = () => mode.value !== 'draft'
 
 async function saveNew(data) {
-  if (mode.value === 'draft') await addTradeDraft(props.kind, data)
+  if (pos.value) ticket.value.show(await payments.value.pay(data))
+  else if (mode.value === 'draft') await addTradeDraft(props.kind, data)
   else await addTrade(props.kind, data)
   emit('success', { posted: posted() })
 }
@@ -196,6 +212,10 @@ async function saveDraft(id, data) {
 const drawer = useFormDrawer({
   emptyForm,
   fetch: (record) => loadDraft(record.id),
+  beforeSubmit: async () => {
+    if (posted() && holdRef.value && !(await holdRef.value.confirm())) return false
+    return !pos.value || payments.value.confirm()
+  },
   create: saveNew,
   update: saveDraft,
   successMessage: () => (posted() ? t('scm.trade.kindSuccess', { kind: TRADE_KINDS[props.kind].label }) : t('scm.trade.draftSaved')),
@@ -236,13 +256,7 @@ const drawer = useFormDrawer({
   }
 })
 const { form, formRef, isEdit } = drawer
-// 有未完成的「暂缓发货」事项时，出库前再次确认（保存草稿不出库，不提示；禁止出库时由后端拒绝）
-const baseSubmit = drawer.submit
-drawer.submit = async () => {
-  if (posted() && holdRef.value && !(await holdRef.value.confirm())) return
-  return baseSubmit()
-}
-const showDraftActions = computed(() => draftMode.value || isEdit.value)
+const showDraftActions = computed(() => !pos.value && (draftMode.value || isEdit.value))
 
 /** 底部按钮：先确定保存方式再提交（校验、保存、提示、关闭由 useFormDrawer 处理） */
 async function submit(m) {
@@ -356,12 +370,13 @@ function clearSource() {
   form.value.items = allowDirect.value ? [newRow()] : []
 }
 
-async function openCreate(order) {
+async function openCreate(order, checkout = false) {
+  pos.value = checkout
   fixedOrder.value = !!order
   currentOrder.value = undefined
   sources.value = []
   await Promise.all([rulesReady, tax.ready])
-  mode.value = draftMode.value ? 'draft' : 'save'
+  mode.value = !pos.value && draftMode.value ? 'draft' : 'save'
   if (!order) return drawer.openCreate(allowDirect.value ? { items: [{ ...newTradeRow(tax.defaultRate.value), key: rowKey() }] } : {})
   const full = await getOrder(conf.value.orderKind, order.id)
   const items = orderRows(full)
@@ -435,6 +450,7 @@ async function loadDraft(id) {
 
 /** 修改草稿（列表中的「编辑」或点击草稿单号） */
 async function openDraft(draft) {
+  pos.value = false
   await Promise.all([rulesReady, tax.ready])
   mode.value = 'draft'
   return drawer.openEdit(draft)

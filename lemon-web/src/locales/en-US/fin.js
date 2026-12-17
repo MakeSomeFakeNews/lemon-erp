@@ -1,5 +1,20 @@
 /** 财务模块的界面文字（fin.<页面或组件>.<文字>） */
 export default {
+  pos: {
+    title: 'POS checkout',
+    due: 'Due',
+    balance: 'Unallocated',
+    split: 'Split payment',
+    checkout: 'Record payment and deliver',
+    offline: 'Records completed payments only. No charge will be made. Confirmation posts the sale, updates inventory and settles the receivable.',
+    invalid: 'Choose an account and method for each payment. Positive amounts must add up to the total due.',
+    confirm: 'Confirm receipt of {amount} and deliver?',
+    scan: 'Scan an item or pack barcode, or enter a material code',
+    add: 'Add item',
+    ticket: 'POS receipt',
+    reprint: 'Reprint receipt',
+    paid: 'Paid'
+  },
   finUtil: {
     periodText: '{year}-{mm}',
     aux: {

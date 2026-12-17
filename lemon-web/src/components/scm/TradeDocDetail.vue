@@ -7,6 +7,7 @@
     @close="emit('update:open', false)"
   >
     <template #extra>
+      <a-button v-if="kind === 'salesOut' && detail && userStore.hasPerm('fin:receipt:list')" size="small" @click="ticket.open(detail.id)">{{ t('fin.pos.reprint') }}</a-button>
       <a-button v-if="detail" size="small" @click="print"><template #icon><PrinterOutlined /></template>{{ $t('common.action.print') }}</a-button>
     </template>
     <a-spin :spinning="loading">
@@ -109,9 +110,11 @@
       </template>
     </a-spin>
   </SubPage>
+  <PosTicket ref="ticket" />
 </template>
 
 <script setup>
+import PosTicket from '@/components/fin/PosTicket.vue'
 import LineNotes from '@/components/scm/LineNotes.vue'
 import SubPage from '@/components/SubPage.vue'
 import SerialTags from '@/components/wms/SerialTags.vue'
@@ -158,6 +161,7 @@ const columns = computed(() => [
   { title: t('scm.docNote.lineNotes'), key: 'lineNotes', width: 210 }
 ])
 
+const ticket = ref()
 const notesPanel = ref()
 const detail = ref()
 /** 本单分摊的整单优惠（退货为对应的原单优惠分摊）；明细显示优惠前的单价、金额，合计处扣减 */

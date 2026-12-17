@@ -418,7 +418,7 @@ const promoLine = (row) => {
   return line && line.origPrice != null ? line : null
 }
 
-defineExpose({ addRow, fillPrices })
+defineExpose({ addRow, fillPrices, appendImport, discountBase })
 </script>
 
 <style scoped>

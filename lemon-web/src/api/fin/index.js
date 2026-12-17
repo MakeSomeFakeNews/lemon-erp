@@ -53,6 +53,8 @@ export const deleteBill = (kind, id) => request.delete(`/fin/bill/${kind}/${ids(
 export const billVoucher = (kind, id) => request.post(`/fin/bill/${kind}/voucher/${ids(id)}`)
 
 /** 收款 / 付款：kind = receipt | payment */
+export const posCheckout = (data) => request.post('/fin/pos', data)
+export const posTicket = (id) => request.get('/fin/pos/' + id)
 export const pageSettlement = (kind, params) => request.get(`/fin/settlement/${kind}`, { params })
 export const getSettlement = (kind, id) => request.get(`/fin/settlement/${kind}/${id}`)
 export const addSettlement = (kind, data) => request.post(`/fin/settlement/${kind}`, data)
