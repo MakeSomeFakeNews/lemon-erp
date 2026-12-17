@@ -198,9 +198,14 @@
             </a-descriptions-item>
             <a-descriptions-item :label="$t('scm.shipment.receiver')">{{ detail.receiver || '-' }} {{ detail.phone }}</a-descriptions-item>
             <a-descriptions-item :label="$t('scm.shipment.shipSign')">{{ detail.shipDate || '-' }} / {{ detail.signDate || '-' }}</a-descriptions-item>
-            <a-descriptions-item :label="$t('scm.shipment.address')" :span="2">{{ detail.address || '-' }}</a-descriptions-item>
+            <a-descriptions-item :label="$t('scm.shipment.address')">{{ detail.address || '-' }}</a-descriptions-item>
           </a-descriptions>
-          <div class="section-title">{{ $t('scm.shipment.tracks') }}</div>
+          <div class="section-title">
+            {{ $t('scm.shipment.tracks') }}
+            <a-button v-if="canTrack && inTransit" type="link" size="small" @click="openAction('track')">
+              <template #icon><PlusOutlined /></template>{{ $t('scm.shipment.addTrackTitle') }}
+            </a-button>
+          </div>
           <a-timeline class="timeline">
             <a-timeline-item v-for="t in detail.tracks" :key="t.id" :color="trackColor(t.status)">
               <div>{{ t.content }}</div>
@@ -209,9 +214,9 @@
           </a-timeline>
         </template>
       </a-spin>
-      <template v-if="detail && userStore.hasPerm('scm:shipment:track') && detail.status !== ShipmentStatus.SIGNED" #footer>
-        <div class="drawer-footer">
-          <a-button v-if="[ShipmentStatus.SHIPPED, ShipmentStatus.EXCEPTION].includes(detail.status)" @click="openAction('track')">
+      <template #footer>
+        <div v-if="canTrack" class="drawer-footer">
+          <a-button v-if="inTransit" @click="openAction('track')">
             <template #icon><MessageOutlined /></template>{{ $t('scm.shipment.addTrack') }}
           </a-button>
           <a-button v-if="detail.status === ShipmentStatus.SHIPPED" danger @click="openAction('exception')">
@@ -220,7 +225,7 @@
           <a-button v-if="[ShipmentStatus.PENDING, ShipmentStatus.EXCEPTION].includes(detail.status)" type="primary" @click="openAction('ship')">
             <template #icon><CarOutlined /></template>{{ detail.status === ShipmentStatus.PENDING ? $t('scm.shipment.ship') : $t('scm.shipment.continue') }}
           </a-button>
-          <a-button v-if="[ShipmentStatus.SHIPPED, ShipmentStatus.EXCEPTION].includes(detail.status)" type="primary" @click="openAction('sign')">
+          <a-button v-if="inTransit" type="primary" @click="openAction('sign')">
             <template #icon><CheckOutlined /></template>{{ $t('scm.shipment.sign') }}
           </a-button>
         </div>
@@ -423,6 +428,10 @@ const remove = useAction(deleteShipment, { successKey: 'common.msg.deleteSuccess
 const detailOpen = ref(false)
 const detailLoading = ref(false)
 const detail = ref()
+const inTransit = computed(() => [ShipmentStatus.SHIPPED, ShipmentStatus.EXCEPTION].includes(detail.value?.status))
+const canTrack = computed(() =>
+  (detail.value?.status === ShipmentStatus.PENDING || inTransit.value) && userStore.hasPerm('scm:shipment:track')
+)
 async function loadDetail(id) {
   detailLoading.value = true
   try {
