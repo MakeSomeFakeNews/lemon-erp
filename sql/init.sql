@@ -2880,7 +2880,7 @@ CREATE TABLE fin_currency (
     code        VARCHAR(8)  NOT NULL COMMENT '币种代码，如 USD',
     name        VARCHAR(32) NOT NULL COMMENT '名称',
     symbol      VARCHAR(8)           DEFAULT NULL COMMENT '符号',
-    is_base     TINYINT     NOT NULL DEFAULT 0 COMMENT '本位币 1是（只有一个，CNY）',
+    is_base     TINYINT     NOT NULL DEFAULT 0 COMMENT '本位币 1是（每个账套只有一个）',
     status      TINYINT     NOT NULL DEFAULT 1 COMMENT '状态 1启用 0停用',
     sort        INT         NOT NULL DEFAULT 0 COMMENT '排序',
     create_time DATETIME             DEFAULT NULL COMMENT '创建时间',
