@@ -145,6 +145,7 @@ import { useRouteOpen } from '@/composables/useRouteOpen'
 import { formatMoney } from './fin'
 import { fcText, isForeign } from './currency'
 import { t } from '@/locales'
+import { SETTLE_METHOD_NOTE } from '@/utils/constants'
 import { settlementConf } from './settlementConf'
 import { useAction } from '@/composables/useAction'
 
@@ -204,10 +205,22 @@ const { list, loading, pagination, selectedKeys, rowSelection, load, search, onT
 watch(() => query.partnerId, () => search())
 onMounted(load)
 
+function voucherTip() {
+  const ids = new Set(selectedKeys.value)
+  const rows = list.value.filter((r) => ids.has(r.id))
+  // 跨页选择时，不能用当前页的科目代表全部单据。零金额冲抵不产生资金分录。
+  if (rows.length !== ids.size) return t('fin.settlementPage.generateByDoc')
+  const paid = rows.filter((r) => Number(r.amount) !== 0)
+  if (!paid.length) return t('fin.settlementPage.generateZero')
+  const names = [...new Set(paid.map((r) => r.accountName))]
+  if (names.length > 3 || names.some((name) => !name)) return t('fin.settlementPage.generateByDoc')
+  return conf.generateTip(names.join(t('components.excel.listSep')))
+}
+
 function generate() {
   Modal.confirm({
     title: conf.generateConfirm(selectedKeys.value.length),
-    content: conf.generateTip,
+    content: voucherTip(),
     async onOk() {
       const count = await settlementVoucher(props.kind, selectedKeys.value)
       message.success(t('fin.settlementPage.generated', { n: count }))
@@ -223,7 +236,7 @@ const remove = useAction((id) => deleteSettlement(props.kind, id), { successKey:
 const formRef = ref()
 const openCreate = () => formRef.value.open()
 /** 草稿、已拒绝的付款单可以修改（票据业务生成的除外） */
-const editable = (r) => (r.status === ApproveStatus.DRAFT || r.status === ApproveStatus.REJECTED) && r.method !== 'NOTE'
+const editable = (r) => (r.status === ApproveStatus.DRAFT || r.status === ApproveStatus.REJECTED) && r.method !== SETTLE_METHOD_NOTE
 const openEdit = (r) => formRef.value.open({ id: r.id })
 function onSaved() {
   load()
