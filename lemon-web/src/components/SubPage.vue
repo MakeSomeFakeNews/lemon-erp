@@ -132,6 +132,9 @@ function close() {
   background: var(--app-card);
   border-top: 1px solid var(--app-border);
 }
+.sub-page-footer:empty {
+  display: none;
+}
 .sub-page-footer > :slotted(.drawer-footer) {
   flex: 1;
 }
