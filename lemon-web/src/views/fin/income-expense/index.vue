@@ -34,7 +34,7 @@
               </template>
               <template v-else-if="column.key === 'direction'"><DictTag type="fin_fund_direction" :value="record.direction" /></template>
               <template v-else-if="column.key === 'amount'">
-                <span :class="record.direction === FundDirection.OUT ? 'out' : 'in'">¥{{ formatMoney(record.amount) }}</span>
+                <span :class="record.direction === FundDirection.OUT ? 'out' : 'in'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</span>
               </template>
               <template v-else-if="column.key === 'source'">
                 <SourceDocLink v-if="record.sourceType" :type="record.sourceType" :id="record.sourceId" :no="record.sourceNo" />
@@ -68,6 +68,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PlusOutlined } from '@ant-design/icons-vue'

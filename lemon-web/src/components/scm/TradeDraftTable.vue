@@ -29,8 +29,8 @@
       </template>
       <template v-else-if="column.key === 'totalQty'">{{ formatQty(record.totalQty) }}</template>
       <template v-else-if="column.key === 'totalAmount'">
-        ¥{{ formatMoney(record.totalAmount) }}
-        <div v-if="Number(record.freight)" class="sub-text">{{ $t('scm.freight.value', { amount: '¥' + formatMoney(record.freight) }) }}</div>
+        {{ baseMoney.symbol }}{{ formatMoney(record.totalAmount) }}
+        <div v-if="Number(record.freight)" class="sub-text">{{ $t('scm.freight.value', { amount: baseMoney.symbol + formatMoney(record.freight) }) }}</div>
       </template>
       <template v-else-if="column.key === 'action'">
         <TableActions
@@ -46,6 +46,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import TableToolbar from '@/components/TableToolbar.vue'

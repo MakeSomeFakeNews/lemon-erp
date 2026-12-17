@@ -90,6 +90,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import MaterialCategorySelect from '@/components/wms/MaterialCategorySelect.vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { DownloadOutlined } from '@ant-design/icons-vue'
@@ -153,7 +154,7 @@ const underCount = computed(() => data.value.rows.filter((r) => Number(r.varianc
 function kpiText(k) {
   const v = total.value[k.key]
   if (k.type === 'rate') return rateText(v)
-  if (k.type === 'money') return `¥${money(v)}`
+  if (k.type === 'money') return `${baseMoney.symbol}${money(v)}`
   if (k.type === 'qty') return qty(v)
   return v ?? 0
 }

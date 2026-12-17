@@ -4,7 +4,7 @@
       <template v-if="column.key === 'op'">{{ record.opSeq }} {{ record.opName }}</template>
       <template v-else-if="['goodQty', 'scrapQty', 'hours'].includes(column.key)">{{ formatQty(record[column.key]) }}</template>
       <template v-else-if="column.key === 'operator'">{{ record.operatorName || record.createByName }}</template>
-      <template v-else-if="column.key === 'pieceWage'">{{ record.pieceWage != null ? '¥' + formatQty(record.pieceWage) : '-' }}</template>
+      <template v-else-if="column.key === 'pieceWage'">{{ record.pieceWage != null ? baseMoney.symbol + formatQty(record.pieceWage) : '-' }}</template>
       <template v-else-if="column.key === 'equipment'">
         {{ record.equipmentName || '-' }}
         <div v-if="record.moldCode" class="sub-text">{{ $t('mes.wo.moldShots', { code: record.moldCode, shots: record.shots }) }}</div>
@@ -14,6 +14,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { useI18n } from 'vue-i18n'
 import { formatQty } from '@/components/wms/wms'
 

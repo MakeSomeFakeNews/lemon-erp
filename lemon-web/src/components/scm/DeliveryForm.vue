@@ -93,6 +93,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { DeleteOutlined } from '@ant-design/icons-vue'
@@ -167,7 +168,7 @@ const partnerName = ref('')
 const orders = ref([])
 const orderLoading = ref(false)
 const orderOptions = computed(() =>
-  orders.value.map((o) => ({ value: o.id, label: `${o.orderNo}　${o.partnerName}　¥${formatMoney(o.totalAmount)}` }))
+  orders.value.map((o) => ({ value: o.id, label: `${o.orderNo}　${o.partnerName}　${baseMoney.symbol}${formatMoney(o.totalAmount)}` }))
 )
 let timer
 function searchOrders(orderNo) {

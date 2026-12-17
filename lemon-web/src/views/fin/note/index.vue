@@ -29,7 +29,7 @@
             <div class="sub-text">{{ record.electronic ? $t('fin.note.electronicNote') : $t('fin.note.paperNote') }}</div>
           </template>
           <template v-else-if="column.key === 'noteType'"><DictTag type="fin_note_type" :value="record.noteType" /></template>
-          <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
+          <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
           <template v-else-if="column.key === 'dueDate'">
             <div>{{ record.dueDate }}</div>
             <div v-if="pending(record)" :class="['sub-text', dueClass(record)]">{{ dueText(record) }}</div>
@@ -69,7 +69,7 @@
           </a-col>
           <a-col :xs="24" :sm="8">
             <a-form-item :label="$t('fin.note.faceAmount')" name="amount">
-              <a-input-number v-model:value="reg.amount" :min="0.01" :precision="2" prefix="¥" class="full" />
+              <a-input-number v-model:value="reg.amount" :min="0.01" :precision="2" :prefix="baseMoney.symbol" class="full" />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="8">
@@ -129,7 +129,7 @@
             </a-form-item>
           </a-col>
           <a-col :xs="12" :sm="6">
-            <a-form-item :label="$t('fin.note.faceAmount')"><b>¥{{ formatMoney(current?.amount) }}</b></a-form-item>
+            <a-form-item :label="$t('fin.note.faceAmount')"><b>{{ baseMoney.symbol }}{{ formatMoney(current?.amount) }}</b></a-form-item>
           </a-col>
           <a-col :span="24">
             <a-form-item :label="$t('common.field.remark')"><a-input v-model:value="endorse.remark" :maxlength="255" /></a-form-item>
@@ -164,7 +164,7 @@
             </a-col>
             <a-col :span="12">
               <a-form-item :label="$t('fin.note.interest')">
-                <a-input-number v-model:value="settle.interest" :min="0" :precision="2" prefix="¥" class="full" />
+                <a-input-number v-model:value="settle.interest" :min="0" :precision="2" :prefix="baseMoney.symbol" class="full" />
               </a-form-item>
             </a-col>
           </a-row>
@@ -196,7 +196,7 @@
           <a-descriptions-item :label="$t('common.field.type')"><DictTag type="fin_note_type" :value="detail.noteType" /> {{ detail.electronic ? $t('fin.note.electronic') : $t('fin.note.paper') }}</a-descriptions-item>
           <a-descriptions-item :label="$t('common.field.status')"><DictTag type="fin_note_status" :value="detail.status" /></a-descriptions-item>
           <a-descriptions-item :label="detail.kind === NoteKind.RECEIVABLE ? $t('fin.note.fromCustomer') : $t('fin.note.toSupplier')">{{ detail.partnerName }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('fin.note.faceAmount')"><b>¥{{ formatMoney(detail.amount) }}</b></a-descriptions-item>
+          <a-descriptions-item :label="$t('fin.note.faceAmount')"><b>{{ baseMoney.symbol }}{{ formatMoney(detail.amount) }}</b></a-descriptions-item>
           <a-descriptions-item :label="$t('fin.note.acceptor')">{{ detail.acceptor || '-' }}</a-descriptions-item>
           <a-descriptions-item :label="$t('fin.note.issueDate')">{{ detail.issueDate }}</a-descriptions-item>
           <a-descriptions-item :label="$t('fin.note.dueDate')">{{ detail.dueDate }}</a-descriptions-item>
@@ -209,8 +209,8 @@
             <template v-if="column.key === 'action'"><DictTag type="fin_note_action" :value="record.action" /></template>
             <template v-else-if="column.key === 'target'">{{ record.partnerName || record.accountName || '-' }}</template>
             <template v-else-if="column.key === 'amount'">
-              ¥{{ formatMoney(record.amount) }}
-              <div v-if="Number(record.interest)" class="sub-text">{{ $t('fin.note.interest') }} ¥{{ formatMoney(record.interest) }}</div>
+              {{ baseMoney.symbol }}{{ formatMoney(record.amount) }}
+              <div v-if="Number(record.interest)" class="sub-text">{{ $t('fin.note.interest') }} {{ baseMoney.symbol }}{{ formatMoney(record.interest) }}</div>
             </template>
             <template v-else-if="column.key === 'ref'">
               <div v-if="record.settleNo">{{ $t('fin.note.settleNo', { no: record.settleNo }) }}</div>
@@ -227,6 +227,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'

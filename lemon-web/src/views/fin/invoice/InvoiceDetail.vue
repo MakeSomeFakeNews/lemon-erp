@@ -6,8 +6,8 @@
         <a-descriptions-item :label="$t('fin.invoice.invoiceType')"><DictTag type="fin_invoice_type" :value="detail.invoiceType" /></a-descriptions-item>
         <a-descriptions-item :label="KINDS[detail.kind]?.partnerLabel">{{ detail.partnerName }}</a-descriptions-item>
         <a-descriptions-item :label="$t('fin.invoice.invoiceDate')">{{ detail.invoiceDate }}</a-descriptions-item>
-        <a-descriptions-item :label="$t('fin.invoice.amount')"><b>¥{{ formatMoney(detail.amount) }}</b></a-descriptions-item>
-        <a-descriptions-item :label="$t('fin.invoice.taxAmount')">¥{{ formatMoney(detail.taxAmount) }}</a-descriptions-item>
+        <a-descriptions-item :label="$t('fin.invoice.amount')"><b>{{ baseMoney.symbol }}{{ formatMoney(detail.amount) }}</b></a-descriptions-item>
+        <a-descriptions-item :label="$t('fin.invoice.taxAmount')">{{ baseMoney.symbol }}{{ formatMoney(detail.taxAmount) }}</a-descriptions-item>
         <a-descriptions-item :label="$t('common.field.status')">
           <a-tag :color="detail.status === InvoiceStatus.VOID ? 'default' : 'green'" :bordered="false">{{ detail.status === InvoiceStatus.VOID ? $t('fin.invoice.statusVoid') : $t('fin.invoice.statusValid') }}</a-tag>
         </a-descriptions-item>
@@ -51,6 +51,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import SubPage from '@/components/SubPage.vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'

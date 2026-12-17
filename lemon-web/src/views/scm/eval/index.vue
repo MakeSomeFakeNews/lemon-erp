@@ -32,7 +32,7 @@
               <template v-else-if="column.key === 'level'">
                 <DictTag type="scm_supplier_level" :value="record.level" />
               </template>
-              <template v-else-if="column.key === 'purchaseAmount'">¥{{ formatMoney(record.purchaseAmount) }}</template>
+              <template v-else-if="column.key === 'purchaseAmount'">{{ baseMoney.symbol }}{{ formatMoney(record.purchaseAmount) }}</template>
               <template v-else-if="column.key === 'onTimeRate'">
                 <template v-if="record.onTimeRate != null">
                   <a-progress :percent="Math.floor(Number(record.onTimeRate))" size="small" :status="record.onTimeRate < 90 ? 'exception' : 'success'" />
@@ -137,6 +137,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import dayjs from 'dayjs'
 import { message } from 'ant-design-vue'

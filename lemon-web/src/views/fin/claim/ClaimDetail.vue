@@ -7,7 +7,7 @@
         <a-descriptions-item :label="$t('fin.claim.expenseDept')">{{ detail.deptName || '-' }}</a-descriptions-item>
         <a-descriptions-item :label="$t('fin.claim.claimDate')">{{ detail.claimDate }}</a-descriptions-item>
         <a-descriptions-item :label="$t('common.field.status')"><DictTag type="fin_claim_status" :value="detail.status" /></a-descriptions-item>
-        <a-descriptions-item :label="$t('common.field.amount')"><b>¥{{ formatMoney(detail.amount) }}</b></a-descriptions-item>
+        <a-descriptions-item :label="$t('common.field.amount')"><b>{{ baseMoney.symbol }}{{ formatMoney(detail.amount) }}</b></a-descriptions-item>
         <a-descriptions-item :label="$t('fin.claim.offsetLoan')">
           {{ detail.loanNo || '-' }}
           <span v-if="Number(detail.loanOffset)" class="sub-text">{{ $t('fin.claim.offsetParen', { amount: formatMoney(detail.loanOffset) }) }}</span>
@@ -29,6 +29,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AttachmentPanel from '@/components/AttachmentPanel.vue'

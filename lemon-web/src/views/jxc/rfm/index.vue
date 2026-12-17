@@ -20,7 +20,7 @@
         <a-tooltip v-for="s in data.segments" :key="s.segment" :title="$t(`jxc.rfm.segDesc.${s.segment}`)">
           <div class="seg" :class="{ active: segment === s.segment, empty: !s.count }" @click="s.count && (segment = s.segment)">
             <div class="seg-name"><span class="dot" :style="{ background: SEGMENT_COLORS[s.segment] }" />{{ $t(`jxc.rfm.seg.${s.segment}`) }}</div>
-            <div class="sub-text">{{ $t('jxc.rfm.count', { n: s.count }) }} · ¥{{ money(s.monetary) }}</div>
+            <div class="sub-text">{{ $t('jxc.rfm.count', { n: s.count }) }} · {{ baseMoney.symbol }}{{ money(s.monetary) }}</div>
           </div>
         </a-tooltip>
       </div>
@@ -78,6 +78,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, ref } from 'vue'
 import { DownloadOutlined } from '@ant-design/icons-vue'
 import JxcDetail from '@/components/bi/jxc/JxcDetail.vue'

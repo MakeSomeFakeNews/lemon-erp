@@ -24,12 +24,12 @@
         </a-col>
         <a-col :xs="12" :sm="6">
           <a-form-item :label="$t('fin.invoice.amount')" name="amount" :rules="[{ required: true, message: $t('common.rule.required', { name: $t('fin.invoice.amount') }) }]" :extra="$t('fin.invoice.amountExtra')">
-            <a-input-number v-model:value="form.amount" :precision="2" prefix="¥" class="full" />
+            <a-input-number v-model:value="form.amount" :precision="2" :prefix="baseMoney.symbol" class="full" />
           </a-form-item>
         </a-col>
         <a-col :xs="12" :sm="6">
           <a-form-item :label="$t('fin.invoice.taxAmount')" name="taxAmount" :rules="[{ required: true, message: $t('common.rule.required', { name: $t('fin.invoice.taxAmount') }) }]" :extra="$t('fin.invoice.taxExtra')">
-            <a-input-number v-model:value="form.taxAmount" :precision="2" prefix="¥" class="full" />
+            <a-input-number v-model:value="form.taxAmount" :precision="2" :prefix="baseMoney.symbol" class="full" />
           </a-form-item>
         </a-col>
         <a-col :span="24">
@@ -42,7 +42,7 @@
     <div class="bills-head">
       <span class="section-title">{{ conf.billsTitle }}</span>
       <a-space>
-        <span>{{ $t('fin.invoice.matchTotal') }} <b class="total">¥{{ formatMoney(itemTotal) }}</b></span>
+        <span>{{ $t('fin.invoice.matchTotal') }} <b class="total">{{ baseMoney.symbol }}{{ formatMoney(itemTotal) }}</b></span>
         <a-tag v-if="form.amount != null && Math.abs(itemTotal - Number(form.amount)) >= 0.005" color="red" :bordered="false">{{ $t('fin.invoice.mismatch') }}</a-tag>
       </a-space>
     </div>
@@ -87,6 +87,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import SubPage from '@/components/SubPage.vue'
 import { computed, ref } from 'vue'
 import { message } from 'ant-design-vue'

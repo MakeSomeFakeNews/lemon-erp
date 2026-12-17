@@ -75,12 +75,12 @@
           <div v-if="age.result" class="age-summary">
             <div v-for="(b, i) in age.result.buckets" :key="i" class="age-card" :class="{ old: i >= age.result.buckets.length - 2 }">
               <div class="sub-text">{{ b.label }}</div>
-              <b>¥{{ formatMoney(age.result.total.ages[i].amount) }}</b>
+              <b>{{ baseMoney.symbol }}{{ formatMoney(age.result.total.ages[i].amount) }}</b>
               <div class="sub-text">{{ percent(age.result.total.ages[i].amount, age.result.total.amount) }}</div>
             </div>
             <div class="age-card total">
               <div class="sub-text">{{ $t('common.field.total') }}</div>
-              <b>¥{{ formatMoney(age.result.total.amount) }}</b>
+              <b>{{ baseMoney.symbol }}{{ formatMoney(age.result.total.amount) }}</b>
               <div class="sub-text">{{ $t('fin.analysis.nMaterials', { n: age.result.rows.length }) }}</div>
             </div>
           </div>
@@ -118,6 +118,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import MaterialCategorySelect from '@/components/wms/MaterialCategorySelect.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import GrossMarginPanel from '@/components/fin/GrossMarginPanel.vue'

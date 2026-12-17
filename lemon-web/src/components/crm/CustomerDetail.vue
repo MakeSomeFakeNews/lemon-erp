@@ -25,7 +25,7 @@
           <a-descriptions-item :label="$t('crm.common.f.nextFollow')">
             <span :class="{ danger: isPast(detail.nextFollowTime) }">{{ detail.nextFollowTime || '-' }}</span>
           </a-descriptions-item>
-          <a-descriptions-item :label="$t('crm.common.f.creditLimit')">{{ detail.creditLimit != null ? '¥' + formatMoney(detail.creditLimit) : $t('crm.common.unlimited') }}</a-descriptions-item>
+          <a-descriptions-item :label="$t('crm.common.f.creditLimit')">{{ detail.creditLimit != null ? baseMoney.symbol + formatMoney(detail.creditLimit) : $t('crm.common.unlimited') }}</a-descriptions-item>
         </a-descriptions>
 
         <a-row v-if="summary" :gutter="[12, 12]" class="block">
@@ -52,7 +52,7 @@
                   <div class="sub-text">{{ record.oppNo }}</div>
                 </template>
                 <template v-else-if="column.key === 'stage'"><DictTag type="crm_opp_stage" :value="record.stage" /></template>
-                <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
+                <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
               </template>
             </a-table>
           </a-tab-pane>
@@ -85,6 +85,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import SubPage from '@/components/SubPage.vue'
 import { computed, ref, watch } from 'vue'
 import { MessageOutlined } from '@ant-design/icons-vue'
@@ -140,18 +141,18 @@ const stats = computed(() => {
   const c = credit.value
   // 可用额度 = 信用额度 - 应收余额 - 未完成订单
   const available = c && c.creditLimit != null ? Number(c.creditLimit) - Number(c.receivable || 0) - Number(c.openOrders || 0) : null
-  const creditItem = c ? [{ label: t('crm.customerDetail.stat.credit'), value: c.creditLimit == null ? t('crm.common.unlimited') : `¥${formatMoney(available)}` }] : []
+  const creditItem = c ? [{ label: t('crm.customerDetail.stat.credit'), value: c.creditLimit == null ? t('crm.common.unlimited') : `${baseMoney.symbol}${formatMoney(available)}` }] : []
   return [
     ...creditItem,
-    { label: t('crm.customerDetail.stat.sales'), value: `¥${formatMoney(s.salesAmount)}` },
+    { label: t('crm.customerDetail.stat.sales'), value: `${baseMoney.symbol}${formatMoney(s.salesAmount)}` },
     { label: t('crm.customerDetail.stat.orders'), value: t('crm.customerDetail.stat.ordersValue', { n: s.orderCount }) },
     { label: t('crm.customerDetail.stat.lastOrder'), value: s.lastOrderDate || '-' },
-    { label: t('crm.customerDetail.stat.ar'), value: `¥${formatMoney(s.arBalance)}` },
+    { label: t('crm.customerDetail.stat.ar'), value: `${baseMoney.symbol}${formatMoney(s.arBalance)}` },
     // 挂接应付（issue #95）：有关联供应商且有应付查看权限时显示其应付和应收净额
     ...(s.linkedSupplierName && s.linkedApBalance != null
       ? [
-          { label: t('crm.customerDetail.stat.linkedAp'), value: `¥${formatMoney(s.linkedApBalance)}`, tip: s.linkedSupplierName },
-          { label: t('crm.customerDetail.stat.netAr'), value: `¥${formatMoney(Number(s.arBalance || 0) - Number(s.linkedApBalance || 0))}` }
+          { label: t('crm.customerDetail.stat.linkedAp'), value: `${baseMoney.symbol}${formatMoney(s.linkedApBalance)}`, tip: s.linkedSupplierName },
+          { label: t('crm.customerDetail.stat.netAr'), value: `${baseMoney.symbol}${formatMoney(Number(s.arBalance || 0) - Number(s.linkedApBalance || 0))}` }
         ]
       : []),
     { label: t('crm.customerDetail.stat.won'), value: t('crm.customerDetail.stat.wonValue', { n: s.wonCount, amount: formatMoney(s.wonAmount) }) },

@@ -17,7 +17,7 @@
     </a-col>
     <a-col :xs="24" :sm="12" :lg="4">
       <a-form-item :label="$t('wms.transfer.fee')" name="fee">
-        <a-input-number v-model:value="form.fee" :min="0" :precision="2" prefix="¥" class="full" :placeholder="$t('wms.common.optional')" />
+        <a-input-number v-model:value="form.fee" :min="0" :precision="2" :prefix="baseMoney.symbol" class="full" :placeholder="$t('wms.common.optional')" />
       </a-form-item>
     </a-col>
     <template v-if="Number(form.fee) > 0">
@@ -48,6 +48,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { message } from 'ant-design-vue'

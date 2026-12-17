@@ -33,8 +33,8 @@
       <div v-if="view === 'board'" class="board-wrap">
         <a-spin :spinning="boardLoading">
           <div class="board-summary">
-            <span>{{ $t('crm.opportunity.summaryOpen', { n: boardList.length, amount: '¥' + formatMoney(sum(boardList, 'amount')) }) }}</span>
-            <span>{{ $t('crm.opportunity.weighted') }} <b>¥{{ formatMoney(weighted) }}</b></span>
+            <span>{{ $t('crm.opportunity.summaryOpen', { n: boardList.length, amount: baseMoney.symbol + formatMoney(sum(boardList, 'amount')) }) }}</span>
+            <span>{{ $t('crm.opportunity.weighted') }} <b>{{ baseMoney.symbol }}{{ formatMoney(weighted) }}</b></span>
             <span class="sub-text">{{ $t('crm.opportunity.closedTip') }}</span>
           </div>
           <div class="board">
@@ -47,7 +47,7 @@
                 <div v-for="o in byStage(stage)" :key="o.id" class="opp-card" @click="openDetail(o)">
                   <div class="opp-name">{{ o.name }}</div>
                   <div class="sub-text">{{ o.customerName }}</div>
-                  <div class="opp-amount">¥{{ formatMoney(o.amount) }}</div>
+                  <div class="opp-amount">{{ baseMoney.symbol }}{{ formatMoney(o.amount) }}</div>
                   <div class="opp-foot">
                     <span :class="{ danger: isOverdue(o) }">{{ o.expectedDate ? $t('crm.opportunity.expected', { date: o.expectedDate }) : $t('crm.opportunity.noExpected') }}</span>
                     <span>{{ o.ownerName }} · {{ o.probability }}%</span>
@@ -84,7 +84,7 @@
             <DictTag type="crm_opp_stage" :value="record.stage" />
             <div class="sub-text">{{ record.probability }}%</div>
           </template>
-          <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
+          <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
           <template v-else-if="column.key === 'expectedDate'">
             <span :class="{ danger: isOverdue(record) }">{{ record.expectedDate || '-' }}</span>
             <div v-if="record.closeDate" class="sub-text">{{ $t('crm.opportunity.closeText', { date: record.closeDate }) }}</div>
@@ -161,7 +161,7 @@
                 :disabled="form.items.length > 0"
                 :min="0"
                 :precision="2"
-                prefix="¥"
+                :prefix="baseMoney.symbol"
                 class="full"
                 @update:value="(v) => (form.amount = v)"
               />
@@ -197,13 +197,13 @@
             </template>
             <template v-else-if="column.key === 'price'">
               <a-form-item :name="['items', index, 'price']" :rules="[{ required: true, message: $t('crm.common.priceRequired') }]" class="cell">
-                <a-input-number v-model:value="record.price" :min="0" :precision="4" prefix="¥" class="full" />
+                <a-input-number v-model:value="record.price" :min="0" :precision="4" :prefix="baseMoney.symbol" class="full" />
               </a-form-item>
             </template>
             <template v-else-if="column.key === 'taxRate'">
               <a-input-number v-model:value="record.taxRate" :min="0" :max="100" addon-after="%" class="full" />
             </template>
-            <template v-else-if="column.key === 'amount'">¥{{ formatMoney(lineAmount(record.qty, record.price)) }}</template>
+            <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(lineAmount(record.qty, record.price)) }}</template>
             <template v-else-if="column.key === 'action'">
               <a-button type="link" danger size="small" @click="form.items.splice(index, 1)"><DeleteOutlined /></a-button>
             </template>
@@ -221,6 +221,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, reactive, ref } from 'vue'
 import dayjs from 'dayjs'
 import { Empty } from 'ant-design-vue'

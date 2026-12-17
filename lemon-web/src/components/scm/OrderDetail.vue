@@ -32,7 +32,7 @@
           </a-descriptions-item>
           <a-descriptions-item v-if="foreign" :label="$t('scm.order.currencyRate')">
             {{ detail.currency }} @{{ Number(detail.exchangeRate) }}
-            <span class="sub-text">（≈ ¥{{ formatMoney(Number(detail.totalAmount) * Number(detail.exchangeRate || 0)) }}）</span>
+            <span class="sub-text">（≈ {{ baseMoney.symbol }}{{ formatMoney(Number(detail.totalAmount) * Number(detail.exchangeRate || 0)) }}）</span>
           </a-descriptions-item>
           <a-descriptions-item v-if="Number(detail.lineDiscount)" :label="$t('scm.lineDiscount.lineTotal')">
             {{ symbol }}{{ formatMoney(detail.lineDiscount) }}
@@ -134,7 +134,7 @@
             <a-table row-key="id" size="small" :columns="tradeColumns" :data-source="trades[t]" :pagination="false">
               <template #bodyCell="{ column, record }">
                 <template v-if="column.key === 'totalQty'">{{ formatQty(record.totalQty) }}</template>
-                <template v-else-if="column.key === 'totalAmount'">¥{{ formatMoney(record.totalAmount) }}</template>
+                <template v-else-if="column.key === 'totalAmount'">{{ baseMoney.symbol }}{{ formatMoney(record.totalAmount) }}</template>
               </template>
             </a-table>
           </a-tab-pane>
@@ -197,6 +197,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import SubPage from '@/components/SubPage.vue'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'

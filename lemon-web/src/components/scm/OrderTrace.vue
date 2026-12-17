@@ -5,7 +5,7 @@
       <div class="trace-title">{{ s.title }} <span class="sub-text">{{ $t('scm.orderTrace.count', { n: s.rows.length }) }}</span></div>
       <a-table row-key="id" size="small" :columns="s.columns" :data-source="s.rows" :pagination="false" :scroll="{ x: 700 }">
         <template #bodyCell="{ column, record }">
-          <template v-if="column.money">{{ record[column.dataIndex] == null ? '-' : '¥' + formatMoney(record[column.dataIndex]) }}</template>
+          <template v-if="column.money">{{ record[column.dataIndex] == null ? '-' : baseMoney.symbol + formatMoney(record[column.dataIndex]) }}</template>
           <DictTag v-else-if="column.dict" :type="column.dict" :value="record[column.dataIndex]" />
           <a v-else-if="column.voucher && record.voucherId" @click="emit('voucher', record.voucherId)">{{ record.voucherNo }}</a>
         </template>
@@ -15,6 +15,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DictTag from '@/components/DictTag.vue'

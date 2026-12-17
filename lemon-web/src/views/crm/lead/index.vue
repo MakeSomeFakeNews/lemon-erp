@@ -151,7 +151,7 @@
           <a-row :gutter="16">
             <a-col :span="12">
               <a-form-item :label="$t('crm.common.f.amountExpected')" name="amount">
-                <a-input-number v-model:value="convertForm.amount" :min="0" :precision="2" prefix="¥" class="full" />
+                <a-input-number v-model:value="convertForm.amount" :min="0" :precision="2" :prefix="baseMoney.symbol" class="full" />
               </a-form-item>
             </a-col>
             <a-col :span="12">
@@ -173,6 +173,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { h, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Modal, message } from 'ant-design-vue'

@@ -18,8 +18,8 @@
           <div>{{ record.materialCode }} {{ record.materialName }}</div>
           <div class="sub-text">{{ record.spec }}</div>
         </template>
-        <template v-else-if="column.key === 'minSalePrice'">{{ record.minSalePrice != null ? `¥${Number(record.minSalePrice)}` : '-' }}</template>
-        <template v-else-if="column.key === 'maxPurchasePrice'">{{ record.maxPurchasePrice != null ? `¥${Number(record.maxPurchasePrice)}` : '-' }}</template>
+        <template v-else-if="column.key === 'minSalePrice'">{{ record.minSalePrice != null ? `${baseMoney.symbol}${Number(record.minSalePrice)}` : '-' }}</template>
+        <template v-else-if="column.key === 'maxPurchasePrice'">{{ record.maxPurchasePrice != null ? `${baseMoney.symbol}${Number(record.maxPurchasePrice)}` : '-' }}</template>
         <template v-else-if="column.key === 'controlMode'"><DictTag type="scm_price_control_mode" :value="record.controlMode" /></template>
         <template v-else-if="column.key === 'action'">
           <TableActions
@@ -40,12 +40,12 @@
         <a-row :gutter="16">
           <a-col :span="12">
             <a-form-item :label="$t('scm.priceControl.minSalePriceTax')" name="minSalePrice">
-              <a-input-number v-model:value="form.minSalePrice" :min="0" :precision="4" prefix="¥" :placeholder="$t('scm.priceControl.noControl')" class="full" />
+              <a-input-number v-model:value="form.minSalePrice" :min="0" :precision="4" :prefix="baseMoney.symbol" :placeholder="$t('scm.priceControl.noControl')" class="full" />
             </a-form-item>
           </a-col>
           <a-col :span="12">
             <a-form-item :label="$t('scm.priceControl.maxPurchasePriceTax')" name="maxPurchasePrice">
-              <a-input-number v-model:value="form.maxPurchasePrice" :min="0" :precision="4" prefix="¥" :placeholder="$t('scm.priceControl.noControl')" class="full" />
+              <a-input-number v-model:value="form.maxPurchasePrice" :min="0" :precision="4" :prefix="baseMoney.symbol" :placeholder="$t('scm.priceControl.noControl')" class="full" />
             </a-form-item>
           </a-col>
         </a-row>
@@ -64,6 +64,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { useI18n } from 'vue-i18n'
 import { reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'

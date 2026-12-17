@@ -112,12 +112,12 @@
           <template v-else-if="form.promoType === PromoType.REDUCE">
             <a-col :span="12">
               <a-form-item :label="$t('scm.promotion.threshold')" required :extra="$t('scm.promotion.thresholdExtra')">
-                <a-input-number v-model:value="form.thresholdAmount" :min="0" :precision="2" prefix="¥" class="full" />
+                <a-input-number v-model:value="form.thresholdAmount" :min="0" :precision="2" :prefix="baseMoney.symbol" class="full" />
               </a-form-item>
             </a-col>
             <a-col :span="12">
               <a-form-item :label="$t('scm.promotion.reduce')" required :extra="$t('scm.promotion.reduceExtra')">
-                <a-input-number v-model:value="form.reduceAmount" :min="0" :precision="2" prefix="¥" class="full" />
+                <a-input-number v-model:value="form.reduceAmount" :min="0" :precision="2" :prefix="baseMoney.symbol" class="full" />
               </a-form-item>
             </a-col>
           </template>
@@ -163,7 +163,7 @@
           <a-descriptions-item :label="$t('scm.promotion.rule')">{{ ruleText(detail) }}</a-descriptions-item>
           <a-descriptions-item :label="$t('scm.promotion.scope')" :span="2">{{ $t('scm.promotion.scopeJoin', { scope: scopeText(detail), customers: detail.customerLevel ? $t('scm.promotion.levelCustomer', { level: findDict(dict.scm_customer_level, detail.customerLevel)?.label }) : $t('scm.promotion.allCustomers') }) }}</a-descriptions-item>
           <a-descriptions-item :label="$t('scm.promotion.usage')">{{ $t('scm.promotion.orderCount', { n: detail.orderCount }) }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('scm.promotion.discountTotal')">¥{{ formatMoney(detail.discountTotal) }}</a-descriptions-item>
+          <a-descriptions-item :label="$t('scm.promotion.discountTotal')">{{ baseMoney.symbol }}{{ formatMoney(detail.discountTotal) }}</a-descriptions-item>
           <a-descriptions-item :label="$t('scm.promotion.giftTotal')">{{ formatQty(detail.giftTotal) }}</a-descriptions-item>
           <a-descriptions-item v-if="detail.remark" :label="$t('common.field.description')" :span="3">{{ detail.remark }}</a-descriptions-item>
         </a-descriptions>
@@ -171,7 +171,7 @@
         <a-table row-key="orderId" size="small" :columns="usageColumns" :data-source="usages" :pagination="{ pageSize: 20 }">
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'status'"><DictTag type="scm_order_status" :value="record.status" /></template>
-            <template v-else-if="column.key === 'discount'">¥{{ formatMoney(record.discountAmount) }}</template>
+            <template v-else-if="column.key === 'discount'">{{ baseMoney.symbol }}{{ formatMoney(record.discountAmount) }}</template>
             <template v-else-if="column.key === 'gift'">{{ Number(record.giftQty) ? formatQty(record.giftQty) : '-' }}</template>
           </template>
         </a-table>
@@ -181,6 +181,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import MaterialCategorySelect from '@/components/wms/MaterialCategorySelect.vue'
 import { onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'

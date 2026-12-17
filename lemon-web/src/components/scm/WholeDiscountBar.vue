@@ -32,6 +32,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed } from 'vue'
 import { DownOutlined } from '@ant-design/icons-vue'
 import { money, nz, round2 } from '@/utils/number'
@@ -45,7 +46,7 @@ const props = defineProps({
   /** 优惠前合计（已扣除促销、返利） */
   total: { type: Number, default: 0 },
   value: Number,
-  symbol: { type: String, default: '¥' },
+  symbol: { type: String, default: () => baseMoney.symbol },
   disabled: Boolean
 })
 const emit = defineEmits(['update:value'])

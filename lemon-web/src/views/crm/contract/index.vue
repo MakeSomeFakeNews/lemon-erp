@@ -55,9 +55,9 @@
             {{ record.startDate || '-' }} ~ {{ record.endDate || '-' }}
             <div class="sub-text">{{ $t('crm.contract.signText', { date: record.signDate }) }}</div>
           </template>
-          <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
+          <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
           <template v-else-if="column.key === 'received'">
-            <div>¥{{ formatMoney(record.receivedAmount || 0) }}</div>
+            <div>{{ baseMoney.symbol }}{{ formatMoney(record.receivedAmount || 0) }}</div>
             <a-progress :percent="percentOf(record)" size="small" :show-info="false" />
           </template>
           <template v-else-if="column.key === 'orderNo'">
@@ -145,7 +145,7 @@
           </a-col>
           <a-col :xs="24" :sm="8">
             <a-form-item :label="$t('crm.contract.amountTax')" name="amount">
-              <a-input-number v-model:value="form.amount" :min="0" :precision="2" prefix="¥" class="full" />
+              <a-input-number v-model:value="form.amount" :min="0" :precision="2" :prefix="baseMoney.symbol" class="full" />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="8">
@@ -178,7 +178,7 @@
             </template>
             <template v-else-if="column.key === 'amount'">
               <a-form-item :name="['plans', index, 'amount']" :rules="[{ required: true, message: $t('crm.contract.amountRequired') }]" class="cell">
-                <a-input-number v-model:value="record.amount" :min="0.01" :precision="2" prefix="¥" class="full" />
+                <a-input-number v-model:value="record.amount" :min="0.01" :precision="2" :prefix="baseMoney.symbol" class="full" />
               </a-form-item>
             </template>
             <template v-else-if="column.key === 'remark'">
@@ -200,6 +200,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -371,7 +372,7 @@ const oppOptions = computed(() => {
   return opts
 })
 const quoteOptions = computed(() => {
-  const opts = quotes.value.map((q) => ({ value: q.id, label: `${q.quoteNo}　¥${formatMoney(q.totalAmount)}　${quoteStatus(q.status)}` }))
+  const opts = quotes.value.map((q) => ({ value: q.id, label: `${q.quoteNo}　${baseMoney.symbol}${formatMoney(q.totalAmount)}　${quoteStatus(q.status)}` }))
   const f = form.value
   if (f.quotationId && !opts.some((o) => o.value === f.quotationId)) opts.unshift({ value: f.quotationId, label: f.quoteNo || t('crm.contract.quoteLabel', { id: f.quotationId }) })
   return opts

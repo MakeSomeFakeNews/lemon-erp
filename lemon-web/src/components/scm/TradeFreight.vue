@@ -8,7 +8,7 @@
   <a-row :gutter="16" class="freight-row">
     <a-col :xs="24" :sm="8" :lg="5">
       <a-form-item :label="$t('scm.freight.label')" name="freight">
-        <a-input-number v-model:value="form.freight" :min="0" :precision="2" prefix="¥" class="full" :placeholder="$t('scm.trade.optional')" />
+        <a-input-number v-model:value="form.freight" :min="0" :precision="2" :prefix="baseMoney.symbol" class="full" :placeholder="$t('scm.trade.optional')" />
       </a-form-item>
     </a-col>
     <template v-if="Number(form.freight) > 0">
@@ -45,6 +45,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import CashAccountSelect from '@/components/fin/CashAccountSelect.vue'

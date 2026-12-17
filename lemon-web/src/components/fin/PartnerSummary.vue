@@ -14,13 +14,13 @@
       </a-tooltip>
     </div>
     <div class="stats">
-      <span>{{ tx.opening }} <b>¥{{ formatMoney(total.opening) }}</b></span>
-      <span>{{ tx.bills }} <b>¥{{ formatMoney(total.billBalance) }}</b></span>
-      <span>{{ tx.advance }} <b :class="{ neg: Number(total.advanceBalance) < 0 }">¥{{ formatMoney(total.advanceBalance) }}</b></span>
-      <span v-if="query.withAp">{{ $t('fin.linkedAp.column') }} <b :class="{ neg: Number(total.linkedAp) < 0 }">¥{{ formatMoney(total.linkedAp) }}</b></span>
-      <span>{{ tx.net }} <b class="warn">¥{{ formatMoney(total.net) }}</b></span>
-      <span class="sub-text">{{ tx.badDebt }} ¥{{ formatMoney(total.badDebt) }}</span>
-      <span class="sub-text">{{ tx.discount }} ¥{{ formatMoney(total.discount) }}</span>
+      <span>{{ tx.opening }} <b>{{ baseMoney.symbol }}{{ formatMoney(total.opening) }}</b></span>
+      <span>{{ tx.bills }} <b>{{ baseMoney.symbol }}{{ formatMoney(total.billBalance) }}</b></span>
+      <span>{{ tx.advance }} <b :class="{ neg: Number(total.advanceBalance) < 0 }">{{ baseMoney.symbol }}{{ formatMoney(total.advanceBalance) }}</b></span>
+      <span v-if="query.withAp">{{ $t('fin.linkedAp.column') }} <b :class="{ neg: Number(total.linkedAp) < 0 }">{{ baseMoney.symbol }}{{ formatMoney(total.linkedAp) }}</b></span>
+      <span>{{ tx.net }} <b class="warn">{{ baseMoney.symbol }}{{ formatMoney(total.net) }}</b></span>
+      <span class="sub-text">{{ tx.badDebt }} {{ baseMoney.symbol }}{{ formatMoney(total.badDebt) }}</span>
+      <span class="sub-text">{{ tx.discount }} {{ baseMoney.symbol }}{{ formatMoney(total.discount) }}</span>
     </div>
     <a-table
       row-key="partnerId"
@@ -64,6 +64,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { FileSearchOutlined, InteractionOutlined, QuestionCircleOutlined, TransactionOutlined } from '@ant-design/icons-vue'

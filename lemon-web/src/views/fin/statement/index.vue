@@ -28,13 +28,13 @@
           </template>
           <template v-else-if="column.key === 'period'">{{ record.beginDate }} ~ {{ record.endDate }}</template>
           <template v-else-if="column.key === 'amount'">
-            ¥{{ formatMoney(record.amount) }}
+            {{ baseMoney.symbol }}{{ formatMoney(record.amount) }}
             <div class="sub-text">{{ $t('fin.statement.billCount', { n: record.billCount }) }}</div>
           </template>
           <template v-else-if="column.key === 'invoice'">
             <template v-if="record.invoiceNo">
               {{ record.invoiceNo }}
-              <div class="sub-text">¥{{ formatMoney(record.invoiceAmount) }} · {{ record.invoiceDate }}</div>
+              <div class="sub-text">{{ baseMoney.symbol }}{{ formatMoney(record.invoiceAmount) }} · {{ record.invoiceDate }}</div>
             </template>
             <span v-else class="sub-text">-</span>
           </template>
@@ -80,10 +80,10 @@
           <a-descriptions-item :label="$t('fin.statement.supplier')">{{ detail.supplierCode }} {{ detail.supplierName }}</a-descriptions-item>
           <a-descriptions-item :label="$t('fin.statement.period')">{{ detail.beginDate }} ~ {{ detail.endDate }}</a-descriptions-item>
           <a-descriptions-item :label="$t('common.field.status')"><DictTag type="fin_statement_status" :value="detail.status" /></a-descriptions-item>
-          <a-descriptions-item :label="$t('fin.statement.amount')"><b>¥{{ formatMoney(detail.amount) }}</b></a-descriptions-item>
+          <a-descriptions-item :label="$t('fin.statement.amount')"><b>{{ baseMoney.symbol }}{{ formatMoney(detail.amount) }}</b></a-descriptions-item>
           <a-descriptions-item :label="$t('fin.statement.confirmTime')">{{ detail.confirmTime || '-' }}</a-descriptions-item>
           <a-descriptions-item :label="$t('fin.statement.invoice')">
-            <template v-if="detail.invoiceNo">{{ detail.invoiceNo }} ¥{{ formatMoney(detail.invoiceAmount) }} {{ detail.invoiceDate }}</template>
+            <template v-if="detail.invoiceNo">{{ detail.invoiceNo }} {{ baseMoney.symbol }}{{ formatMoney(detail.invoiceAmount) }} {{ detail.invoiceDate }}</template>
             <span v-else>-</span>
           </a-descriptions-item>
           <a-descriptions-item v-if="detail.supplierRemark" :label="$t('fin.statement.supplierRemark')" :span="3">{{ detail.supplierRemark }}</a-descriptions-item>
@@ -98,6 +98,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'

@@ -103,6 +103,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, ref, watch } from 'vue'
 import dayjs from 'dayjs'
 import { QuestionCircleOutlined } from '@ant-design/icons-vue'
@@ -145,7 +146,7 @@ const rowKey = (r) => (isDetail.value ? `${r.docId}-${r.materialCode}-${r.qty}-$
 
 const cards = computed(() => {
   const x = total.value
-  const yuan = (key, titleKey) => ({ key, title: t(titleKey), value: Number(x[key] || 0), precision: 2, prefix: '¥', neg: Number(x[key]) < 0 })
+  const yuan = (key, titleKey) => ({ key, title: t(titleKey), value: Number(x[key] || 0), precision: 2, prefix: baseMoney.symbol, neg: Number(x[key]) < 0 })
   const list = [yuan('revenue', 'fin.analysis.salesRevenue'), yuan('salesAmount', 'fin.analysis.salesAmount'), yuan('cost', 'fin.analysis.salesCost'),
     yuan('profit', 'fin.analysis.grossProfit'),
     { key: 'margin', title: t('fin.analysis.grossMargin'), value: x.margin ?? '-', precision: x.margin == null ? undefined : 2,

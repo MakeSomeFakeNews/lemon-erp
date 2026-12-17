@@ -12,10 +12,10 @@
   </div>
   <div class="stats">
     <span>{{ kindModel === InvoiceKind.OUTPUT ? $t('fin.invoice.customerCount', { n: report.length }) : $t('fin.invoice.supplierCount', { n: report.length }) }}</span>
-    <span>{{ $t('fin.invoice.billAmount') }} ¥{{ formatMoney(reportTotal.amount) }}</span>
-    <span>{{ kindModel === InvoiceKind.OUTPUT ? $t('fin.invoice.invoicedOut') : $t('fin.invoice.invoicedIn') }} ¥{{ formatMoney(reportTotal.invoiced) }}</span>
-    <span>{{ kindModel === InvoiceKind.OUTPUT ? $t('fin.invoice.uninvoicedOut') : $t('fin.invoice.estimated') }} <b class="neg">¥{{ formatMoney(reportTotal.uninvoiced) }}</b></span>
-    <span>{{ $t('fin.invoice.ofWhichTax') }} ¥{{ formatMoney(reportTotal.uninvoicedTax) }}</span>
+    <span>{{ $t('fin.invoice.billAmount') }} {{ baseMoney.symbol }}{{ formatMoney(reportTotal.amount) }}</span>
+    <span>{{ kindModel === InvoiceKind.OUTPUT ? $t('fin.invoice.invoicedOut') : $t('fin.invoice.invoicedIn') }} {{ baseMoney.symbol }}{{ formatMoney(reportTotal.invoiced) }}</span>
+    <span>{{ kindModel === InvoiceKind.OUTPUT ? $t('fin.invoice.uninvoicedOut') : $t('fin.invoice.estimated') }} <b class="neg">{{ baseMoney.symbol }}{{ formatMoney(reportTotal.uninvoiced) }}</b></span>
+    <span>{{ $t('fin.invoice.ofWhichTax') }} {{ baseMoney.symbol }}{{ formatMoney(reportTotal.uninvoicedTax) }}</span>
   </div>
   <a-table
     row-key="partnerId"
@@ -35,6 +35,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { uninvoiced } from '@/api/fin'

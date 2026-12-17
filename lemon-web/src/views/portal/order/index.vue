@@ -21,7 +21,7 @@
             <a @click="openDetail(record.id)">{{ record.orderNo }}</a>
             <div v-if="record.contractNo" class="sub-text">{{ $t('portal.order.contractNo', { no: record.contractNo }) }}</div>
           </template>
-          <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.totalAmount) }}</template>
+          <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.totalAmount) }}</template>
           <template v-else-if="column.key === 'progress'">
             <a-progress :percent="pct(record.doneQty, record.totalQty)" size="small" />
             <div class="sub-text">{{ $t('portal.order.receivedProgress', { done: formatQty(record.doneQty), total: formatQty(record.totalQty) }) }}</div>
@@ -65,7 +65,7 @@
           <a-descriptions-item :label="$t('portal.order.requiredDelivery')">{{ detail.deliveryDate || '-' }}</a-descriptions-item>
           <a-descriptions-item :label="$t('common.field.status')"><DictTag type="scm_order_status" :value="detail.status" /></a-descriptions-item>
           <a-descriptions-item :label="$t('portal.order.warehouse')">{{ detail.warehouseName || '-' }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('portal.order.totalAmount')"><b>¥{{ formatMoney(detail.totalAmount) }}</b></a-descriptions-item>
+          <a-descriptions-item :label="$t('portal.order.totalAmount')"><b>{{ baseMoney.symbol }}{{ formatMoney(detail.totalAmount) }}</b></a-descriptions-item>
           <a-descriptions-item :label="$t('portal.order.buyer')">{{ detail.createByName }}</a-descriptions-item>
           <a-descriptions-item :label="$t('portal.order.confirm')">
             <template v-if="detail.supplierConfirm">
@@ -82,8 +82,8 @@
             <template v-if="column.key === 'material'">{{ record.materialCode }} {{ record.materialName }}<div class="sub-text">{{ record.spec }}</div></template>
             <template v-else-if="column.key === 'qty'">{{ formatQty(record.qty) }} {{ record.unit }}</template>
             <template v-else-if="column.key === 'done'">{{ formatQty(Number(record.doneQty) - Number(record.returnQty || 0)) }}</template>
-            <template v-else-if="column.key === 'price'">¥{{ Number(record.price) }}</template>
-            <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
+            <template v-else-if="column.key === 'price'">{{ baseMoney.symbol }}{{ Number(record.price) }}</template>
+            <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
           </template>
         </a-table>
       </template>
@@ -147,6 +147,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { useI18n } from 'vue-i18n'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'

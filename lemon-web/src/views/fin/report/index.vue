@@ -99,6 +99,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, ref } from 'vue'
 import { DownloadOutlined, PrinterOutlined } from '@ant-design/icons-vue'
 import EChart from '@/components/charts/EChart.vue'
@@ -205,7 +206,7 @@ function openDrill(row) {
 // ---------------------------------------------------------------- 利润趋势
 
 const trendOption = computed(() => ({
-  tooltip: { trigger: 'axis', valueFormatter: (v) => `¥${formatMoney(v)}` },
+  tooltip: { trigger: 'axis', valueFormatter: (v) => `${baseMoney.symbol}${formatMoney(v)}` },
   legend: { top: 0 },
   grid: { left: 8, right: 20, top: 36, bottom: 8, containLabel: true },
   xAxis: { type: 'category', data: trend.value.map((x) => t('fin.report.monthLabel', { m: Number(String(x.period).slice(4)) })) },

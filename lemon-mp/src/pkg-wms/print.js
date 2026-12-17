@@ -58,10 +58,10 @@ function buildDoc(kind, d, dict) {
     item(N.bizDate, d.bizDate),
     item(N.wmsDocNo, d.wmsDocNo),
     ...(d.invoiceKind ? [item(N.invoiceKind, dictText(dict.scm_invoice_kind, d.invoiceKind))] : []),
-    ...(discount ? [item(N.grossTotal, `¥${money(grossTotal)}`), item(N.wholeDiscount, `¥${money(discount)}`)] : []),
-    item(discount ? N.discountedTotal : N.totalAmount, `¥${money(d.totalAmount)}`),
-    ...(Number(d.freight) ? [item(N.freight, `¥${money(d.freight)}`), item(N.freightBearer, dictText(dict.scm_freight_bearer, d.freightBearer))] : []),
-    ...(advance ? [item(N.advanceTotal, `¥${money(Number(d.totalAmount) + Number(d.freight))}`)] : [])
+    ...(discount ? [item(N.grossTotal, `${userState.baseSymbol}${money(grossTotal)}`), item(N.wholeDiscount, `${userState.baseSymbol}${money(discount)}`)] : []),
+    item(discount ? N.discountedTotal : N.totalAmount, `${userState.baseSymbol}${money(d.totalAmount)}`),
+    ...(Number(d.freight) ? [item(N.freight, `${userState.baseSymbol}${money(d.freight)}`), item(N.freightBearer, dictText(dict.scm_freight_bearer, d.freightBearer))] : []),
+    ...(advance ? [item(N.advanceTotal, `${userState.baseSymbol}${money(Number(d.totalAmount) + Number(d.freight))}`)] : [])
   ].map((f) => ({ ...f, wide: false }))
   const cols = [
     [N.index, (r, i) => i + 1],

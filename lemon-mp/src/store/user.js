@@ -13,6 +13,7 @@ export const userState = reactive({
   roles: [],
   perms: [],
   tenantName: null,
+  baseSymbol: '¥',
   companyName: null
 })
 
@@ -33,7 +34,7 @@ export function ensureUser() {
 
 export async function loadUser() {
   const info = await getInfo()
-  Object.assign(userState, { loaded: true, user: info.user, roles: info.roles || [], perms: info.perms || [], tenantName: info.tenantName, companyName: info.company?.name || null })
+  Object.assign(userState, { loaded: true, baseSymbol: info.baseCurrency?.symbol || info.baseCurrency?.code || '¥', user: info.user, roles: info.roles || [], perms: info.perms || [], tenantName: info.tenantName, companyName: info.company?.name || null })
   return info
 }
 
@@ -41,7 +42,7 @@ export function resetUser() {
   removeToken()
   clearDict()
   clearBizRules()
-  Object.assign(userState, { loaded: false, user: null, roles: [], perms: [], tenantName: null, companyName: null })
+  Object.assign(userState, { loaded: false, user: null, roles: [], perms: [], tenantName: null, baseSymbol: '¥', companyName: null })
 }
 
 /** 有任一权限即可；不传时为 true。读取的是响应式状态，在 computed / 模板中使用时用户信息加载后会自动更新 */

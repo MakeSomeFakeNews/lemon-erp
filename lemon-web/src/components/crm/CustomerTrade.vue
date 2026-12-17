@@ -9,13 +9,14 @@
     :scroll="{ x: 760 }"
   >
     <template #bodyCell="{ column, record }">
-      <template v-if="column.money">{{ record[column.dataIndex] == null ? '-' : '¥' + formatMoney(record[column.dataIndex]) }}</template>
+      <template v-if="column.money">{{ record[column.dataIndex] == null ? '-' : baseMoney.symbol + formatMoney(record[column.dataIndex]) }}</template>
       <DictTag v-else-if="column.dict" :type="column.dict" :value="record[column.dataIndex]" />
     </template>
   </a-table>
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, ref, watch } from 'vue'
 import DictTag from '@/components/DictTag.vue'
 import { pageOrder } from '@/api/scm/order'

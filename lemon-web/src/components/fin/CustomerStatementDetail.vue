@@ -15,7 +15,7 @@
 
     <a-row :gutter="12" class="block">
       <a-col v-for="c in cards" :key="c.key" :xs="12" :sm="8" :md="4">
-        <a-statistic :title="c.title" :value="Number(c.value)" :precision="2" prefix="¥" :value-style="c.strong ? { fontWeight: 600 } : undefined" />
+        <a-statistic :title="c.title" :value="Number(c.value)" :precision="2" :prefix="baseMoney.symbol" :value-style="c.strong ? { fontWeight: 600 } : undefined" />
       </a-col>
     </a-row>
 
@@ -69,6 +69,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DownloadOutlined, PrinterOutlined } from '@ant-design/icons-vue'

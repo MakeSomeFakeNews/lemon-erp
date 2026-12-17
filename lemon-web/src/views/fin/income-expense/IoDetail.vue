@@ -21,7 +21,7 @@
         <a-descriptions-item :label="$t('fin.io.type')"><DictTag type="fin_fund_direction" :value="detail.direction" /></a-descriptions-item>
         <a-descriptions-item :label="$t('fin.io.date')">{{ detail.docDate }}</a-descriptions-item>
         <a-descriptions-item :label="$t('common.field.status')"><DictTag type="fin_io_status" :value="detail.status" /></a-descriptions-item>
-        <a-descriptions-item :label="$t('fin.io.amount')"><b>¥{{ formatMoney(detail.amount) }}</b></a-descriptions-item>
+        <a-descriptions-item :label="$t('fin.io.amount')"><b>{{ baseMoney.symbol }}{{ formatMoney(detail.amount) }}</b></a-descriptions-item>
         <a-descriptions-item :label="$t('fin.io.account')">{{ detail.accountName }}</a-descriptions-item>
         <a-descriptions-item :label="$t('fin.io.settleMethod')"><DictTag v-if="detail.settleMethod" type="fin_settle_method" :value="detail.settleMethod" /><span v-else>-</span></a-descriptions-item>
         <a-descriptions-item :label="$t('fin.io.partner')">
@@ -58,6 +58,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { message } from 'ant-design-vue'

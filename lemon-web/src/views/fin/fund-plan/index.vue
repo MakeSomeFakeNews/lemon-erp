@@ -12,19 +12,19 @@
       <div class="stats">
         <div class="stat">
           <div class="stat-label">{{ $t('fin.fundPlan.currentBalance') }}</div>
-          <div class="stat-value">¥{{ formatMoney(plan?.opening) }}</div>
+          <div class="stat-value">{{ baseMoney.symbol }}{{ formatMoney(plan?.opening) }}</div>
         </div>
         <div class="stat">
           <div class="stat-label">{{ $t('fin.fundPlan.periodIn') }}</div>
-          <div class="stat-value in">¥{{ formatMoney(sum('totalIn')) }}</div>
+          <div class="stat-value in">{{ baseMoney.symbol }}{{ formatMoney(sum('totalIn')) }}</div>
         </div>
         <div class="stat">
           <div class="stat-label">{{ $t('fin.fundPlan.periodOut') }}</div>
-          <div class="stat-value out">¥{{ formatMoney(sum('totalOut')) }}</div>
+          <div class="stat-value out">{{ baseMoney.symbol }}{{ formatMoney(sum('totalOut')) }}</div>
         </div>
         <div class="stat">
           <div class="stat-label">{{ $t('fin.fundPlan.minBalance') }}</div>
-          <div :class="['stat-value', { out: minClosing < 0 }]">¥{{ formatMoney(minClosing) }}</div>
+          <div :class="['stat-value', { out: minClosing < 0 }]">{{ baseMoney.symbol }}{{ formatMoney(minClosing) }}</div>
           <div v-if="shortages.length" class="stat-sub out">{{ $t('fin.fundPlan.shortageSummary', { n: shortages.length, first: shortages[0].label }) }}</div>
           <div v-else class="stat-sub">{{ $t('fin.fundPlan.sufficient') }}</div>
         </div>
@@ -78,7 +78,7 @@
           <template v-if="column.key === 'direction'">
             <a-tag :color="record.direction === FundDirection.IN ? 'green' : 'red'" :bordered="false">{{ record.direction === FundDirection.IN ? $t('fin.fundPlan.in') : $t('fin.fundPlan.out') }}</a-tag>
           </template>
-          <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
+          <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
           <template v-else-if="column.key === 'action'">
             <TableActions
               :actions="[
@@ -103,7 +103,7 @@
           <a-date-picker v-model:value="form.planDate" value-format="YYYY-MM-DD" class="full" />
         </a-form-item>
         <a-form-item :label="$t('common.field.amount')" name="amount">
-          <a-input-number v-model:value="form.amount" :min="0.01" :precision="2" prefix="¥" class="full" />
+          <a-input-number v-model:value="form.amount" :min="0.01" :precision="2" :prefix="baseMoney.symbol" class="full" />
         </a-form-item>
         <a-form-item :label="$t('common.field.description')" name="description">
           <a-input v-model:value="form.description" :maxlength="128" :placeholder="$t('fin.fundPlan.descPlaceholder')" />
@@ -118,7 +118,7 @@
             <a-tag :color="record.direction === FundDirection.IN ? 'green' : 'red'" :bordered="false">{{ record.direction === FundDirection.IN ? $t('fin.fundPlan.in') : $t('fin.fundPlan.out') }}</a-tag>
           </template>
           <template v-else-if="column.key === 'source'">{{ SOURCE_LABELS[record.source] }}</template>
-          <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
+          <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
         </template>
       </a-table>
     </SubPage>
@@ -126,6 +126,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons-vue'

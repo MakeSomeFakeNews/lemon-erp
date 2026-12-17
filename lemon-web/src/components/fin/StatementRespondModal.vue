@@ -5,7 +5,7 @@
       <a-row v-if="form.agree && invoice" :gutter="12">
         <a-col :span="12"><a-form-item :label="$t('fin.statementRespond.invoiceNo')"><a-input v-model:value="form.invoiceNo" :maxlength="64" /></a-form-item></a-col>
         <a-col :span="12">
-          <a-form-item :label="$t('fin.statementRespond.invoiceAmount')"><a-input-number v-model:value="form.invoiceAmount" :min="0" :precision="2" prefix="¥" class="full" /></a-form-item>
+          <a-form-item :label="$t('fin.statementRespond.invoiceAmount')"><a-input-number v-model:value="form.invoiceAmount" :min="0" :precision="2" :prefix="baseMoney.symbol" class="full" /></a-form-item>
         </a-col>
         <a-col :span="12">
           <a-form-item :label="$t('fin.statementRespond.invoiceDate')"><a-date-picker v-model:value="form.invoiceDate" value-format="YYYY-MM-DD" class="full" /></a-form-item>
@@ -19,6 +19,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'

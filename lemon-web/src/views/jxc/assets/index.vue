@@ -23,7 +23,7 @@
         <a-col v-for="k in kpis" :key="k.key" :xs="12" :md="8" :xl="6" :xxl="3">
           <div class="page-card kpi" :class="{ main: k.main }">
             <div class="sub-text">{{ k.label }}</div>
-            <div class="kpi-value" :class="{ neg: k.neg }">¥{{ money(k.value) }}</div>
+            <div class="kpi-value" :class="{ neg: k.neg }">{{ baseMoney.symbol }}{{ money(k.value) }}</div>
             <div v-if="k.extra" class="sub-text">{{ k.extra }}</div>
           </div>
         </a-col>
@@ -80,6 +80,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, ref } from 'vue'
 import dayjs from 'dayjs'
 import { ReloadOutlined } from '@ant-design/icons-vue'

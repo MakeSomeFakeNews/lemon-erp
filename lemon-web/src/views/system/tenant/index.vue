@@ -135,6 +135,11 @@
             </a-form-item>
           </a-col>
           <template v-if="!form.id">
+            <a-col :span="24">
+              <a-form-item :label="t('fin.currencyPage.baseCurrency')" name="baseCurrency" :extra="t('system.tenant.baseCurrencyTip')">
+                <a-select v-model:value="form.baseCurrency" :options="currencyOptions(currencyList)" show-search option-filter-prop="label" />
+              </a-form-item>
+            </a-col>
             <a-col :xs="24" :sm="12">
               <a-form-item :label="$t('system.tenant.adminUsername')" name="adminUsername">
                 <a-input v-model:value="form.adminUsername" :maxlength="64" :placeholder="$t('system.tenant.adminPlaceholder')" autocomplete="off" />
@@ -161,6 +166,7 @@
 </template>
 
 <script setup>
+import { BASE_CURRENCY, currencyOptions, useCurrencies } from '@/components/fin/currency'
 import { onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PlusOutlined } from '@ant-design/icons-vue'
@@ -191,6 +197,7 @@ import { useAction } from '@/composables/useAction'
 import { STATUS_ENABLED } from '@/utils/constants'
 
 const { t } = useI18n()
+const currencyList = useCurrencies(true)
 const userStore = useUserStore()
 const dict = useDict('sys_common_status')
 const showSearch = ref(true)
@@ -243,6 +250,7 @@ const drawer = useFormDrawer({
     contactPhone: '',
     expireTime: null,
     accountLimit: null,
+    baseCurrency: BASE_CURRENCY,
     adminUsername: '',
     adminPassword: '',
     status: STATUS_ENABLED,
@@ -256,9 +264,9 @@ const drawer = useFormDrawer({
   fetch: (record) => getTenant(record.id),
   create: addTenant,
   update: updateTenant,
-  toPayload: ({ id, platform, packageName, accountCount, adminUserId, adminUsername, adminPassword, mode, menuIds, templateName, ...rest }) => {
+  toPayload: ({ id, platform, packageName, accountCount, adminUserId, adminUsername, adminPassword, baseCurrency, mode, menuIds, templateName, ...rest }) => {
     if (id) return rest
-    const payload = { ...rest, adminUsername, adminPassword }
+    const payload = { ...rest, adminUsername, adminPassword, baseCurrency }
     // 按行业模板：不传套餐，后端按菜单匹配或新建套餐
     return mode === 'template' ? { ...payload, packageId: null, menuIds, templateName: templateName || t('system.tenant.custom') } : payload
   },

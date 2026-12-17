@@ -35,6 +35,9 @@ function initialLocale() {
   return navigator.language?.toLowerCase().startsWith('en') ? 'en-US' : DEFAULT_LOCALE
 }
 
+// 切换账号时从原始语言包重新生成，不能在上一个租户已替换过的内容上再次替换。
+const sourceMessages = { ...messages }
+
 export const i18n = createI18n({
   legacy: false,
   globalInjection: true,
@@ -44,6 +47,32 @@ export const i18n = createI18n({
   missingWarn: false,
   fallbackWarn: false
 })
+
+// 在插值前替换语言包内的金额单位，避免改写用户输入。工资个税等法规示例保留原单位。
+let currentUnit = 'CNY:¥'
+export function setCurrencyLabels(code, symbol) {
+  if (!/^[A-Z]{3}$/.test(code) || currentUnit === code + ':' + symbol) return
+  currentUnit = code + ':' + symbol
+  function localize(value, key) {
+    if (typeof value === 'string') {
+      const text = value.replaceAll('¥', () => symbol)
+      if (code === 'CNY') return text
+      if (/^(yuan|unitYuan|yuanWithForm|yuanPerHour|perMonth|tenKYuan|kYuan|mYuan|mUnit)$/.test(key)) return text.replace(/元|CNY/g, code)
+      return text.replace(/人民币|\bCNY\b/g, code)
+    }
+    if (Array.isArray(value)) return value.map((v) => localize(v, key))
+    if (!value || typeof value !== 'object') return value
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, localize(v, k)]))
+  }
+  for (const lang of Object.keys(sourceMessages)) {
+    const source = sourceMessages[lang]
+    const result = { ...source }
+    for (const name of ['fin', 'scm', 'mes', 'crm', 'pm', 'screen', 'dealer', 'jxc', 'pricing']) {
+      if (source[name]) result[name] = localize(source[name], name)
+    }
+    i18n.global.setLocaleMessage(lang, result)
+  }
+}
 
 /** 当前语言，如 zh-CN */
 export const currentLocale = () => i18n.global.locale.value

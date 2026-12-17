@@ -17,7 +17,7 @@
             </template>
             <template v-else-if="column.key === 'price'">
               <a-form-item v-if="editable" :name="['items', index, 'price']" :rules="[{ required: true, message: $t('pricing.customerPrice.inputPrice') }]" class="cell-item">
-                <a-input-number v-model:value="record.price" :min="0" :precision="4" prefix="¥" class="full" />
+                <a-input-number v-model:value="record.price" :min="0" :precision="4" :prefix="baseMoney.symbol" class="full" />
               </a-form-item>
               <span v-else>{{ price(record.price) }}</span>
             </template>
@@ -80,6 +80,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { message } from 'ant-design-vue'

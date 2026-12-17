@@ -19,11 +19,11 @@
       <a-alert v-if="isOpening" type="info" show-icon class="opening-tip" :message="$t('fin.cost.openingTip')" />
       <a-row :gutter="16" class="stats">
         <a-col :xs="12" :md="5"><a-statistic :title="$t('fin.cost.status')" :value="isOpening ? $t('fin.cost.inventoryOpening') : current ? $t('fin.cost.costed') : $t('fin.cost.notCosted')" /></a-col>
-        <a-col :xs="12" :md="5"><a-statistic :title="$t('fin.cost.finishedCost')" :precision="2" prefix="¥" :value="Number(current?.finishedCost || 0)" /></a-col>
-        <a-col :xs="12" :md="5"><a-statistic :title="$t('fin.cost.salesCost')" :precision="2" prefix="¥" :value="Number(current?.salesCost || 0)" /></a-col>
-        <a-col :xs="12" :md="5"><a-statistic :title="$t('fin.cost.wipClose')" :precision="2" prefix="¥" :value="Number(current?.wipCost || 0)" /></a-col>
+        <a-col :xs="12" :md="5"><a-statistic :title="$t('fin.cost.finishedCost')" :precision="2" :prefix="baseMoney.symbol" :value="Number(current?.finishedCost || 0)" /></a-col>
+        <a-col :xs="12" :md="5"><a-statistic :title="$t('fin.cost.salesCost')" :precision="2" :prefix="baseMoney.symbol" :value="Number(current?.salesCost || 0)" /></a-col>
+        <a-col :xs="12" :md="5"><a-statistic :title="$t('fin.cost.wipClose')" :precision="2" :prefix="baseMoney.symbol" :value="Number(current?.wipCost || 0)" /></a-col>
         <a-col :xs="12" :md="4">
-          <a-statistic :title="$t('fin.cost.overheadVariance')" :precision="2" prefix="¥" :value="Number(current?.overheadVariance || 0)" />
+          <a-statistic :title="$t('fin.cost.overheadVariance')" :precision="2" :prefix="baseMoney.symbol" :value="Number(current?.overheadVariance || 0)" />
         </a-col>
       </a-row>
       <div v-if="current && !isOpening" class="sub-text">
@@ -173,6 +173,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { Modal, message } from 'ant-design-vue'
 import DictTag from '@/components/DictTag.vue'

@@ -5,7 +5,7 @@
       <a-space>
         <a-button size="small" :disabled="!bills.length || !(target > 0)" @click="allocate">{{ $t('fin.billSettleTable.allocate') }}</a-button>
         <span>
-          {{ $t('fin.billSettleTable.total') }} <b :class="['total', { bad: target > 0 && total !== target }]">¥{{ formatMoney(total) }}</b>
+          {{ $t('fin.billSettleTable.total') }} <b :class="['total', { bad: target > 0 && total !== target }]">{{ baseMoney.symbol }}{{ formatMoney(total) }}</b>
           <template v-if="target > 0"> / {{ $t('fin.billSettleTable.shouldBe', { amount: formatMoney(target) }) }}</template>
         </span>
       </a-space>
@@ -43,6 +43,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, ref, watch } from 'vue'
 import DictTag from '@/components/DictTag.vue'
 import { unsettledBills } from '@/api/fin'

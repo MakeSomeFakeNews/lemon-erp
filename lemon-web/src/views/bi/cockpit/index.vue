@@ -99,6 +99,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import dayjs from 'dayjs'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -121,7 +122,7 @@ const loading = ref(false)
 const syncing = ref(false)
 
 const num = (v) => Number(v || 0)
-const money = (v) => `¥ ${shortMoney(v)}`
+const money = (v) => `${baseMoney.symbol} ${shortMoney(v)}`
 const fmtValue = (v, unit) => (v === null || v === undefined ? '-' : unit === t('bi.common.yuanUnit') ? shortMoney(v) : Number(v).toLocaleString('zh-CN'))
 const triggered = computed(() => alertList.value.filter((a) => a.triggered))
 

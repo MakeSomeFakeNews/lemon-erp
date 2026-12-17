@@ -41,7 +41,7 @@
                 <div><DictTag type="fin_settle_method" :value="record.method" /></div>
               </template>
               <template v-else-if="column.key === 'amount'">
-                ¥{{ formatMoney(record.amount) }}
+                {{ baseMoney.symbol }}{{ formatMoney(record.amount) }}
                 <div v-if="isForeign(record.currency)" class="sub-text">{{ fcText(record.currency, record.amountFc, record.exchangeRate) }}</div>
               </template>
               <template v-else-if="column.key === 'used'">
@@ -160,7 +160,7 @@
           <a-descriptions-item :label="KINDS[detail.kind]?.partnerLabel">{{ detail.partnerName }}</a-descriptions-item>
           <a-descriptions-item :label="$t('common.field.date')">{{ detail.advanceDate }}</a-descriptions-item>
           <a-descriptions-item :label="$t('common.field.amount')">
-            <b>¥{{ formatMoney(detail.amount) }}</b>
+            <b>{{ baseMoney.symbol }}{{ formatMoney(detail.amount) }}</b>
             <span v-if="isForeign(detail.currency)" class="sub-text"> {{ fcText(detail.currency, detail.amountFc, detail.exchangeRate) }}</span>
           </a-descriptions-item>
           <a-descriptions-item :label="$t('fin.advance.used')">
@@ -196,6 +196,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import SubPage from '@/components/SubPage.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
@@ -239,7 +240,7 @@ const conf = computed(() => KINDS[tab.value])
 /** 可冲抵余额：外币为原币 */
 const remaining = (a) =>
   isForeign(a.currency) ? round2(Number(a.amountFc || 0) - Number(a.usedFc || 0)) : round2(Number(a.amount) - Number(a.usedAmount || 0))
-const curPrefix = (a) => (isForeign(a?.currency) ? `${a.currency} ` : '¥')
+const curPrefix = (a) => (isForeign(a?.currency) ? `${a.currency} ` : baseMoney.symbol)
 const currencyList = useCurrencies()
 
 const columns = computed(() => [

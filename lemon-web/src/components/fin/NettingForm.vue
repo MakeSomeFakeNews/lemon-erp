@@ -50,11 +50,11 @@
                 </template>
               </template>
             </a-table>
-            <div class="total">{{ $t('fin.netting.sideTotal') }} <b>¥{{ formatMoney(side.total) }}</b></div>
+            <div class="total">{{ $t('fin.netting.sideTotal') }} <b>{{ baseMoney.symbol }}{{ formatMoney(side.total) }}</b></div>
           </a-col>
         </a-row>
         <div class="summary">
-          <span>{{ $t('fin.netting.amount') }} <b>¥{{ formatMoney(Math.min(arTotal, apTotal)) }}</b></span>
+          <span>{{ $t('fin.netting.amount') }} <b>{{ baseMoney.symbol }}{{ formatMoney(Math.min(arTotal, apTotal)) }}</b></span>
           <span v-if="arTotal !== apTotal" class="neg">{{ $t('fin.netting.diff', { amount: formatMoney(round2(arTotal - apTotal)) }) }}</span>
         </div>
       </template>
@@ -63,6 +63,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import DictTag from '@/components/DictTag.vue'

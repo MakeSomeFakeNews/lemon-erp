@@ -18,7 +18,7 @@
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'statementNo'"><a @click="openDetail(record.id)">{{ record.statementNo }}</a></template>
           <template v-else-if="column.key === 'period'">{{ record.beginDate }} ~ {{ record.endDate }}</template>
-          <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}<div class="sub-text">{{ $t('portal.statement.billCount', { n: record.billCount }) }}</div></template>
+          <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}<div class="sub-text">{{ $t('portal.statement.billCount', { n: record.billCount }) }}</div></template>
           <template v-else-if="column.key === 'invoice'">
             <span v-if="record.invoiceNo">{{ record.invoiceNo }}</span>
             <span v-else class="sub-text">-</span>
@@ -50,10 +50,10 @@
       <template v-if="detail">
         <a-descriptions :column="{ xs: 1, sm: 3 }" size="small" bordered class="block">
           <a-descriptions-item :label="$t('portal.statement.period')">{{ detail.beginDate }} ~ {{ detail.endDate }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('portal.statement.amount')"><b>¥{{ formatMoney(detail.amount) }}</b></a-descriptions-item>
+          <a-descriptions-item :label="$t('portal.statement.amount')"><b>{{ baseMoney.symbol }}{{ formatMoney(detail.amount) }}</b></a-descriptions-item>
           <a-descriptions-item :label="$t('common.field.status')"><DictTag type="fin_statement_status" :value="detail.status" /></a-descriptions-item>
           <a-descriptions-item :label="$t('portal.statement.invoice')" :span="2">
-            <template v-if="detail.invoiceNo">{{ detail.invoiceNo }} ¥{{ formatMoney(detail.invoiceAmount) }} {{ detail.invoiceDate }}</template>
+            <template v-if="detail.invoiceNo">{{ detail.invoiceNo }} {{ baseMoney.symbol }}{{ formatMoney(detail.invoiceAmount) }} {{ detail.invoiceDate }}</template>
             <span v-else>-</span>
           </a-descriptions-item>
           <a-descriptions-item :label="$t('portal.statement.confirmTime')">{{ detail.confirmTime || '-' }}</a-descriptions-item>
@@ -70,7 +70,7 @@
     <a-modal v-model:open="invoiceOpen" :title="$t('portal.statement.invoiceInfo')" :confirm-loading="saving" @ok="submitInvoice">
       <a-form layout="vertical">
         <a-form-item :label="$t('portal.statement.invoiceNo')" required><a-input v-model:value="invoice.invoiceNo" :maxlength="64" /></a-form-item>
-        <a-form-item :label="$t('portal.statement.invoiceAmount')" required><a-input-number v-model:value="invoice.invoiceAmount" :min="0" :precision="2" prefix="¥" class="full" /></a-form-item>
+        <a-form-item :label="$t('portal.statement.invoiceAmount')" required><a-input-number v-model:value="invoice.invoiceAmount" :min="0" :precision="2" :prefix="baseMoney.symbol" class="full" /></a-form-item>
         <a-form-item :label="$t('portal.statement.invoiceDate')" required><a-date-picker v-model:value="invoice.invoiceDate" value-format="YYYY-MM-DD" class="full" /></a-form-item>
       </a-form>
     </a-modal>
@@ -78,6 +78,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { useI18n } from 'vue-i18n'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'

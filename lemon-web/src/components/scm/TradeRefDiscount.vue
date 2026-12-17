@@ -3,7 +3,7 @@
     <!-- 引用订单 / 原单：明细按优惠前单价显示（不改单价），订单优惠在合计处整单扣减（退货即扣回原单的优惠），金额以保存后的单据为准；
          采购入库可按供应商实际给的优惠修改本单的订单优惠 -->
     <div v-if="form.items.length && (refDiscount > 0 || discountEditable)" class="ref-discount">
-      <span>{{ $t('scm.wholeDiscount.total') }} <b>¥{{ formatMoney(totalAmount) }}</b></span>
+      <span>{{ $t('scm.wholeDiscount.total') }} <b>{{ baseMoney.symbol }}{{ formatMoney(totalAmount) }}</b></span>
       <span class="discount-cell">
         <a-tooltip :title="discountHint">
           <span class="dashed">{{ conf.returns ? $t('scm.wholeDiscount.returnShare') : $t('scm.wholeDiscount.orderShare') }}</span>
@@ -14,22 +14,23 @@
             :min="0"
             :max="totalAmount"
             :precision="2"
-            prefix="−¥"
+            :prefix="'−' + baseMoney.symbol"
             size="small"
             class="discount-input"
             @update:value="(v) => (form.orderDiscount = v ?? 0)"
           />
           <a v-if="form.orderDiscount != null" class="reset-link" @click="form.orderDiscount = undefined">{{ $t('scm.wholeDiscount.orderDiscountReset') }}</a>
         </template>
-        <b v-else>−¥{{ formatMoney(refDiscount) }}</b>
+        <b v-else>−{{ baseMoney.symbol }}{{ formatMoney(refDiscount) }}</b>
       </span>
-      <span>{{ conf.returns ? $t('scm.wholeDiscount.refundAfter') : $t('scm.wholeDiscount.after') }} <b class="after">¥{{ formatMoney(afterAmount) }}</b></span>
+      <span>{{ conf.returns ? $t('scm.wholeDiscount.refundAfter') : $t('scm.wholeDiscount.after') }} <b class="after">{{ baseMoney.symbol }}{{ formatMoney(afterAmount) }}</b></span>
     </div>
     <div v-if="discountChanged" class="discount-warn">{{ $t('scm.wholeDiscount.orderDiscountChanged', { amount: formatMoney(refDiscount) }) }}</div>
   </div>
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { TRADE_KINDS, formatMoney, lineAmount } from './scm'

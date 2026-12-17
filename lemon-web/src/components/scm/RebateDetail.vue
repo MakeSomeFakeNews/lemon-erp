@@ -40,7 +40,7 @@
         </template>
         <template v-else-if="calc">
           <a-descriptions-item :label="ended ? $t('scm.rebate.due') : $t('scm.rebate.estimated')">{{ resultText(calc) }}</a-descriptions-item>
-          <a-descriptions-item v-if="byItems" :label="tx('baseAmount')">¥{{ formatMoney(calc.salesAmount) }}</a-descriptions-item>
+          <a-descriptions-item v-if="byItems" :label="tx('baseAmount')">{{ baseMoney.symbol }}{{ formatMoney(calc.salesAmount) }}</a-descriptions-item>
           <a-descriptions-item v-else :label="$t('scm.rebate.nextTier')">{{ nextTierText }}</a-descriptions-item>
           <a-descriptions-item :label="tx('creditNote')">-</a-descriptions-item>
         </template>
@@ -52,7 +52,7 @@
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'brand'"><DictTag v-if="record.brand" type="wms_material_brand" :value="record.brand" /></template>
             <template v-else-if="column.key === 'category'"><DictTag v-if="record.category" type="wms_material_category" :value="record.category" /></template>
-            <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
+            <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
           </template>
         </a-table>
       </template>
@@ -60,7 +60,7 @@
         <div class="section-title">{{ $t('scm.rebate.tiers') }}</div>
         <a-table row-key="id" size="small" :columns="tierColumns" :data-source="detail.tiers" :pagination="false">
           <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'minAmount'">¥{{ formatMoney(record.minAmount) }}</template>
+            <template v-if="column.key === 'minAmount'">{{ baseMoney.symbol }}{{ formatMoney(record.minAmount) }}</template>
             <template v-else-if="column.key === 'rate'">{{ Number(record.rate) }}%</template>
             <template v-else-if="column.key === 'reached'">
               <a-tag v-if="reachedTier && reachedTier.id === record.id" color="green">{{ $t('scm.rebate.current') }}</a-tag>
@@ -73,6 +73,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { message } from 'ant-design-vue'

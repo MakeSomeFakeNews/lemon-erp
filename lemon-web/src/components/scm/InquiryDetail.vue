@@ -48,7 +48,7 @@
                   <div class="sub-text">
                     {{ $t('scm.inquiry.quoteTotal', { amount: formatMoney(supplierTotal(column.supplier.supplierId)) }) }}
                     <template v-if="offerOf(column.supplier.supplierId)">
-                      · {{ $t('scm.wholeDiscount.value', { amount: '¥' + formatMoney(offerOf(column.supplier.supplierId)) }) }}
+                      · {{ $t('scm.wholeDiscount.value', { amount: baseMoney.symbol + formatMoney(offerOf(column.supplier.supplierId)) }) }}
                     </template>
                   </div>
                 </span>
@@ -85,7 +85,7 @@
                   <a-radio v-if="quoting" :checked="selections[record.id] === quoteOf(record.id, column.supplier.supplierId).id" />
                   <CheckCircleFilled v-else-if="record.selectedQuoteId === quoteOf(record.id, column.supplier.supplierId).id" class="won" />
                   <span>
-                    <b>¥{{ formatPrice(quoteOf(record.id, column.supplier.supplierId).price) }}</b>
+                    <b>{{ baseMoney.symbol }}{{ formatPrice(quoteOf(record.id, column.supplier.supplierId).price) }}</b>
                     <span class="sub-text"> / {{ $t('scm.inquiry.days', { n: quoteOf(record.id, column.supplier.supplierId).leadDays ?? '-' }) }}</span>
                     <div class="sub-text">
                       {{ $t('scm.inquiry.taxRateVal', { n: Number(quoteOf(record.id, column.supplier.supplierId).taxRate || 0) }) }}
@@ -138,7 +138,7 @@
             <div class="sub-text">{{ formatQty(record.qty) }} {{ record.unit }}</div>
           </template>
           <template v-else-if="column.key === 'price'">
-            <a-input-number v-model:value="record.price" :min="0" :precision="4" prefix="¥" :placeholder="$t('scm.inquiry.noQuotePh')" class="full" />
+            <a-input-number v-model:value="record.price" :min="0" :precision="4" :prefix="baseMoney.symbol" :placeholder="$t('scm.inquiry.noQuotePh')" class="full" />
           </template>
           <template v-else-if="column.key === 'taxRate'">
             <a-input-number v-model:value="record.taxRate" :min="0" :max="100" :precision="2" addon-after="%" class="full" />
@@ -176,6 +176,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { useI18n } from 'vue-i18n'
 import SubPage from '@/components/SubPage.vue'
 import { computed, reactive, ref, watch } from 'vue'

@@ -27,10 +27,10 @@
       <template v-if="data">
         <a-alert v-if="data.linkedSupplierName" type="info" show-icon class="cards" :message="$t('fin.linkedAp.statementLinked', { name: data.linkedSupplierName })" />
         <a-row :gutter="12" class="cards">
-          <a-col :xs="12" :md="6"><a-statistic :title="$t('fin.partnerStatement.opening')" :value="Number(data.opening)" :precision="2" prefix="¥" /></a-col>
-          <a-col :xs="12" :md="6"><a-statistic :title="labels.periodIncrease" :value="Number(data.increase)" :precision="2" prefix="¥" /></a-col>
-          <a-col :xs="12" :md="6"><a-statistic :title="labels.periodDecrease" :value="Number(data.decrease)" :precision="2" prefix="¥" /></a-col>
-          <a-col :xs="12" :md="6"><a-statistic :title="$t('fin.partnerStatement.closing')" :value="Number(data.closing)" :precision="2" prefix="¥" /></a-col>
+          <a-col :xs="12" :md="6"><a-statistic :title="$t('fin.partnerStatement.opening')" :value="Number(data.opening)" :precision="2" :prefix="baseMoney.symbol" /></a-col>
+          <a-col :xs="12" :md="6"><a-statistic :title="labels.periodIncrease" :value="Number(data.increase)" :precision="2" :prefix="baseMoney.symbol" /></a-col>
+          <a-col :xs="12" :md="6"><a-statistic :title="labels.periodDecrease" :value="Number(data.decrease)" :precision="2" :prefix="baseMoney.symbol" /></a-col>
+          <a-col :xs="12" :md="6"><a-statistic :title="$t('fin.partnerStatement.closing')" :value="Number(data.closing)" :precision="2" :prefix="baseMoney.symbol" /></a-col>
         </a-row>
       </template>
 
@@ -100,6 +100,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import dayjs from 'dayjs'

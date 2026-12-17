@@ -26,6 +26,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed } from 'vue'
 import { money, round4 } from '@/utils/number'
 import { lineCalc, setLineAmount, setNetPrice, unitRatioOf } from './lineDiscount'
@@ -37,7 +38,7 @@ import { lineTax } from './scm'
  */
 const props = defineProps({
   row: { type: Object, required: true },
-  symbol: { type: String, default: '¥' },
+  symbol: { type: String, default: () => baseMoney.symbol },
   disabled: Boolean
 })
 

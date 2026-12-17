@@ -1,7 +1,9 @@
 import { defineStore } from 'pinia'
 import * as authApi from '@/api/auth'
 import { getToken, setToken, removeToken } from '@/utils/auth'
-import { tt } from '@/locales'
+import { tt, setCurrencyLabels } from '@/locales'
+import { setBaseCurrency, baseMoney } from '@/utils/baseCurrency'
+import { clearCurrencies } from '@/components/fin/currency'
 import { useAppStore } from './app'
 import { useDictStore } from './dict'
 import { clearBizRules } from '@/composables/useBizRules'
@@ -38,6 +40,9 @@ export const useUserStore = defineStore('user', {
     },
     async loadUser() {
       const [info, menus] = await Promise.all([authApi.getInfo(), authApi.getMenus()])
+      clearCurrencies()
+      setBaseCurrency(info.baseCurrency)
+      setCurrencyLabels(baseMoney.code, baseMoney.symbol)
       this.user = info.user
       this.roles = info.roles
       this.perms = info.perms
@@ -60,6 +65,9 @@ export const useUserStore = defineStore('user', {
     reset() {
       useAppStore().stopSync()
       removeToken()
+      clearCurrencies()
+      setBaseCurrency()
+      setCurrencyLabels(baseMoney.code, baseMoney.symbol)
       useDictStore().clear()
       clearBizRules()
       clearMaterialCategories()

@@ -33,7 +33,7 @@
                 <a @click="openDetail(record)">{{ record.settleNo }}</a>
               </template>
               <template v-else-if="column.key === 'amount'">
-                ¥{{ formatMoney(record.amount) }}
+                {{ baseMoney.symbol }}{{ formatMoney(record.amount) }}
                 <div v-if="isForeign(record.currency)" class="sub-text">{{ fcText(record.currency, record.amountFc, record.exchangeRate) }}</div>
                 <div v-if="Number(record.discountAmount)" class="sub-text">{{ $t('fin.settlementPage.discountN', { amount: formatMoney(record.discountAmount) }) }}</div>
                 <div v-if="Number(record.advanceAmount)" class="sub-text">{{ conf.advanceN((isForeign(record.currency) ? `${record.currency} ` : '') + formatMoney(record.advanceAmount)) }}</div>
@@ -68,16 +68,16 @@
             <DictTag type="sys_approve_status" :value="detail.status" />
           </a-descriptions-item>
           <a-descriptions-item :label="$t('common.field.date')">{{ detail.settleDate }}</a-descriptions-item>
-          <a-descriptions-item :label="conf.paidLabel"><b>¥{{ formatMoney(detail.amount) }}</b></a-descriptions-item>
+          <a-descriptions-item :label="conf.paidLabel"><b>{{ baseMoney.symbol }}{{ formatMoney(detail.amount) }}</b></a-descriptions-item>
           <a-descriptions-item v-if="Number(detail.discountAmount)" :label="$t('fin.settlementForm.discountTotal')">
-            ¥{{ formatMoney(detail.discountAmount) }}
+            {{ baseMoney.symbol }}{{ formatMoney(detail.discountAmount) }}
             <span v-if="isForeign(detail.currency)" class="sub-text">{{ $t('fin.settlementPage.originalN', { amount: `${detail.currency} ${formatMoney(detail.discountFc)}` }) }}</span>
           </a-descriptions-item>
           <a-descriptions-item v-if="Number(detail.advanceAmount)" :label="conf.toAdvance">
-            {{ isForeign(detail.currency) ? `${detail.currency} ` : '¥' }}{{ formatMoney(detail.advanceAmount) }} <span class="sub-text">{{ detail.advanceNo || '' }}</span>
+            {{ isForeign(detail.currency) ? `${detail.currency} ` : baseMoney.symbol }}{{ formatMoney(detail.advanceAmount) }} <span class="sub-text">{{ detail.advanceNo || '' }}</span>
           </a-descriptions-item>
           <a-descriptions-item v-if="Number(detail.advanceOffset)" :label="conf.advanceOffsetLabel">
-            {{ isForeign(detail.currency) ? `${detail.currency} ` : '¥' }}{{ formatMoney(detail.advanceOffset) }}
+            {{ isForeign(detail.currency) ? `${detail.currency} ` : baseMoney.symbol }}{{ formatMoney(detail.advanceOffset) }}
             <span class="sub-text inline-gap">{{ (detail.advances || []).map((a) => a.advanceNo).join('、') }}</span>
           </a-descriptions-item>
           <a-descriptions-item v-if="isForeign(detail.currency)" :label="$t('fin.settlementPage.fcRate')">
@@ -125,6 +125,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { useQuickCreate } from '@/composables/useQuickCreate'
 import SubPage from '@/components/SubPage.vue'
 import { onMounted, reactive, ref, watch } from 'vue'

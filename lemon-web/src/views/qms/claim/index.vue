@@ -27,7 +27,7 @@
             {{ record.claimNo }}
             <div v-if="record.ncrNo" class="sub-text">{{ $t('qms.claim.ncrNo', { no: record.ncrNo }) }}</div>
           </template>
-          <template v-else-if="column.key === 'amount'">¥{{ formatMoney(record.amount) }}</template>
+          <template v-else-if="column.key === 'amount'">{{ baseMoney.symbol }}{{ formatMoney(record.amount) }}</template>
           <template v-else-if="column.key === 'status'">
             <DictTag type="qms_claim_status" :value="record.status" />
             <div v-if="record.billNo" class="sub-text">{{ $t('qms.claim.billNo', { no: record.billNo }) }}</div>
@@ -66,7 +66,7 @@
           </a-col>
           <a-col :span="12">
             <a-form-item :label="$t('qms.claim.amount')" name="amount">
-              <a-input-number v-model:value="form.amount" :min="0.01" :precision="2" prefix="¥" class="full" />
+              <a-input-number v-model:value="form.amount" :min="0.01" :precision="2" :prefix="baseMoney.symbol" class="full" />
             </a-form-item>
           </a-col>
         </a-row>
@@ -79,6 +79,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'

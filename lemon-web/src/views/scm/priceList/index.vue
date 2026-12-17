@@ -69,7 +69,7 @@
             {{ Number(record.minQty) ? `≥ ${formatQty(record.minQty)}` : $t('scm.priceList.unlimited') }}
           </template>
           <template v-else-if="column.key === 'price'">
-            <div>¥{{ formatPrice(record.price) }} / {{ record.unit || $t('common.field.unit') }}</div>
+            <div>{{ baseMoney.symbol }}{{ formatPrice(record.price) }} / {{ record.unit || $t('common.field.unit') }}</div>
             <div class="sub-text">{{ $t('scm.priceList.taxRateOf', { rate: Number(record.taxRate) }) }}</div>
           </template>
           <template v-else-if="column.key === 'validity'">
@@ -119,7 +119,7 @@
           </a-col>
           <a-col :span="12">
             <a-form-item :label="$t('scm.priceList.taxPrice')" name="price">
-              <a-input-number v-model:value="form.price" :min="0" :precision="4" prefix="¥" class="full" />
+              <a-input-number v-model:value="form.price" :min="0" :precision="4" :prefix="baseMoney.symbol" class="full" />
             </a-form-item>
           </a-col>
           <a-col :span="12">
@@ -148,6 +148,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'

@@ -72,7 +72,7 @@
         </a-col>
         <a-col v-if="kind === 'sales' && (rebateBalance > 0 || form.rebateAmount)" :xs="24" :sm="12" :lg="8">
           <a-form-item :label="$t('scm.orderForm.rebate')" name="rebateAmount" :extra="$t('scm.orderForm.rebateExtra', { amount: formatMoney(rebateBalance) })">
-            <a-input-number v-model:value="form.rebateAmount" :min="0" :max="rebateBalance" :precision="2" prefix="¥" class="full" />
+            <a-input-number v-model:value="form.rebateAmount" :min="0" :max="rebateBalance" :precision="2" :prefix="baseMoney.symbol" class="full" />
           </a-form-item>
         </a-col>
         <a-col :span="24">
@@ -85,7 +85,7 @@
       <div class="items-head">
         <span class="section-title">
           {{ $t('scm.orderForm.itemsTitle', { n: form.items.length, qty: formatQty(totalQty), amount: symbol + formatMoney(totalAmount) }) }}
-          <span v-if="foreign && Number(form.exchangeRate)" class="sub-text">≈ ¥{{ formatMoney(totalAmount * Number(form.exchangeRate)) }}</span>
+          <span v-if="foreign && Number(form.exchangeRate)" class="sub-text">≈ {{ baseMoney.symbol }}{{ formatMoney(totalAmount * Number(form.exchangeRate)) }}</span>
           <span v-if="totalDiscount > 0" class="sub-text">{{ $t('scm.lineDiscount.total', { amount: symbol + formatMoney(totalDiscount) }) }}</span>
           <span v-if="totalWeight > 0" class="sub-text">{{ $t('scm.weight.total', { weight: formatWeight(totalWeight) }) }}</span>
         </span>
@@ -235,6 +235,7 @@
 </template>
 
 <script setup>
+import { baseMoney } from '@/utils/baseCurrency'
 import { computed, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
