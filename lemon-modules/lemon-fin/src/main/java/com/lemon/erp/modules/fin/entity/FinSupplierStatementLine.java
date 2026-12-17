@@ -21,6 +21,8 @@ public class FinSupplierStatementLine {
 
     private Long statementId;
 
+    private String reconcileNote;
+
     private Long billId;
 
     private String billNo;

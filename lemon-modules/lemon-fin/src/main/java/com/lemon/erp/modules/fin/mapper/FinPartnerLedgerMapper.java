@@ -17,6 +17,12 @@ import java.util.List;
  */
 public interface FinPartnerLedgerMapper {
 
+    Long lockNoteSource(@Param("n") FinAnalysis.LedgerNote note, @Param("settle") SettleKind settle);
+
+    int insertNote(@Param("n") FinAnalysis.LedgerNote note);
+
+    int updateNote(@Param("n") FinAnalysis.LedgerNote note);
+
     /** 日期之前的应收 / 应付单合计 */
     BigDecimal sumBillsBefore(@Param("billKind") BillKind billKind, @Param("partnerId") Long partnerId, @Param("date") LocalDate date);
 

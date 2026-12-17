@@ -34,7 +34,7 @@ public class FinTenantDataCleaner implements TenantDataCleaner {
     public List<TenantTable> tables() {
         return TenantTable.concat(
                 TenantTable.business("fin_account_opening", "fin_period", "fin_voucher", "fin_voucher_entry", "fin_bill",
-                        "fin_settlement", "fin_settlement_item", "fin_settlement_advance", "fin_offset", "fin_netting",
+                        "fin_ledger_note", "fin_settlement", "fin_settlement_item", "fin_settlement_advance", "fin_offset", "fin_netting",
                         "fin_netting_item", "fin_io_doc", "fin_io_doc_item", "fin_invoice", "fin_invoice_item", "fin_invoice_line",
                         "fin_advance", "fin_advance_apply", "fin_supplier_statement", "fin_supplier_statement_line",
                         "fin_customer_statement", "fin_customer_statement_line", "fin_asset_move", "fin_asset_check",

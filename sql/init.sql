@@ -144,6 +144,7 @@ DROP TABLE IF EXISTS fin_io_doc;
 DROP TABLE IF EXISTS fin_io_category;
 DROP TABLE IF EXISTS fin_settlement_item;
 DROP TABLE IF EXISTS fin_settlement;
+DROP TABLE IF EXISTS fin_ledger_note;
 DROP TABLE IF EXISTS fin_bill;
 DROP TABLE IF EXISTS fin_voucher_entry;
 DROP TABLE IF EXISTS fin_voucher;
@@ -2978,6 +2979,20 @@ CREATE TABLE fin_voucher_entry (
     KEY idx_entry_material (material_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '凭证分录';
 
+CREATE TABLE fin_ledger_note (
+    id          BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id   BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
+    kind        VARCHAR(8) NOT NULL COMMENT '对账方向 AR / AP',
+    doc_type    VARCHAR(16) NOT NULL COMMENT '流水类型',
+    doc_id      BIGINT NOT NULL COMMENT '原单ID',
+    content     VARCHAR(500) NOT NULL COMMENT '核对备注',
+    external    TINYINT NOT NULL DEFAULT 0 COMMENT '允许对外展示',
+    revision    INT NOT NULL DEFAULT 1 COMMENT '并发修改版本',
+    update_time DATETIME NOT NULL COMMENT '修改时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_ledger_note (doc_type, doc_id, kind, tenant_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '往来对账单逐笔备注';
+
 CREATE TABLE fin_bill (
     id             BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
     tenant_id      BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
@@ -3698,6 +3713,7 @@ CREATE TABLE fin_supplier_statement_line (
     id           BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
     tenant_id    BIGINT         NOT NULL DEFAULT 1 COMMENT '租户ID',
     statement_id BIGINT         NOT NULL COMMENT '对账单',
+    reconcile_note VARCHAR(500)          DEFAULT NULL COMMENT '对外核对备注快照',
     bill_id      BIGINT         NOT NULL COMMENT '应付单',
     bill_no      VARCHAR(32)    NOT NULL COMMENT '应付单号',
     source_type  VARCHAR(32)    NOT NULL COMMENT '来源(字典 fin_bill_source)',
@@ -3754,7 +3770,7 @@ CREATE TABLE fin_customer_statement_line (
     decrease_amount DECIMAL(18, 2)          DEFAULT NULL COMMENT '减少（收款含折让、预收、对冲）',
     discount_amount DECIMAL(18, 2)          DEFAULT NULL COMMENT '其中折让',
     balance         DECIMAL(18, 2) NOT NULL COMMENT '余额',
-    remark          VARCHAR(255)            DEFAULT NULL COMMENT '备注',
+    remark          VARCHAR(800)            DEFAULT NULL COMMENT '备注',
     create_time     DATETIME                DEFAULT NULL COMMENT '创建时间',
     PRIMARY KEY (id),
     KEY idx_customer_statement_line (statement_id, line_no)
@@ -7791,8 +7807,10 @@ INSERT INTO sys_role_menu (role_id, menu_id) VALUES
 -- 业务报表：收发存汇总（库存查询）、往来对账单（应收应付）
 INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
 (347, 912, '收发存汇总', 'C', 'in-out', 'wms/inout/index', 'wms:inout:list', 'SwapOutlined', 5, 1, 1, NOW(), NOW()),
-(348, 932, '往来对账单', 'C', 'partner-statement', 'fin/partner-statement/index', 'fin:partnerStatement:list', 'AuditOutlined', 8, 1, 1, NOW(), NOW());
+(348, 932, '往来对账单', 'C', 'partner-statement', 'fin/partner-statement/index', 'fin:partnerStatement:list', 'AuditOutlined', 8, 1, 1, NOW(), NOW()),
+(3480, 348, '编辑核对备注', 'F', NULL, NULL, 'fin:partnerStatement:note', NULL, 1, 1, 1, NOW(), NOW());
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES
+(9, 3480), (10, 3480),
 (2, 347), (3, 347), (4, 347), (6, 347), (9, 347),
 (2, 348), (3, 348), (9, 348), (10, 348);
 

@@ -12,12 +12,13 @@ import com.lemon.erp.modules.fin.dto.FinAnalysis;
 import com.lemon.erp.modules.fin.dto.PartnerSummaryRow;
 import com.lemon.erp.modules.fin.mapper.FinPartnerLedgerMapper;
 import com.lemon.erp.modules.fin.model.BillKind;
-import com.lemon.erp.modules.fin.model.PartnerLedgerType;
 import com.lemon.erp.modules.fin.model.SettleKind;
 import com.lemon.erp.modules.scm.entity.ScmSupplier;
 import com.lemon.erp.modules.scm.service.ScmSupplierService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -48,11 +49,40 @@ public class FinPartnerLedgerService {
      */
     public FinAnalysis.PartnerStatement statement(BillKind kind, Long partnerId, LocalDate begin, LocalDate end, boolean withAp,
                                                   Long current, Long size) {
+        checkPermission(kind);
+        return buildStatement(kind, partnerId, begin, end, withAp, current, size);
+    }
+
+    private void checkPermission(BillKind kind) {
         FinBillService.checkKind(kind);
         boolean ar = kind == BillKind.AR;
         if (!permissionService.hasPerm(ar ? "fin:ar:list" : "fin:ap:list")) {
             throw new BizException(ar ? "fin.error.noPermissionViewReceivables" : "fin.error.noPermissionViewPayables");
         }
+    }
+
+    @Transactional
+    public void saveNote(FinAnalysis.LedgerNote req) {
+        checkPermission(req.kind());
+        if (ledgerMapper.lockNoteSource(req, req.kind().settleKind()) == null) {
+            throw new BizException("fin.error.ledgerSourceGone");
+        }
+        String content = req.content().strip();
+        FinAnalysis.LedgerNote note = new FinAnalysis.LedgerNote(req.kind(), req.type(), req.docId(), content,
+                !content.isEmpty() && Boolean.TRUE.equals(req.external()), req.revision() == null ? 0 : req.revision());
+        if (note.revision() == 0) {
+            try {
+                ledgerMapper.insertNote(note);
+            } catch (DuplicateKeyException e) {
+                throw new BizException("fin.error.ledgerNoteChanged");
+            }
+        } else if (ledgerMapper.updateNote(note) != 1) {
+            throw new BizException("fin.error.ledgerNoteChanged");
+        }
+    }
+
+    private FinAnalysis.PartnerStatement buildStatement(BillKind kind, Long partnerId, LocalDate begin, LocalDate end,
+                                                         boolean withAp, Long current, Long size) {
         checkRange(begin, end);
         ScmSupplier linked = billService.linkedAp(kind, withAp) ? supplierService.linkedSupplier(partnerId) : null;
         FinAnalysis.LedgerQuery query = new FinAnalysis.LedgerQuery(kind, kind.settleKind(), partnerId, linked == null ? null : linked.getId(),
@@ -63,7 +93,7 @@ public class FinPartnerLedgerService {
         }
         FinAnalysis.LedgerTotals totals = ledgerMapper.selectFlowTotals(query);
         Page<FinAnalysis.LedgerRow> page = size == null ? null : Page.of(current == null ? 1 : current, size, totals.getCount(), false);
-        List<FinAnalysis.StatementLine> rows = lines(ledgerMapper.selectFlows(page, query), opening);
+        List<FinAnalysis.StatementLine> rows = lines(ledgerMapper.selectFlows(page, query), opening, page != null);
         BigDecimal pageOpening = rows.isEmpty() ? opening : pageOpening(rows.get(0));
         return new FinAnalysis.PartnerStatement(billService.partnerName(kind, partnerId), opening, rows, totals.getIncrease(),
                 totals.getDecrease(), opening.add(totals.getIncrease()).subtract(totals.getDecrease()),
@@ -77,7 +107,7 @@ public class FinPartnerLedgerService {
         checkRange(begin, end);
         FinAnalysis.LedgerQuery query = new FinAnalysis.LedgerQuery(BillKind.AR, SettleKind.RECEIPT, customerId, null, begin, end);
         BigDecimal opening = openingOf(BillKind.AR, customerId, begin);
-        return new Ledger(opening, ledgerMapper.selectFlowTotals(query), lines(ledgerMapper.selectFlows(null, query), opening));
+        return new Ledger(opening, ledgerMapper.selectFlowTotals(query), lines(ledgerMapper.selectFlows(null, query), opening, false));
     }
 
     /** @param totals 期间合计，期末 = opening + increase − decrease */
@@ -90,10 +120,18 @@ public class FinPartnerLedgerService {
         }
     }
 
-    private static List<FinAnalysis.StatementLine> lines(List<FinAnalysis.LedgerRow> rows, BigDecimal opening) {
-        return rows.stream().map(r -> new FinAnalysis.StatementLine(r.getBizDate(), r.getType(), r.getDocNo(), r.getSourceType(),
-                r.getSourceNo(), r.getRemark(), r.getIncrease(), r.getDecrease(), r.getDiscount(), opening.add(r.getRunning()),
-                r.isLinkedAp())).toList();
+    private static List<FinAnalysis.StatementLine> lines(List<FinAnalysis.LedgerRow> rows, BigDecimal opening, boolean internal) {
+        return rows.stream().map(r -> {
+            // 打印、导出和客户对账快照沿用原备注字段，不返回内部核对信息。
+            String remark = r.getRemark();
+            if (!internal && r.isExternal() && r.getNote() != null && !r.getNote().isBlank()) {
+                remark = remark == null || remark.isBlank() ? r.getNote() : remark + "\n" + r.getNote();
+            }
+            return new FinAnalysis.StatementLine(r.getBizDate(), r.getType(), r.getDocNo(), r.getSourceType(),
+                    r.getSourceNo(), remark, r.getIncrease(), r.getDecrease(), r.getDiscount(), opening.add(r.getRunning()),
+                    r.isLinkedAp(), internal ? r.getDocId() : null, internal ? r.getNote() : null,
+                    internal ? r.isExternal() : null, internal ? r.getRevision() : null);
+        }).toList();
     }
 
     /** 某行之前的余额 = 该行余额 − 增加 + 减少 */

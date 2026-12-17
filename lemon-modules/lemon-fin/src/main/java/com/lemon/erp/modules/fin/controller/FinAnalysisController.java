@@ -7,10 +7,15 @@ import com.lemon.erp.modules.fin.model.BillKind;
 import com.lemon.erp.modules.fin.service.FinAnalysisService;
 import com.lemon.erp.modules.fin.service.FinPartnerLedgerService;
 import com.lemon.erp.modules.fin.service.FinStockAgeService;
+import com.lemon.erp.framework.log.OperLog;
+import com.lemon.erp.framework.log.OperType;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -52,6 +57,14 @@ public class FinAnalysisController {
                                                             @RequestParam(required = false) Long current,
                                                             @RequestParam(required = false) Long size) {
         return R.ok(partnerLedgerService.statement(kind, partnerId, begin, end, withAp, current, size));
+    }
+
+    @PutMapping("/partner-statement/note")
+    @PreAuthorize("@ss.hasPerm('fin:partnerStatement:list') and @ss.hasPerm('fin:partnerStatement:note')")
+    @OperLog(title = "往来对账核对备注", type = OperType.UPDATE) // i18n-ignore
+    public R<Void> saveLedgerNote(@Valid @RequestBody FinAnalysis.LedgerNote note) {
+        partnerLedgerService.saveNote(note);
+        return R.ok();
     }
 
     /** 销售毛利明细（按单据明细）；adjustMode 为调整项的显示方式，不传为汇总到底部 */

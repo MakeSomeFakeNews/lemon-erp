@@ -236,6 +236,7 @@ export const grossMargin = (params) => request.get('/fin/analysis/gross-margin',
 export const inventoryCheck = (period) => request.get('/fin/analysis/inventory', { params: { period } })
 /** 库龄分析：{ asOf, warehouseId, category, keyword, buckets: '30,60,90' } → { buckets, rows, total } */
 export const grossMarginDetail = (params) => request.get('/fin/analysis/gross-margin/detail', { params })
+export const saveLedgerNote = (data) => request.put('/fin/partner-statement/note', data)
 export const partnerStatement = (params) => request.get('/fin/partner-statement', { params })
 export const stockAge = (params) => request.get('/fin/analysis/stock-age', { params })
 

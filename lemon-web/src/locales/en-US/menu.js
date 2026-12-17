@@ -177,6 +177,7 @@ export default {
   345: 'Custom Fields', // 自定义字段
   346: 'Business Parameters', // 业务参数
   347: 'Inventory Movement Summary', // 收发存汇总
+  3480: 'Edit reconciliation notes', // 编辑核对备注
   348: 'Partner Statements', // 往来对账单
   349: 'Data Screens', // 数据大屏
   350: 'Integrations', // 第三方集成
