@@ -357,6 +357,18 @@ public class MesBomService {
         bom.setRemark(req.remark());
     }
 
+    /** Excel 只维护子件。保留原工序及其 ID、默认版本、启停状态、提前期及表头备注。 */
+    void replaceComponents(MesBom bom, List<BomItemRequest> items) {
+        checkEcnEditable(bom);
+        BomRequest req = new BomRequest(bom.getMaterialId(), bom.getVersion(), bom.getIsDefault(), bom.getLeadDays(),
+                bom.getRemark(), items, null);
+        validate(req);
+        itemMapper.delete(Wrappers.<MesBomItem>lambdaQuery().eq(MesBomItem::getBomId, bom.getId()));
+        saveLines(bom.getId(), req);
+        bomMapper.update(Wrappers.<MesBom>lambdaUpdate().set(MesBom::getUpdateTime, java.time.LocalDateTime.now())
+                .eq(MesBom::getId, bom.getId()));
+    }
+
     private void saveLines(Long bomId, BomRequest req) {
         itemMapper.insertBatch(req.items().stream().map(r -> {
             MesBomItem item = new MesBomItem();

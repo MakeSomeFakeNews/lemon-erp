@@ -15,6 +15,8 @@ export const deleteWorkCenter = (id) => request.delete(`/mes/work-center/${ids(i
 export const workCenterOptions = () => request.get('/mes/work-center/options')
 
 /** BOM */
+export const bomComponents = (ids) => request.get('/mes/bom/components', { params: { ids: ids.join(',') } })
+export const importBomItems = (data, params) => request.post('/mes/bom/import', data, { params })
 export const pageBom = (params) => request.get('/mes/bom', { params })
 export const getBom = (id) => request.get(`/mes/bom/${id}`)
 export const bomsOfMaterial = (materialId) => request.get(`/mes/bom/material/${materialId}`)
