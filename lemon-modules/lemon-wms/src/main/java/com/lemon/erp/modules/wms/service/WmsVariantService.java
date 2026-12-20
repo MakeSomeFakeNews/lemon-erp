@@ -226,6 +226,10 @@ public class WmsVariantService {
         for (WmsAttribute a : orderedAttrs) {
             List<WmsAttributeValue> vs = valueIds.get(a.getId()).stream().distinct().map(values::get)
                     .sorted(Comparator.comparing((WmsAttributeValue v) -> v.getSort() == null ? 0 : v.getSort()).thenComparing(WmsAttributeValue::getId)).toList();
+            // 先检查去重后的组合数，避免多维属性在校验前占用大量内存。
+            if (combos.size() > MAX_VARIANTS / vs.size()) {
+                throw new BizException("wms.error.styleHaveMostSkus", MAX_VARIANTS);
+            }
             List<List<WmsAttributeValue>> next = new ArrayList<>();
             for (List<WmsAttributeValue> c : combos) {
                 for (WmsAttributeValue v : vs) {
@@ -248,6 +252,9 @@ public class WmsVariantService {
             String suffix = combo.stream().map(v -> StringUtils.hasText(v.getCode()) ? v.getCode() : v.getAttrValue()).collect(Collectors.joining("-"));
             String text = combo.stream().map(WmsAttributeValue::getAttrValue).collect(Collectors.joining(" / "));
             String code = template.getCode() + "-" + suffix;
+            if (text.codePointCount(0, text.length()) > 255) {
+                throw new BizException("wms.error.variantTextTooLong");
+            }
             if (code.length() > 64) {
                 throw new BizException("wms.error.skuCodeExceedsCharactersShortenStyle", code);
             }

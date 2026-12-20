@@ -14,7 +14,7 @@
         v-model:value="selectedAttrs"
         mode="multiple"
         :options="attrOptions"
-        :max-tag-count="3"
+        max-tag-count="responsive"
         :placeholder="$t('wms.variant.attrPlaceholder')"
         class="full attr-select"
         @change="onAttrsChange"
@@ -27,8 +27,9 @@
         <a-button v-if="!isTemplate || a.values.some((v) => !usedValues.has(v.id))" type="link" size="small" @click="checkAll(a)">{{ $t('wms.variant.selectAll') }}</a-button>
       </div>
       <div v-if="canGenerate" class="generate">
-        <i18n-t keypath="wms.variant.willAdd" tag="span"><template #n><b>{{ newCount }}</b></template></i18n-t>
-        <a-button v-perm="'wms:material:add'" type="primary" :disabled="!newCount" :loading="generating" @click="generate">{{ $t('wms.variant.generate') }}</a-button>
+        <span v-if="overLimit" class="limit">{{ $t('wms.variant.skuLimit', { max: MAX_VARIANTS }) }}</span>
+        <i18n-t v-else keypath="wms.variant.willAdd" tag="span"><template #n><b>{{ newCount }}</b></template></i18n-t>
+        <a-button v-perm="'wms:material:add'" type="primary" :disabled="!newCount || overLimit" :loading="generating" @click="generate">{{ $t('wms.variant.generate') }}</a-button>
         <span class="sub-text">{{ $t('wms.variant.attrTip') }}</span>
       </div>
 
@@ -103,18 +104,23 @@ const attrOptions = computed(() => allAttrs.value.filter((a) => a.status !== STA
 const chosenAttrs = computed(() => selectedAttrs.value.map((id) => allAttrs.value.find((a) => a.id === id)).filter(Boolean))
 const usedValues = computed(() => new Set((matrix.value?.variants || []).flatMap((v) => Object.values(v.values).map(Number))))
 const canGenerate = computed(() => chosenAttrs.value.length > 0)
-const existingKeys = computed(() => new Set((matrix.value?.variants || []).map((v) => Object.values(v.values).map(Number).sort((a, b) => a - b).join(','))))
+const MAX_VARIANTS = 500
 
-/** 所选属性值组合中尚未生成的数量 */
+// 只计算组合数量，不在浏览器里展开笛卡尔积。补充属性值时减去已生成的组合。
 const newCount = computed(() => {
-  const lists = chosenAttrs.value.map((a) => checked[a.id] || [])
-  if (!lists.length || lists.some((l) => !l.length)) return 0
-  let combos = [[]]
-  lists.forEach((l) => {
-    combos = combos.flatMap((c) => l.map((v) => [...c, v]))
-  })
-  return combos.filter((c) => !existingKeys.value.has([...c].sort((a, b) => a - b).join(','))).length
+  const attrs = chosenAttrs.value
+  if (!attrs.length || attrs.some((a) => !checked[a.id]?.length)) return 0
+  let count = 1
+  for (const a of attrs) {
+    count *= checked[a.id].length
+    if (count > MAX_VARIANTS) return MAX_VARIANTS + 1
+  }
+  const existing = matrix.value?.variants.filter((v) =>
+    attrs.every((a) => checked[a.id].includes(Number(v.values[a.id])))
+  ).length || 0
+  return count - existing
 })
+const overLimit = computed(() => newCount.value + (matrix.value?.variants.length || 0) > MAX_VARIANTS)
 
 const variantColumns = [
   { title: t('wms.variant.skuCode'), dataIndex: 'code', width: 200 },
@@ -129,8 +135,7 @@ const rowTotal = (r) =>
   matrix.value.attributes[1].values.reduce((s, c) => s + Number((cell(r, c.id) && stock.value?.[cell(r, c.id).id]) || 0), 0)
 
 function onAttrsChange(ids) {
-  if (ids.length > 3) selectedAttrs.value = ids.slice(0, 3)
-  selectedAttrs.value.forEach((id) => (checked[id] ??= []))
+  ids.forEach((id) => (checked[id] ??= []))
 }
 
 function checkAll(a) {
@@ -163,6 +168,7 @@ watch(
 )
 
 async function generate() {
+  if (!newCount.value || overLimit.value) return
   const valueIds = Object.fromEntries(chosenAttrs.value.map((a) => [a.id, checked[a.id]]))
   generating.value = true
   try {
@@ -179,6 +185,7 @@ async function generate() {
 </script>
 
 <style scoped>
+.limit { color: var(--status-crit, #cf1322); }
 .tip {
   margin-bottom: 12px;
 }
