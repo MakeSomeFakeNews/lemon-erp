@@ -39,6 +39,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import static com.lemon.erp.modules.scm.model.ScmConstants.SELF_CARRIER;
 import static com.lemon.erp.modules.scm.model.ScmConstants.SHIPMENT_RULE;
 import static com.lemon.erp.modules.scm.model.ShipmentStatus.EXCEPTION;
 import static com.lemon.erp.modules.scm.model.ShipmentStatus.PENDING;
@@ -127,6 +128,12 @@ public class ScmShipmentService {
                 || compare(old.getFreight(), shipment.getFreight()) != 0 || old.getFreightBearer() != shipment.getFreightBearer())) {
             throw new BizException("scm.error.freightPayableHasGeneratedFreightCarrier");
         }
+        if (old.getStatus().isInTransit()) {
+            if (req.trackingNo() == null && Objects.equals(old.getCarrier(), shipment.getCarrier())) {
+                shipment.setTrackingNo(old.getTrackingNo());
+            }
+            checkTrackingNo(shipment.getCarrier(), shipment.getTrackingNo());
+        }
         shipmentMapper.update(Wrappers.<ScmShipment>lambdaUpdate()
                 .set(ScmShipment::getCarrier, shipment.getCarrier())
                 .set(ScmShipment::getCarrierSupplierId, shipment.getCarrierSupplierId())
@@ -141,14 +148,18 @@ public class ScmShipmentService {
                 .eq(ScmShipment::getId, id));
     }
 
-    /** 发货：待发运或异常 → 运输中，必须有运单号 */
+    private static void checkTrackingNo(String carrier, String trackingNo) {
+        if (!SELF_CARRIER.equals(carrier) && !StringUtils.hasText(trackingNo)) {
+            throw new BizException("scm.error.enterTrackingNo");
+        }
+    }
+
+    /** 发货：待发运或异常 → 运输中，自提 / 自送可不填运单号。 */
     @Transactional
     public void ship(Long id, ShipmentActionRequest req) {
         ScmShipment shipment = getAccessible(id);
         String trackingNo = StringUtils.hasText(req.trackingNo()) ? req.trackingNo().trim() : shipment.getTrackingNo();
-        if (!StringUtils.hasText(trackingNo)) {
-            throw new BizException("scm.error.enterTrackingNo");
-        }
+        checkTrackingNo(shipment.getCarrier(), trackingNo);
         boolean onDoc = freightOnDoc(shipment);
         if (shipment.getStatus() == PENDING && !onDoc) {
             checkFreight(shipment);
@@ -157,8 +168,11 @@ public class ScmShipmentService {
         transit(shipment, Set.of(PENDING, EXCEPTION), SHIPPED, w -> w
                 .set(ScmShipment::getTrackingNo, trackingNo)
                 .set(ScmShipment::getShipDate, shipment.getStatus() == PENDING ? date : shipment.getShipDate()));
-        addTrack(id, SHIPPED, StringUtils.hasText(req.content()) ? req.content()
-                : (shipment.getStatus() == PENDING ? "已发货" : "异常已处理，继续运输") + "，运单号 " + trackingNo); // i18n-ignore
+        String content = shipment.getStatus() == PENDING ? "已发货" : "异常已处理，继续运输"; // i18n-ignore
+        if (StringUtils.hasText(trackingNo)) {
+            content += "，运单号 " + trackingNo; // i18n-ignore
+        }
+        addTrack(id, SHIPPED, StringUtils.hasText(req.content()) ? req.content().trim() : content);
         // 首次发货：运费生成承运商应付单；客户承担的运费（代垫）另生成客户应收单（客户承担时必有承运商，见 checkFreight）。
         // 运费已在出库单登记的，出库单审核时已生成运费单据，不再重复生成
         FreightBearer bearer = shipment.getFreightBearer() == null ? FreightBearer.COMPANY : shipment.getFreightBearer();

@@ -51,7 +51,7 @@
           </template>
           <template v-else-if="column.key === 'carrier'">
             <DictTag type="scm_carrier" :value="record.carrier" />
-            <div class="sub-text">{{ record.trackingNo || $t('scm.shipment.noTrackingNo') }}</div>
+            <div class="sub-text">{{ record.trackingNo || (record.carrier === SELF_CARRIER ? '-' : $t('scm.shipment.noTrackingNo')) }}</div>
           </template>
           <template v-else-if="column.key === 'receiver'">
             <div>{{ record.receiver || '-' }} {{ record.phone }}</div>
@@ -113,8 +113,8 @@
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12">
-            <a-form-item :label="$t('scm.shipment.trackingNo')" name="trackingNo">
-              <a-input v-model:value="form.trackingNo" :maxlength="64" :placeholder="$t('scm.shipment.requiredOnShip')" />
+            <a-form-item :label="$t('scm.shipment.trackingNo')" name="trackingNo" :required="editRequiresTracking">
+              <a-input v-model:value="form.trackingNo" :maxlength="64" :placeholder="$t(form.carrier === SELF_CARRIER ? 'scm.trade.optional' : 'scm.shipment.requiredOnShip')" />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12">
@@ -234,8 +234,8 @@
 
     <a-modal v-model:open="action.open" :title="ACTIONS[action.type]?.title" :confirm-loading="action.saving" @ok="submitAction">
       <a-form layout="vertical">
-        <a-form-item v-if="action.type === 'ship'" :label="$t('scm.shipment.trackingNo')" required>
-          <a-input v-model:value="action.trackingNo" :maxlength="64" />
+        <a-form-item v-if="action.type === 'ship'" :label="$t('scm.shipment.trackingNo')" :required="detail?.carrier !== SELF_CARRIER">
+          <a-input v-model:value="action.trackingNo" :maxlength="64" :placeholder="detail?.carrier === SELF_CARRIER ? $t('scm.trade.optional') : undefined" />
         </a-form-item>
         <a-form-item v-if="['ship', 'sign'].includes(action.type)" :label="action.type === 'ship' ? $t('scm.shipment.shipDate') : $t('scm.shipment.signDate')">
           <a-date-picker v-model:value="action.date" value-format="YYYY-MM-DD" class="full" />
@@ -314,6 +314,9 @@ function resetQuery() {
 }
 
 // ---------------------------------------------------------------- 新增 / 编辑
+const SELF_CARRIER = 'SELF'
+const editRequiresTracking = computed(() => form.value.carrier !== SELF_CARRIER &&
+  [ShipmentStatus.SHIPPED, ShipmentStatus.EXCEPTION].includes(form.value.status))
 const rules = {
   tradeDocId: [{ required: true, message: t('scm.shipment.selectDoc') }],
   carrier: [{ required: true, message: t('scm.shipment.selectCarrier') }],
