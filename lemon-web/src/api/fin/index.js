@@ -42,6 +42,7 @@ export const incomeTrend = (period) => request.get('/fin/report/income/trend', {
 
 /** 应收 / 应付：kind = ar | ap */
 export const pageBill = (kind, params) => request.get(`/fin/bill/${kind}`, { params })
+export const shipmentReceivables = (shipmentId) => request.get('/fin/bill/ar/shipment/' + shipmentId)
 export const unsettledBills = (kind, partnerId) => request.get(`/fin/bill/${kind}/unsettled`, { params: { partnerId } })
 export const billAging = (kind, params) => request.get(`/fin/bill/${kind}/aging`, { params })
 /** 往来汇总：一个往来单位一行（期初、单据余额、预收预付、坏账、收付款折让、净欠款），合计另取 */

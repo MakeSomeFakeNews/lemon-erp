@@ -36,7 +36,9 @@ import com.lemon.erp.modules.scm.event.RebateUnsettledEvent;
 import com.lemon.erp.modules.scm.model.RebateKind;
 import com.lemon.erp.modules.scm.model.ScmConstants;
 import com.lemon.erp.modules.scm.event.PurchaseFreightEvent;
+import com.lemon.erp.modules.scm.entity.ScmShipment;
 import com.lemon.erp.modules.scm.event.ShipmentShippedEvent;
+import com.lemon.erp.modules.scm.model.ShipmentStatus;
 import com.lemon.erp.modules.scm.event.TradeDocConfirmedEvent;
 import com.lemon.erp.modules.scm.model.FreightBearer;
 import com.lemon.erp.modules.scm.model.OrderKind;
@@ -145,6 +147,24 @@ public class FinBillService {
                 .eq(FinBill::getPartnerId, partnerId)
                 .ne(FinBill::getStatus, BillStatus.SETTLED)
                 .orderByAsc(FinBill::getBillDate).orderByAsc(FinBill::getDueDate).orderByAsc(FinBill::getId));
+    }
+
+    /** 货款和客户承担的代垫运费。运费可能在销售出库或发运时登记，两类来源 ID 不能混用。 */
+    public List<FinBill> shipmentReceivables(Long shipmentId) {
+        ScmShipment shipment = shipmentService.getAccessible(shipmentId);
+        if (shipment.getStatus() != ShipmentStatus.SIGNED) {
+            return List.of();
+        }
+        return billMapper.selectList(Wrappers.<FinBill>lambdaQuery()
+                .eq(FinBill::getKind, BillKind.AR)
+                .eq(FinBill::getPartnerId, shipment.getCustomerId())
+                .ne(FinBill::getStatus, BillStatus.SETTLED)
+                .gt(FinBill::getAmount, BigDecimal.ZERO)
+                .and(w -> w.nested(d -> d.in(FinBill::getSourceType, BillSource.SALES_OUT, BillSource.SALES_FREIGHT)
+                                .eq(FinBill::getSourceId, shipment.getTradeDocId()))
+                        .or(s -> s.eq(FinBill::getSourceType, BillSource.SHIPMENT)
+                                .eq(FinBill::getSourceId, shipment.getId())))
+                .orderByAsc(FinBill::getBillDate).orderByAsc(FinBill::getId));
     }
 
     /** 账龄分析（不挂接应付） */

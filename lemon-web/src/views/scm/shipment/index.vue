@@ -215,6 +215,10 @@
         </template>
       </a-spin>
       <template #footer>
+        <ShipmentReceipt
+          v-if="detail?.status === ShipmentStatus.SIGNED && userStore.hasPerm('fin:receipt:add')"
+          :key="detail.id" :shipment="detail"
+        />
         <div v-if="canTrack" class="drawer-footer">
           <a-button v-if="inTransit" @click="openAction('track')">
             <template #icon><MessageOutlined /></template>{{ $t('scm.shipment.addTrack') }}
@@ -249,6 +253,7 @@
 </template>
 
 <script setup>
+import ShipmentReceipt from './ShipmentReceipt.vue'
 import { baseMoney } from '@/utils/baseCurrency'
 import SubPage from '@/components/SubPage.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'

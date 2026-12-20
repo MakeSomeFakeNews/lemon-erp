@@ -1918,6 +1918,7 @@ export default {
     }
   },
   settlementForm: {
+    selectShipmentBills: 'Select the receivables to settle for this shipment. Record each currency on a separate receipt.',
     auto: 'Auto Settle',
     autoTip: 'Allocate this amount to the checked documents from the earliest document date; red documents (returns, offsets) are offset first',
     settledTotal: 'Settled total',
