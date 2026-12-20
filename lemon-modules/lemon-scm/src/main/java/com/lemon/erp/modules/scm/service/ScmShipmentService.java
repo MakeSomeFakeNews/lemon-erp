@@ -242,7 +242,8 @@ public class ScmShipmentService {
                 .eq(ScmShipment::getId, shipmentId));
     }
 
-    private ScmShipment getAccessible(Long id) {
+    /** 按发运单数据权限取主表记录，供关联业务读取。 */
+    public ScmShipment getAccessible(Long id) {
         return DataScopes.require(SHIPMENT_RULE, () -> shipmentMapper.selectById(id), "scm.error.shipmentDoesNotExistAccessDenied");
     }
 

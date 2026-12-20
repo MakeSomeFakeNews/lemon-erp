@@ -5,7 +5,7 @@
       <a-row :gutter="16">
         <a-col :xs="24" :sm="12">
           <a-form-item :label="conf.partnerLabel" name="partnerId" :rules="[{ required: true, message: $t('common.placeholder.selectName', { name: conf.partnerLabel }) }]">
-            <PartnerSelect v-model:value="form.partnerId" :type="conf.partner" :label="partnerLabel" @update:value="loadBills" />
+            <PartnerSelect v-model:value="form.partnerId" :type="conf.partner" :label="partnerLabel" :disabled="fromShipment" @update:value="loadBills" />
           </a-form-item>
         </a-col>
         <a-col :xs="24" :sm="12">
@@ -70,6 +70,7 @@
     <!-- 实收为 0：蓝字与红字单据（冲账、退货）或预收预付正好抵消，不发生资金收付 -->
     <a-alert v-else-if="items.length && cash === 0" type="info" show-icon class="block" :message="advanceTotal ? conf.zeroWithAdvance : conf.zeroTip" />
 
+    <a-alert v-if="fromShipment && bills.length > 1" type="info" show-icon :message="t('fin.settlementForm.selectShipmentBills')" />
     <div class="bills-head">
       <span class="section-title">{{ conf.billsTitle }}</span>
       <span class="sub-text">{{ $t('fin.settlementForm.checkedN', { n: checked.length, amount: formatMoney(checkedRemaining) }) }}</span>
@@ -223,6 +224,7 @@ const toAdvance = ref(false)
 /** 修改的单据 ID（草稿、已拒绝的付款），新增为空 */
 const editId = ref()
 const partnerLabel = ref()
+const fromShipment = ref(false)
 
 /** 未核销余额：外币单据为原币 */
 const remaining = (b) =>
@@ -310,6 +312,7 @@ function reset() {
  */
 async function open(opts = {}) {
   reset()
+  fromShipment.value = !!opts.shipmentBills
   editId.value = opts.id
   partnerLabel.value = opts.partnerName
   form.value = { partnerId: opts.partnerId, settleDate: today(), method: undefined, accountId: undefined, remark: '' }
@@ -317,7 +320,7 @@ async function open(opts = {}) {
   if (opts.id) {
     await loadForEdit(opts.id)
   } else if (opts.partnerId) {
-    await loadBills(opts.partnerId)
+    await loadBills(opts.partnerId, null, opts.shipmentBills)
   }
 }
 
@@ -334,12 +337,15 @@ async function loadForEdit(id) {
 }
 
 /** 列出未核销单据和可冲抵的预收预付；修改时按原单据回填核销金额、折让和冲抵金额 */
-async function loadBills(partnerId, draft) {
+async function loadBills(partnerId, draft, shipmentBills) {
   reset()
   if (!partnerId) return
   billLoading.value = true
   try {
-    const [list, open] = await Promise.all([unsettledBills(props.kind === 'receipt' ? 'ar' : 'ap', partnerId), settlementAdvances(props.kind, partnerId)])
+    const [list, open] = await Promise.all([
+      shipmentBills ?? unsettledBills(props.kind === 'receipt' ? 'ar' : 'ap', partnerId),
+      settlementAdvances(props.kind, partnerId)
+    ])
     bills.value = list.map((b) => ({ ...b, settle: undefined, discount: undefined }))
     advances.value = open.map((a) => ({ ...a, remaining: round2(Number(a.amountFc || 0) - Number(a.usedFc || 0)), offset: undefined }))
     if (draft) {
@@ -356,6 +362,8 @@ async function loadBills(partnerId, draft) {
       advanceChecked.value = advances.value.filter((a) => byAdvance.has(a.id)).map((a) => a.id)
       return
     }
+    // 发运单关联多张应收时由用户明确选择，避免把运费一并收取。
+    if (shipmentBills && list.length > 1) return
     // 默认勾选与第一张单据同币种的全部单据（只有一种币种时即全部）
     const cur = bills.value.length ? curOf(bills.value[0]) : BASE_CURRENCY
     checked.value = bills.value.filter((b) => curOf(b) === cur).map((b) => b.id)

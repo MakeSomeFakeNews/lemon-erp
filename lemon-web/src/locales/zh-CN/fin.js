@@ -1918,6 +1918,7 @@ export default {
     }
   },
   settlementForm: {
+    selectShipmentBills: '此发运单关联多张应收单，请勾选本次要核销的单据。不同币种需分开收款。',
     auto: '自动核销',
     autoTip: '把本次金额按单据日期从早到晚分配到勾选的单据，红字单据（退货、冲账）先冲抵',
     settledTotal: '核销合计',

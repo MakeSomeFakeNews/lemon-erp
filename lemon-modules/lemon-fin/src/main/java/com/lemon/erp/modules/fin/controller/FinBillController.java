@@ -65,6 +65,13 @@ public class FinBillController {
         return R.ok(billService.unsettled(billKind(kind), partnerId));
     }
 
+    /** 从已签收的发运单打开新增收款单，只列本次发运关联的未结清应收。 */
+    @GetMapping("/shipment/{shipmentId}")
+    @PreAuthorize("#kind == 'ar' and @ss.hasPerm('scm:shipment:list') and @ss.hasPerm('fin:receipt:add')")
+    public R<List<FinBill>> shipmentReceivables(@PathVariable String kind, @PathVariable Long shipmentId) {
+        return R.ok(billService.shipmentReceivables(shipmentId));
+    }
+
     /** 账龄分析；withAp 挂接应付（仅应收）：关联供应商的未付应付按到期日计入同一分段（负数） */
     @GetMapping("/aging")
     @PreAuthorize("@ss.hasPerm('fin:' + #kind + ':list')")
