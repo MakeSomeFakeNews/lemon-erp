@@ -19,6 +19,9 @@ public final class ScmConstants {
     public static final DataPermissionRule CONTRACT_RULE = new DataPermissionRule("scm_purchase_contract", "dept_id", "create_by");
     public static final DataPermissionRule TENDER_RULE = new DataPermissionRule("scm_tender", "dept_id", "create_by");
 
+    /** 承运商（scm_carrier）：自提 / 自送无需运单号。 */
+    public static final String SELF_CARRIER = "SELF";
+
     private ScmConstants() {
     }
 

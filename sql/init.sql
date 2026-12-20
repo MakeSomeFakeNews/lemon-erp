@@ -8250,6 +8250,7 @@ UPDATE sys_dict_type SET kind = 'BUSINESS' WHERE type IN ('wf_category', 'scm_cu
 UPDATE sys_dict_data SET builtin = 1
 WHERE dict_type NOT IN (SELECT type FROM sys_dict_type WHERE kind = 'BUSINESS')
    OR (dict_type = 'hr_position_category' AND dict_value IN ('PRODUCTION', 'SALES'))
+   OR (dict_type = 'scm_carrier' AND dict_value = 'SELF')
    OR (dict_type = 'fin_settle_method' AND dict_value IN ('TRANSFER', 'NOTE'))
    OR (dict_type IN ('mes_defect_type', 'crm_source') AND dict_value = 'OTHER')
    OR (dict_type = 'hr_emp_type' AND dict_value = 'FULL_TIME')
