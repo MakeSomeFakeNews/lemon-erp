@@ -19,6 +19,11 @@ public class ScmOrderItem extends BaseEntity {
 
     private Long materialId;
 
+    @TableField(exist = false)
+    private Long previousItemId;
+
+    private Long cadSnapshotId;
+
     private BigDecimal qty;
 
     /** 含税单价 */

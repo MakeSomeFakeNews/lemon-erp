@@ -8,6 +8,8 @@ import java.util.List;
 
 public interface MesMrpResultMapper extends BaseMapper<MesMrpResult> {
 
+    List<java.util.Map<String,Object>> batchUsage(@Param("runId") Long runId);
+
     /** 运算结果，按低层码、物料编码排序 */
     List<MesMrpResult> selectByRun(@Param("runId") Long runId);
 

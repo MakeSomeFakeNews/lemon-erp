@@ -33,7 +33,13 @@ public record OrderItemRequest(
         @DecimalMin(value = "0", message = "{scm.valid.discountRateRange}") @DecimalMax(value = "100", message = "{scm.valid.discountRateRange}")
         @Digits(integer = 3, fraction = 2, message = "{scm.valid.discountRateRange}") BigDecimal discountRate,
         @DecimalMin(value = "0", message = "{scm.valid.discountAmountNegative}")
-        @Digits(integer = 16, fraction = 2, message = "{scm.valid.discountAmountDecimals}") BigDecimal discountAmount) {
+        @Digits(integer = 16, fraction = 2, message = "{scm.valid.discountAmountDecimals}") BigDecimal discountAmount,
+        Long previousItemId) {
+
+    public OrderItemRequest(Long materialId, BigDecimal qty, BigDecimal price, BigDecimal taxRate,
+                            LocalDate deliveryDate, String remark, String unitName, BigDecimal discountRate, BigDecimal discountAmount) {
+        this(materialId, qty, price, taxRate, deliveryDate, remark, unitName, discountRate, discountAmount, null);
+    }
 
     /** 没有行折扣 */
     public OrderItemRequest(Long materialId, BigDecimal qty, BigDecimal price, BigDecimal taxRate, LocalDate deliveryDate, String remark,

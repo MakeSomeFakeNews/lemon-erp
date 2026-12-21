@@ -12,7 +12,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * MRP 运算结果：每个物料一行，自制件建议生产、采购件建议采购
+ * MRP 运算结果：普通物料按物料合并，定制成品按用料快照分行，自制件建议生产、采购件建议采购
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -21,7 +21,13 @@ public class MesMrpResult extends BaseEntity {
 
     private Long runId;
 
+    @TableField(exist = false)
+    private BigDecimal batchUsage;
+
     private Long materialId;
+
+    private Long cadSnapshotId;
+    private Long cadPlanId;
 
     /** 低层码 */
     private Integer levelNo;

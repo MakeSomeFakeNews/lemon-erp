@@ -10,6 +10,9 @@ public interface BizRuleProvider {
 
     List<BizRule> rules();
 
+    /** 参数写入后在同一事务中处理业务联动，恢复默认时传入默认值。 */
+    default void saved(String key, String value) {}
+
     /**
      * 登录用户都可以读取的参数标识（前端按参数显示界面，如是否允许直接开单），经 {@code GET /system/biz-rule/values} 返回。
      * 只登记界面需要的开关，不要登记金额阈值等不应公开的参数

@@ -50,6 +50,7 @@ import static com.lemon.erp.modules.mes.model.MesConstants.PLAN_RULE;
 public class MesPlanService {
 
     private final MesPlanMapper planMapper;
+    private final com.lemon.erp.modules.mes.mapper.MesWorkOrderMapper workOrders;
     private final MesBomService bomService;
     private final WmsMaterialService materialService;
     private final ScmOrderService orderService;
@@ -73,8 +74,11 @@ public class MesPlanService {
     }
 
     public void update(Long id, PlanRequest req) {
-        getDraft(id);
-        checkProduct(req.materialId());
+        MesPlan draft = getDraft(id);
+        if (draft.getCadSnapshotId() != null) {
+            if (!draft.getMaterialId().equals(req.materialId()) || draft.getQty().compareTo(req.qty()) != 0)
+                throw new BizException("专属用料计划不可调整产品或数量");
+        } else checkProduct(req.materialId());
         planMapper.update(Wrappers.<MesPlan>lambdaUpdate()
                 .set(MesPlan::getMaterialId, req.materialId())
                 .set(MesPlan::getQty, req.qty())
@@ -118,6 +122,7 @@ public class MesPlanService {
      */
     @Transactional
     public int fromSalesOrder(Long orderId) {
+        planMapper.lockSale(orderId);
         ScmOrder order = orderService.detail(OrderKind.SALES, orderId);
         if (!order.getStatus().isExecutable()) {
             throw new BizException("mes.error.plansOnlyGeneratedApprovedPartiallyDelivered");
@@ -132,14 +137,17 @@ public class MesPlanService {
         int count = 0;
         for (ScmOrderItem item : order.getItems()) {
             SupplyType type = MesMaterialService.supplyType(attrs.get(item.getMaterialId()), boms.containsKey(item.getMaterialId()));
-            if (type != SupplyType.MAKE && type != SupplyType.OUTSOURCE) {
+            if (item.getCadSnapshotId() == null && type != SupplyType.MAKE && type != SupplyType.OUTSOURCE) {
                 continue;
             }
             // 同一物料可能有多行，扣减已计划数量后按行依次分配
-            BigDecimal already = planned.getOrDefault(item.getMaterialId(), BigDecimal.ZERO);
+            Long key = item.getCadSnapshotId() == null ? item.getMaterialId() : -item.getCadSnapshotId();
+            BigDecimal already = planned.getOrDefault(key, BigDecimal.ZERO);
             BigDecimal used = already.min(item.remainingQty());
-            planned.put(item.getMaterialId(), already.subtract(used));
+            planned.put(key, already.subtract(used));
             BigDecimal remaining = item.remainingQty().subtract(used);
+            if (item.getCadSnapshotId() != null)
+                remaining = remaining.subtract(workOrders.availableOutput(item.getCadSnapshotId(), null));
             if (remaining.signum() <= 0) {
                 continue;
             }
@@ -147,6 +155,7 @@ public class MesPlanService {
                     : order.getDeliveryDate() != null ? order.getDeliveryDate() : LocalDate.now();
             MesPlan plan = newPlan(item.getMaterialId(), remaining, due, "销售订单 " + order.getOrderNo()); // i18n-ignore
             plan.setSource(PlanSource.SALES);
+            plan.setCadSnapshotId(item.getCadSnapshotId());
             plan.setSalesOrderId(order.getId());
             plan.setSalesOrderNo(order.getOrderNo());
             planMapper.insert(plan);
@@ -179,7 +188,7 @@ public class MesPlanService {
         }
         LocalDate end = req.planEnd() != null ? req.planEnd() : plan.getDueDate();
         return workOrderService.createDraft(new WorkOrderRequest(plan.getMaterialId(), req.bomId(), qty, req.planStart(), end,
-                req.warehouseId(), "计划 " + plan.getPlanNo()), WorkOrderSource.PLAN, id); // i18n-ignore
+                req.warehouseId(), "计划 " + plan.getPlanNo()), WorkOrderSource.PLAN, id, plan.getCadSnapshotId()); // i18n-ignore
     }
 
     // ---------------------------------------------------------------- 供 MRP 使用

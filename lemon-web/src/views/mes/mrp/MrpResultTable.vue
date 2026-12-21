@@ -29,6 +29,8 @@
             <div class="ellipsis" :title="`${record.materialCode} ${record.materialName}`">
               <span class="code">{{ record.materialCode }}</span>{{ record.materialName }}
             </div>
+            <div v-if="cadEnabled && record.cadSnapshotId" class="sub-text">专属用料 #{{ record.cadSnapshotId }}</div>
+            <div v-if="cadEnabled && record.batchUsage != null" class="sub-text">本批专属用料 {{ formatQty(record.batchUsage) }} {{ record.unit }}</div>
             <div v-if="record.spec" class="sub-text ellipsis" :title="record.spec">{{ record.spec }}</div>
           </div>
         </div>
@@ -114,6 +116,7 @@
 </template>
 
 <script setup>
+import { useCadEnabled } from '@/components/cad/useCadEnabled'
 import { baseMoney } from '@/utils/baseCurrency'
 import { computed, reactive } from 'vue'
 import { useRouter } from 'vue-router'
@@ -131,6 +134,7 @@ import { formatMoney } from '@/components/scm/scm'
 import { formatQty } from '@/components/wms/wms'
 import { MrpResultStatus, SupplyType } from '@/constants/enums'
 
+const cadEnabled = useCadEnabled()
 const props = defineProps({
   results: { type: Array, default: () => [] },
   loading: Boolean,
@@ -191,6 +195,7 @@ async function saveQty(record) {
   if (v == null || v === Number(record.suggestQty)) return
   await updateMrpResult(record.id, { suggestQty: v, supplierId: record.supplierId, price: record.price })
   record.suggestQty = v
+  emit('reload')
 }
 /** 更换供应商：单价改取该供应商的供货价格，保存后重新加载 */
 async function saveSupplier(record, supplierId) {

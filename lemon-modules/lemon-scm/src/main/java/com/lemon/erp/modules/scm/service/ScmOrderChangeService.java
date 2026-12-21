@@ -209,6 +209,11 @@ public class ScmOrderChangeService {
         BigDecimal newDiscount = c.getNewWholeDiscount() == null ? oldDiscount : c.getNewWholeDiscount();
         List<ScmOrderItem> current = orderItemMapper.selectByOrderId(order.getId());
         for (ScmOrderChangeItem ci : changes) {
+            for (ScmOrderItem line : current) {
+                if (line.getCadSnapshotId() != null && line.getId().equals(ci.getOrderItemId())
+                        && (ci.getAction() == OrderChangeAction.REMOVE || line.getQty().compareTo(ci.getNewQty()) != 0))
+                    throw new BizException("该明细已有专属用料，不能删除或变更数量");
+            }
             if (ci.getAction() == OrderChangeAction.REMOVE) {
                 if (orderItemMapper.delete(Wrappers.<ScmOrderItem>lambdaQuery().eq(ScmOrderItem::getId, ci.getOrderItemId())
                         .eq(ScmOrderItem::getDoneQty, BigDecimal.ZERO).eq(ScmOrderItem::getReturnQty, BigDecimal.ZERO)) == 0) {

@@ -24,6 +24,8 @@ public class MesPlan extends BaseEntity {
 
     private Long materialId;
 
+    private Long cadSnapshotId;
+
     private BigDecimal qty;
 
     private LocalDate dueDate;

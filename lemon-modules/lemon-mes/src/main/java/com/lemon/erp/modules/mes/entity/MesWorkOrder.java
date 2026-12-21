@@ -28,6 +28,8 @@ public class MesWorkOrder extends BaseEntity {
 
     private Long materialId;
 
+    private Long cadSnapshotId;
+
     private Long bomId;
 
     private BigDecimal qty;

@@ -119,6 +119,7 @@ public class SysBizRuleService implements BizRules {
                 row.setRuleValue(value);
                 ruleMapper.updateById(row);
             }
+            owners().get(key).saved(key, reset ? r.defaultValue() : value);
         });
         String key = cacheKey();
         evictNowAndAfterCommit(() -> cache.delete(key));

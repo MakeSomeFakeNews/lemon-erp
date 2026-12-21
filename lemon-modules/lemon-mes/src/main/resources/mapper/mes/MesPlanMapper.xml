@@ -2,6 +2,10 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.lemon.erp.modules.mes.mapper.MesPlanMapper">
 
+    <select id="lockSale" resultType="java.lang.Long">
+        SELECT id FROM scm_order WHERE id=#{orderId} AND kind='SALES' FOR UPDATE
+    </select>
+
     <select id="selectPageList" resultType="com.lemon.erp.modules.mes.entity.MesPlan">
         SELECT p.*, m.code AS material_code, m.name AS material_name, m.spec, m.unit, u.nickname AS create_by_name,
                (SELECT COALESCE(SUM(CASE WHEN o.status = 'CLOSED' THEN o.finished_qty ELSE o.qty END), 0)
@@ -22,15 +26,20 @@
 
     <!-- 销售订单已生成计划的数量（按物料） -->
     <select id="selectPlannedBySalesOrder" resultType="java.util.Map">
-        SELECT material_id AS "materialId", SUM(qty) AS "qty"
-        FROM mes_plan
-        WHERE sales_order_id = #{orderId}
-        GROUP BY material_id
+        SELECT CASE WHEN p.cad_snapshot_id IS NULL THEN p.material_id ELSE -p.cad_snapshot_id END AS "materialId",
+               SUM(p.qty) - LEAST(SUM(p.qty),COALESCE(MAX(i.done_qty),0),COALESCE(MAX(w.finished),0)) AS "qty"
+        FROM mes_plan p
+        LEFT JOIN scm_order_item i ON i.cad_snapshot_id=p.cad_snapshot_id AND i.order_id=p.sales_order_id
+        LEFT JOIN (SELECT cad_snapshot_id,SUM(finished_qty) AS finished FROM mes_work_order
+                   WHERE plan_id IS NOT NULL AND cad_snapshot_id IS NOT NULL GROUP BY cad_snapshot_id) w
+                   ON w.cad_snapshot_id=p.cad_snapshot_id
+        WHERE p.sales_order_id = #{orderId}
+        GROUP BY p.material_id,p.cad_snapshot_id
     </select>
 
     <!-- 计划已转工单的数量：关闭的工单按已完工数量计 -->
     <select id="selectWoQty" resultType="java.math.BigDecimal">
-        SELECT COALESCE(SUM(CASE WHEN status = 'CLOSED' THEN finished_qty ELSE qty END), 0)
+        SELECT COALESCE(SUM(CASE WHEN status IN ('CLOSED','COMPLETED') THEN finished_qty ELSE GREATEST(finished_qty,qty - COALESCE(scrap_qty,0)) END), 0)
         FROM mes_work_order WHERE plan_id = #{planId}
     </select>
 

@@ -484,6 +484,7 @@ const drawer = useFormDrawer(
       invoiceKind: f.invoiceKind || null,
       remark: f.remark,
       items: f.items.map((i) => ({
+      previousItemId: i.id,
         materialId: i.materialId,
         qty: baseQty(i),
         price: basePrice(i),
