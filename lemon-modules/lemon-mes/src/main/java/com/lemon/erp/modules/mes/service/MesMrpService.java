@@ -99,7 +99,12 @@ public class MesMrpService {
     }
 
     public List<MesMrpResult> results(Long runId) {
-        return resultMapper.selectByRun(runId);
+        var rows = resultMapper.selectByRun(runId);
+        if (rows.stream().anyMatch(r -> r.getCadSnapshotId() != null)) {
+            var usage = toQtyMap(resultMapper.batchUsage(runId));
+            rows.stream().filter(r -> r.getCadSnapshotId() == null).forEach(r -> r.setBatchUsage(usage.get(r.getMaterialId())));
+        }
+        return rows;
     }
 
     /**
@@ -119,7 +124,8 @@ public class MesMrpService {
             }
         }
         List<String> sources = new ArrayList<>();
-        List<Demand> demands = collectDemands(req, plans, sources);
+        List<MesMrpResult> custom = new ArrayList<>();
+        List<Demand> demands = collectDemands(req, plans, sources, custom);
 
         // 1. 展开 BOM 结构；2. 低层码
         BomStructure structure = loadBomStructure(demands);
@@ -142,21 +148,25 @@ public class MesMrpService {
         // 4. 毛需求、5. 按低层码逐层计算
         List<MesMrpResult> results = MrpCalculator.calculate(new MrpCalculator.Input(demands, structure.children(), structure.boms(),
                 structure.planAttrs(), levels, types, materials, onHand, scheduled, allocated, suppliers), scmQueryService::effectivePrice);
-        return saveRun(req, plans, sources, results);
+        custom.addAll(results);
+        return saveRun(req, plans, sources, custom);
     }
 
     /** 需求：生产计划 + 销售订单未计划部分 + 销售预测（扣减同月销售订单）；sources 中加入需求来源的名称 */
-    private List<Demand> collectDemands(MrpRunRequest req, List<MesPlan> plans, List<String> sources) {
+    private List<Demand> collectDemands(MrpRunRequest req, List<MesPlan> plans, List<String> sources, List<MesMrpResult> custom) {
         List<Demand> demands = new ArrayList<>();
-        plans.forEach(p -> demands.add(new Demand(p.getMaterialId(), p.getQty(), p.getDueDate())));
+        for (var p : plans) {
+            addProduct(demands, custom, p.getMaterialId(), p.getQty(), p.getDueDate(), p.getCadSnapshotId(), p.getId());
+        }
         if (!plans.isEmpty()) {
             sources.add("生产计划"); // i18n-ignore
         }
         if (Boolean.TRUE.equals(req.includeSales())) {
             sources.add("销售订单"); // i18n-ignore
             for (Map<String, Object> row : forecastMapper.selectUnplannedSales()) {
-                demands.add(new Demand(((Number) row.get("materialId")).longValue(), new BigDecimal(row.get("qty").toString()),
-                        toDate(row.get("dueDate"))));
+                Number snapshot = (Number)row.get("snapshotId");
+                addProduct(demands, custom, ((Number)row.get("materialId")).longValue(), new BigDecimal(row.get("qty").toString()),
+                        toDate(row.get("dueDate")), snapshot == null ? null : snapshot.longValue(), null);
             }
         }
         if (req.forecastMonths() != null && req.forecastMonths() > 0) {
@@ -174,10 +184,44 @@ public class MesMrpService {
         if (sources.isEmpty()) {
             throw new BizException("mes.error.selectProductionPlansIncludeSalesOrders");
         }
-        if (demands.isEmpty()) {
+        if (demands.isEmpty() && custom.isEmpty()) {
             throw new BizException("mes.error.noDemandRunMrp");
         }
         return demands;
+    }
+
+    // 定制成品只扣同一明细的工单。原料进入普通低层码运算，和其他计划一起净算。
+    private void addProduct(List<Demand> demands, List<MesMrpResult> custom, Long product, BigDecimal gross,
+                            LocalDate due, Long snapshot, Long plan) {
+        if (snapshot == null) {
+            demands.add(new Demand(product,gross,due));
+            return;
+        }
+        BigDecimal scheduled = workOrderMapper.availableOutput(snapshot, plan);
+        BigDecimal net = gross.subtract(scheduled).max(BigDecimal.ZERO);
+        MesMrpResult r = new MesMrpResult();
+        r.setMaterialId(product);
+        r.setCadSnapshotId(snapshot);
+        r.setCadPlanId(plan);
+        r.setSupplyType(SupplyType.MAKE);
+        r.setLevelNo(0);
+        r.setGrossQty(gross);
+        r.setOnHandQty(BigDecimal.ZERO);
+        r.setScheduledQty(scheduled);
+        r.setAllocatedQty(BigDecimal.ZERO);
+        r.setSafetyQty(BigDecimal.ZERO);
+        r.setNetQty(net);
+        r.setSuggestQty(net);
+        r.setRequiredDate(due);
+        r.setReleaseDate(due);
+        r.setStatus(net.signum() == 0 ? MrpResultStatus.NONE : MrpResultStatus.NEW);
+        custom.add(r);
+        workOrderMapper.unitMaterials(snapshot).forEach((material, unit) -> {
+            BigDecimal qty = unit.multiply(net).setScale(4, java.math.RoundingMode.HALF_UP);
+            if (net.signum() > 0 && qty.signum() == 0)
+                throw new BizException("专属用料小于四位小数可表示的数量，请检查单位或生产批量");
+            demands.add(new Demand(material, qty, due));
+        });
     }
 
     private record BomStructure(Map<Long, MesBom> boms, Map<Long, MesMaterialPlan> planAttrs, Map<Long, List<MesBomItem>> children) {
@@ -241,6 +285,8 @@ public class MesMrpService {
     /** 下达前调整建议数量、采购件的供应商和单价；换了供应商且未填单价时取该供应商的供货价格 */
     public void updateResult(Long id, MrpResultRequest req) {
         MesMrpResult r = getNew(id);
+        if (r.getCadSnapshotId()!=null && req.suggestQty().compareTo(r.getNetQty())>0)
+            throw new BizException("专属用料建议量不能超过净需求");
         BigDecimal price = req.price();
         boolean buy = r.getSupplyType().purchased();
         if (buy && req.supplierId() != null && price == null) {
@@ -274,9 +320,9 @@ public class MesMrpService {
         List<String> docNos = new ArrayList<>();
 
         for (MesMrpResult r : rows.stream().filter(r -> r.getSupplyType() == SupplyType.MAKE).toList()) {
-            Long planId = singlePlan != null && singlePlan.getMaterialId().equals(r.getMaterialId()) ? singlePlan.getId() : null;
+            Long planId = r.getCadSnapshotId()!=null ? r.getCadPlanId() : singlePlan != null && singlePlan.getCadSnapshotId()==null && singlePlan.getMaterialId().equals(r.getMaterialId()) ? singlePlan.getId() : null;
             Long woId = workOrderService.createDraft(new WorkOrderRequest(r.getMaterialId(), r.getBomId(), r.getSuggestQty(),
-                    r.getReleaseDate(), r.getRequiredDate(), req.warehouseId(), remark), WorkOrderSource.MRP, planId);
+                    r.getReleaseDate(), r.getRequiredDate(), req.warehouseId(), remark), WorkOrderSource.MRP, planId, r.getCadSnapshotId());
             String woNo = workOrderMapper.selectById(woId).getWoNo();
             markReleased(r.getId(), woNo);
             docNos.add(woNo);

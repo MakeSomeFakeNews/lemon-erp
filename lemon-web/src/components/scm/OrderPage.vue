@@ -117,6 +117,7 @@
       :sample="{ externalNo: 'TB20261015001', customerCode: 'C001', orderDate: '2026-10-15', materialCode: 'M0001', qty: 2, price: 99 }"
       @success="search"
     />
+    <CadReview v-if="kind === 'sales' && cadEnabled && cadId" :order-id="cadId" @close="cadId = null" />
     <OrderDetail
       ref="detailRef"
       v-model:open="detailOpen"
@@ -132,7 +133,8 @@
 
 <script setup>
 import { useQuickCreate } from '@/composables/useQuickCreate'
-import { onMounted, reactive, ref } from 'vue'
+import { useCadEnabled } from '@/components/cad/useCadEnabled'
+import { defineAsyncComponent, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { message } from 'ant-design-vue'
@@ -169,6 +171,9 @@ const props = defineProps({
 })
 
 const { t } = useI18n()
+const CadReview = defineAsyncComponent(() => import('@/components/cad/CadReview.vue'))
+const cadId = ref(null)
+const cadEnabled = useCadEnabled(props.kind === 'sales')
 const conf = ORDER_KINDS[props.kind]
 
 // 外部订单导入（电商 / 门店）：同一外部单号的多行为一张订单，单价为空按价目表，已导入的外部单号跳过
@@ -248,6 +253,8 @@ const columns = [
 
 // 行操作：查看；草稿可编辑，已审核 / 部分完成可入库（出库）
 const rowActions = (record) => [
+  { key: 'takeoff', label: record.status === OrderStatus.DRAFT ? '图纸拆料' : '用料复核记录',
+    show: props.kind === 'sales' && cadEnabled.value, perm: 'scm:sales:edit', onClick: () => (cadId.value = record.id) },
   { type: 'view', onClick: () => openDetail(record) },
   { type: 'edit', show: record.status === OrderStatus.DRAFT, perm: `scm:${props.kind}:edit`, onClick: () => form.value.openEdit(record) },
   {

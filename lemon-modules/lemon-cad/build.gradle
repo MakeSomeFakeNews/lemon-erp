@@ -1,0 +1,31 @@
+plugins { id 'lemon.java-conventions' }
+
+// 通过本地构建参数传入官方 Java 依赖。未提供时仍可构建普通业务。
+def engine = providers.gradleProperty('cadEngineJar')
+dependencies { api project(':lemon-modules:lemon-scm') }
+if (engine.isPresent()) {
+    def jarFile = rootProject.file(engine.get())
+    if (!jarFile.isFile()) throw new GradleException('请指定有效的 CAD 解析依赖路径')
+    sourceSets { worker }
+    dependencies {
+        workerImplementation files(jarFile)
+        workerImplementation 'tools.jackson.core:jackson-databind:3.1.5'
+        workerImplementation 'org.apache.poi:poi-ooxml:5.4.1'
+        testImplementation sourceSets.worker.output
+        testImplementation files(jarFile)
+        testImplementation 'org.apache.poi:poi-ooxml:5.4.1'
+    }
+    def workerJar = tasks.register('workerJar', Jar) {
+        archiveClassifier = 'worker'
+        from sourceSets.worker.output
+    }
+    def bundle = tasks.register('workerBundle', Zip) {
+        archiveFileName = 'cad-worker.zip'
+        destinationDirectory = layout.buildDirectory.dir('worker')
+        from workerJar
+        from configurations.workerRuntimeClasspath
+    }
+    tasks.named('processResources') { from bundle }
+} else {
+    sourceSets.test.java.exclude('**/cadworker/**')
+}

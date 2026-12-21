@@ -18,9 +18,9 @@
 
     <!-- 销售订单的需求月份：明细交货日期，没有时取订单交货日期、订单日期 -->
     <sql id="openSales">
-        SELECT i.material_id,
+        SELECT i.material_id, i.cad_snapshot_id,
                COALESCE(i.delivery_date, o.delivery_date, o.order_date) AS due_date,
-               i.qty - i.done_qty + i.replenish_qty AS remaining,
+               i.qty - i.done_qty + i.replenish_qty AS remaining, i.done_qty,
                o.id AS order_id
         FROM scm_order_item i
         JOIN scm_order o ON o.id = i.order_id
@@ -38,15 +38,23 @@
         WHERE f.period &gt;= #{beginPeriod} AND f.period &lt;= #{endPeriod} AND f.qty - COALESCE(s.qty, 0) &gt; 0
     </select>
 
+    <!-- 专属订单已交付部分优先分摊到同快照计划的合格产出，未转计划工单只抵扣剩余交付。 -->
     <select id="selectUnplannedSales" resultType="java.util.Map">
-        SELECT x.material_id AS "materialId", MIN(x.due_date) AS "dueDate",
-               SUM(x.remaining) - COALESCE(MAX(p.qty), 0) AS "qty"
-        FROM (<include refid="openSales"/>) x
-        LEFT JOIN (SELECT sales_order_id, material_id, SUM(qty) AS qty FROM mes_plan
-                   WHERE sales_order_id IS NOT NULL GROUP BY sales_order_id, material_id) p
-               ON p.sales_order_id = x.order_id AND p.material_id = x.material_id
-        GROUP BY x.order_id, x.material_id
-        HAVING SUM(x.remaining) - COALESCE(MAX(p.qty), 0) &gt; 0
+        SELECT u.material_id AS "materialId",u.cad_snapshot_id AS "snapshotId",u.due_date AS "dueDate",u.need AS "qty"
+        FROM (
+            SELECT x.order_id,x.material_id,x.cad_snapshot_id,MIN(x.due_date) AS due_date,
+                   SUM(x.remaining) - COALESCE(MAX(p.qty),0)
+                   + LEAST(SUM(x.done_qty),COALESCE(MAX(w.finished),0),COALESCE(MAX(p.qty),0)) AS need
+            FROM (<include refid="openSales"/>) x
+            LEFT JOIN (SELECT sales_order_id, material_id, cad_snapshot_id, SUM(qty) AS qty FROM mes_plan
+                       WHERE sales_order_id IS NOT NULL GROUP BY sales_order_id, material_id, cad_snapshot_id) p
+                   ON p.sales_order_id=x.order_id AND p.material_id=x.material_id
+                   AND COALESCE(p.cad_snapshot_id,0)=COALESCE(x.cad_snapshot_id,0)
+            LEFT JOIN (SELECT cad_snapshot_id,SUM(finished_qty) AS finished FROM mes_work_order
+                       WHERE plan_id IS NOT NULL AND cad_snapshot_id IS NOT NULL GROUP BY cad_snapshot_id) w
+                   ON w.cad_snapshot_id=x.cad_snapshot_id
+            GROUP BY x.order_id,x.material_id,x.cad_snapshot_id
+        ) u WHERE u.need &gt; 0
     </select>
 
 </mapper>

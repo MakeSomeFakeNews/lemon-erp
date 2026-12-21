@@ -15,6 +15,29 @@ import java.util.Map;
 
 public interface MesWorkOrderMapper extends BaseMapper<MesWorkOrder> {
 
+    List<Map<String,Object>> snapshotItems(@Param("snapshot") Long snapshot);
+    List<BigDecimal> lockSnapshotOutput(@Param("snapshot") Long snapshot);
+
+    default BigDecimal snapshotOutput(Long snapshot) {
+        return lockSnapshotOutput(snapshot).stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+    BigDecimal availableOutput(@Param("snapshot") Long snapshot, @Param("plan") Long plan);
+    BigDecimal lockRemaining(@Param("snapshot") Long snapshot, @Param("product") Long product);
+
+    default Map<Long, BigDecimal> unitMaterials(Long snapshot) {
+        Map<Long, BigDecimal> units = new java.util.LinkedHashMap<>();
+        for (var row : snapshotItems(snapshot)) {
+            if (row.get("unit") == null || !row.get("unit").equals(row.get("currentUnit")))
+                throw new com.lemon.erp.common.exception.BizException("专属用料已停用或基本单位变更，请重新复核");
+            BigDecimal unitQty = new BigDecimal(row.get("qty").toString());
+            if (unitQty.stripTrailingZeros().scale() > 4 || unitQty.signum() <= 0)
+                throw new com.lemon.erp.common.exception.BizException("历史用量超出四位精度，请重新复核");
+            units.put(((Number)row.get("materialId")).longValue(), unitQty);
+        }
+        if (units.isEmpty()) throw new com.lemon.erp.common.exception.BizException("专属用料清单为空");
+        return units;
+    }
+
     IPage<MesWorkOrder> selectPageList(IPage<MesWorkOrder> page, @Param("q") WorkOrderQuery query, @Param("sort") Sort sort);
 
     MesWorkOrder selectDetail(@Param("id") Long id);

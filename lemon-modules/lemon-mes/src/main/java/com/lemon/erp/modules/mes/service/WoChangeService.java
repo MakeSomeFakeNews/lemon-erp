@@ -67,6 +67,7 @@ public class WoChangeService {
     @Transactional
     public Long split(Long id, BigDecimal qty, LocalDate planStart, LocalDate planEnd) {
         MesWorkOrder wo = workOrderService.getAccessible(id);
+        if (wo.getCadSnapshotId() != null) throw new BizException("专属用料工单不可拆分");
         boolean draft = wo.getStatus() == WorkOrderStatus.DRAFT;
         if (!draft && !wo.getStatus().isExecutable()) {
             throw new BizException("mes.error.onlyDraftReleasedProductionWorkOrders");

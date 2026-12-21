@@ -96,7 +96,8 @@ public final class MrpCalculator {
         List<MesMrpResult> results = new ArrayList<>();
         for (Long id : ordered) {
             BigDecimal g = gross.get(id);
-            if (g == null || g.signum() <= 0) {
+            // 专属成品已全部转工单时，显式的零毛需求仍须净算工单未领用量。
+            if (g == null || g.signum() < 0 || (g.signum() == 0 && in.allocated().getOrDefault(id, BigDecimal.ZERO).signum() <= 0)) {
                 continue;
             }
             WmsMaterial material = in.materials().get(id);

@@ -107,12 +107,22 @@ public class MesWorkOrderService {
      */
     @Transactional
     public Long createDraft(WorkOrderRequest req, WorkOrderSource source, Long planId) {
-        MesBom bom = resolveBom(req);
+        return createDraft(req,source,planId,null);
+    }
+
+    Long createDraft(WorkOrderRequest req, WorkOrderSource source, Long planId, Long snapshot) {
+        if (snapshot != null) {
+            BigDecimal limit = workOrderMapper.lockRemaining(snapshot, req.materialId());
+            if (limit == null || workOrderMapper.snapshotOutput(snapshot).add(req.qty()).compareTo(limit)>0)
+                throw new BizException("订单已失效或专属用料工单超量，请重新运算");
+        }
+        MesBom bom = resolveBom(req, snapshot != null);
         LoginUser user = SecurityUtils.getLoginUser();
         MesWorkOrder wo = new MesWorkOrder();
         wo.setWoNo(docNoService.next(MesDocNos.WORK_ORDER));
         wo.setMaterialId(req.materialId());
-        wo.setBomId(bom.getId());
+        wo.setCadSnapshotId(snapshot);
+        wo.setBomId(bom == null ? null : bom.getId());
         wo.setQty(req.qty());
         wo.setPlanStart(req.planStart());
         wo.setPlanEnd(req.planEnd());
@@ -123,20 +133,21 @@ public class MesWorkOrderService {
         wo.setSource(source);
         wo.setPlanId(planId);
         wo.setRemark(req.remark());
-        Long workshop = lineService.productionDept(bom);
+        Long workshop = bom == null ? null : lineService.productionDept(bom);
         wo.setDeptId(workshop != null ? workshop : user.deptId());
         wo.setCreateBy(user.userId());
         workOrderMapper.insert(wo);
-        lineService.generate(wo.getId(), bom, req.qty());
+        if (snapshot == null) lineService.generate(wo.getId(), bom, req.qty());
+        else lineService.generate(wo.getId(), bom, req.qty(), workOrderMapper.unitMaterials(snapshot));
         return wo.getId();
     }
 
     /** 修改草稿，按（新的）BOM 重新生成用料和工序 */
     @Transactional
     public void update(Long id, WorkOrderRequest req) {
-        getDraft(id);
+        if (getDraft(id).getCadSnapshotId() != null) throw new BizException("专属用料工单请删除草稿后重新下达");
         MesBom bom = resolveBom(req);
-        Long workshop = lineService.productionDept(bom);
+        Long workshop = bom == null ? null : lineService.productionDept(bom);
         workOrderMapper.update(Wrappers.<MesWorkOrder>lambdaUpdate()
                 .set(workshop != null, MesWorkOrder::getDeptId, workshop)
                 .set(MesWorkOrder::getMaterialId, req.materialId())
@@ -225,7 +236,7 @@ public class MesWorkOrderService {
         wo.setSourceWoId(sourceWoId);
         wo.setRemark(req.remark());
         // 返工在车间执行：取工艺路线的生产车间，没有时取原工单的部门（品质部发起的返工计划员、车间也能看到），再没有取制单人部门
-        Long workshop = lineService.productionDept(bom);
+        Long workshop = bom == null ? null : lineService.productionDept(bom);
         wo.setDeptId(workshop != null ? workshop : source != null ? source.getDeptId() : user.deptId());
         wo.setCreateBy(user.userId());
         workOrderMapper.insert(wo);
@@ -350,6 +361,10 @@ public class MesWorkOrderService {
 
     /** 校验产品、BOM、仓库；不指定 BOM 时用默认 BOM */
     private MesBom resolveBom(WorkOrderRequest req) {
+        return resolveBom(req,false);
+    }
+
+    private MesBom resolveBom(WorkOrderRequest req, boolean custom) {
         WmsMaterial product = materialService.getEnabled(List.of(req.materialId())).get(req.materialId());
         if (product.isSerialManaged() && req.qty().stripTrailingZeros().scale() > 0) {
             throw new BizException("mes.error.productSerialNumberManagedQuantityMust");
@@ -371,6 +386,7 @@ public class MesWorkOrderService {
             }
         } else {
             bom = bomService.defaultBoms(List.of(req.materialId())).get(req.materialId());
+            if (bom == null && custom) return null;
             if (bom == null) {
                 throw new BizException("mes.error.productHasNoDefaultBom", product.getCode(), product.getName());
             }
@@ -390,7 +406,7 @@ public class MesWorkOrderService {
     public int switchDraftBom(Long fromBomId, Long toBomId) {
         MesBom bom = bomService.getBom(toBomId);
         List<MesWorkOrder> drafts = workOrderMapper.selectList(Wrappers.<MesWorkOrder>lambdaQuery()
-                .eq(MesWorkOrder::getBomId, fromBomId).eq(MesWorkOrder::getStatus, WorkOrderStatus.DRAFT));
+                .isNull(MesWorkOrder::getCadSnapshotId).eq(MesWorkOrder::getBomId, fromBomId).eq(MesWorkOrder::getStatus, WorkOrderStatus.DRAFT));
         for (MesWorkOrder wo : drafts) {
             workOrderMapper.update(Wrappers.<MesWorkOrder>lambdaUpdate().set(MesWorkOrder::getBomId, toBomId)
                     .set(MesWorkOrder::getUpdateTime, LocalDateTime.now()).eq(MesWorkOrder::getId, wo.getId()));

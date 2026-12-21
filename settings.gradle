@@ -14,6 +14,7 @@ include 'lemon-framework'
     'workflow',   // 流程中心：Flowable 集成、流程模型、待办审批
     'dashboard',  // 首页工作台
     'wms',        // 仓库管理
+    'cad',         // 可选图纸复核与专属用料
     'scm',        // 供应链管理
     'mes',        // 生产制造
     'fin',        // 财务管理

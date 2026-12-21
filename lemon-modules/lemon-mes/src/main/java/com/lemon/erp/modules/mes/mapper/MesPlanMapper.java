@@ -12,6 +12,8 @@ import java.util.Map;
 
 public interface MesPlanMapper extends BaseMapper<MesPlan> {
 
+    Long lockSale(@Param("orderId") Long orderId);
+
     /** @param keyword 计划号、产品编码或名称 */
     IPage<MesPlan> selectPageList(IPage<MesPlan> page, @Param("keyword") String keyword, @Param("status") PlanStatus status);
 

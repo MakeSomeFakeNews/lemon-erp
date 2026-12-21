@@ -1853,6 +1853,8 @@ CREATE TABLE scm_order_change_item (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '订单变更明细';
 
 CREATE TABLE scm_order_item (
+    cad_snapshot_id BIGINT NULL,
+    KEY idx_scm_order_item_cad (tenant_id,cad_snapshot_id),
     id            BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
     tenant_id     BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
     order_id      BIGINT         NOT NULL COMMENT '订单ID',
@@ -2385,6 +2387,8 @@ CREATE TABLE mes_bom_op (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '工艺路线（BOM 工序）';
 
 CREATE TABLE mes_plan (
+    cad_snapshot_id BIGINT NULL,
+    KEY idx_mes_plan_cad (tenant_id,cad_snapshot_id),
     id             BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
     tenant_id      BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
     plan_no        VARCHAR(32)    NOT NULL COMMENT '计划号',
@@ -2469,6 +2473,9 @@ CREATE TABLE mes_outsource_consume (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '委外收货核销用料';
 
 CREATE TABLE mes_mrp_result (
+    cad_snapshot_id BIGINT NULL,
+    cad_plan_id BIGINT NULL,
+    KEY idx_mes_mrp_result_cad (tenant_id,cad_snapshot_id),
     id            BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
     tenant_id     BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
     run_id        BIGINT         NOT NULL COMMENT '运算ID',
@@ -2496,11 +2503,13 @@ CREATE TABLE mes_mrp_result (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = 'MRP 运算结果';
 
 CREATE TABLE mes_work_order (
+    cad_snapshot_id BIGINT NULL,
+    KEY idx_mes_work_order_cad (tenant_id,cad_snapshot_id),
     id           BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
     tenant_id    BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
     wo_no        VARCHAR(32)    NOT NULL COMMENT '工单号',
     material_id  BIGINT         NOT NULL COMMENT '产品',
-    bom_id       BIGINT         NOT NULL COMMENT 'BOM',
+    bom_id       BIGINT         NULL COMMENT 'BOM',
     qty          DECIMAL(18, 4) NOT NULL COMMENT '计划生产数量',
     wo_type      VARCHAR(16)    NOT NULL DEFAULT 'NORMAL' COMMENT '工单类型(字典 mes_wo_type) NORMAL普通 REWORK返工（用料为产品本身）',
     plan_start   DATE                    DEFAULT NULL COMMENT '计划开工日期',
@@ -8482,3 +8491,99 @@ INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, s
 ('scm_price_validity', '未生效', 'PENDING', 'blue', 1, 1, 1, NOW(), NOW()),
 ('scm_price_validity', '生效中', 'ACTIVE', 'green', 2, 1, 1, NOW(), NOW()),
 ('scm_price_validity', '已过期', 'EXPIRED', 'default', 3, 1, 1, NOW(), NOW());
+
+CREATE TABLE IF NOT EXISTS cad_document (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tenant_id BIGINT NOT NULL,
+    order_id BIGINT NOT NULL,
+    file_name VARCHAR(255) NOT NULL,
+    sha256 CHAR(64) NOT NULL,
+    storage_id BIGINT,
+    storage_path VARCHAR(512) NOT NULL,
+    create_by BIGINT NOT NULL,
+    create_time DATETIME(6) DEFAULT CURRENT_TIMESTAMP(6),
+    KEY idx_order (tenant_id, order_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS cad_parse_task (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tenant_id BIGINT NOT NULL,
+    document_id BIGINT NOT NULL,
+    status VARCHAR(16) NOT NULL,
+    parser_version VARCHAR(40) NOT NULL,
+    requested_by BIGINT,
+    attempt INT NOT NULL DEFAULT 0,
+    result MEDIUMTEXT,
+    error_message VARCHAR(512),
+    update_time DATETIME(6) DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    KEY idx_cad_queue (status, update_time),
+    KEY idx_task (tenant_id, document_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS cad_order_binding (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tenant_id BIGINT NOT NULL,
+    order_id BIGINT NOT NULL,
+    item_id BIGINT NOT NULL,
+    material_id BIGINT NOT NULL,
+    task_id BIGINT NOT NULL,
+    snapshot_id BIGINT,
+    status VARCHAR(16) NOT NULL,
+    revision INT NOT NULL DEFAULT 1,
+    review MEDIUMTEXT,
+    UNIQUE KEY uk_item (tenant_id, item_id),
+    KEY idx_order (tenant_id, order_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS cad_bom_snapshot (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tenant_id BIGINT NOT NULL,
+    binding_id BIGINT NOT NULL,
+    task_id BIGINT NOT NULL,
+    product_id BIGINT NOT NULL,
+    order_qty DECIMAL(18,4) NOT NULL,
+    review MEDIUMTEXT NOT NULL,
+    create_by BIGINT NOT NULL,
+    create_time DATETIME(6) DEFAULT CURRENT_TIMESTAMP(6),
+    KEY idx_binding (tenant_id,binding_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS cad_bom_snapshot_item (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tenant_id BIGINT NOT NULL,
+    snapshot_id BIGINT NOT NULL,
+    material_id BIGINT NOT NULL,
+    unit_qty DECIMAL(18,4) NOT NULL,
+    unit VARCHAR(32) NOT NULL,
+    UNIQUE KEY uk_material (tenant_id,snapshot_id,material_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS cad_material_item (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tenant_id BIGINT NOT NULL,
+    binding_id BIGINT NOT NULL,
+    revision INT NOT NULL,
+    detail TEXT NOT NULL,
+    KEY idx_review (tenant_id,binding_id,revision)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS cad_material_mapping (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tenant_id BIGINT NOT NULL,
+    signature CHAR(64) NOT NULL,
+    material_id BIGINT NOT NULL,
+    UNIQUE KEY uk_match (tenant_id,signature,material_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS cad_operation_log (
+    id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    tenant_id BIGINT NOT NULL,
+    order_id BIGINT NOT NULL,
+    item_id BIGINT,
+    action VARCHAR(32) NOT NULL,
+    detail MEDIUMTEXT NOT NULL,
+    create_by BIGINT,
+    create_time DATETIME(6) DEFAULT CURRENT_TIMESTAMP(6),
+    KEY idx_history (tenant_id, order_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+

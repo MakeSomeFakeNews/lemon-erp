@@ -73,16 +73,22 @@ class WoLineService {
     /** 按 BOM 生成工单用料（虚拟件展开为它的子件，同一物料合并；序列号物料向上取整）和工序 */
     void generate(Long woId, MesBom bom, BigDecimal qty) {
         Map<Long, BigDecimal> unitQtys = WoBomExpander.expand(bomService.items(bom.getId()), phantomSource());
-        Map<Long, WmsMaterial> materials = materialService.mapByIds(unitQtys.keySet());
+        generate(woId, bom, qty, unitQtys);
+    }
+
+    void generate(Long woId, MesBom bom, BigDecimal qty, Map<Long,BigDecimal> unitQtys) {
+        Map<Long, WmsMaterial> materials = materialService.getEnabled(unitQtys.keySet());
         woMaterialMapper.insertBatch(unitQtys.entrySet().stream().map(e -> {
             MesWoMaterial m = new MesWoMaterial();
             m.setWoId(woId);
             m.setMaterialId(e.getKey());
             m.setUnitQty(WoBomExpander.roundUnitQty(e.getValue()));
             m.setRequiredQty(WoBomExpander.requiredQty(qty, m.getUnitQty(), materials.get(e.getKey()).isSerialManaged()));
+            if (bom == null && m.getRequiredQty().signum() <= 0)
+                throw new com.lemon.erp.common.exception.BizException("专属用料不足四位小数，请核对生产批量和物料单位");
             return m;
         }).toList());
-        insertOps(woId, bom);
+        if (bom != null) insertOps(woId, bom);
     }
 
     /** 返工工单：用料为产品本身，单位用量 1 */
@@ -93,7 +99,7 @@ class WoLineService {
         self.setUnitQty(BigDecimal.ONE.setScale(6));
         self.setRequiredQty(qty);
         woMaterialMapper.insertBatch(List.of(self));
-        insertOps(woId, bom);
+        if (bom != null) insertOps(woId, bom);
     }
 
     /** 删除工单的用料和工序 */

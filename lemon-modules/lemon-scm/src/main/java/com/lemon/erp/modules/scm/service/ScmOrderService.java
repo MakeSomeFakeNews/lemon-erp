@@ -274,7 +274,24 @@ public class ScmOrderService {
                 .set(ScmOrder::getUpdateTime, LocalDateTime.now())
                 .eq(ScmOrder::getId, id)
                 .eq(ScmOrder::getStatus, OrderStatus.DRAFT));
-        DetailLines.replace(itemMapper, ScmOrderItem::getOrderId, id, items, ScmOrderItem::setOrderId, itemMapper::insertBatch);
+        List<ScmOrderItem> previous = kind == OrderKind.SALES ? itemMapper.selectByOrderId(id) : List.of();
+        if (previous.isEmpty()) {
+            DetailLines.replace(itemMapper, ScmOrderItem::getOrderId, id, items, ScmOrderItem::setOrderId, itemMapper::insertBatch);
+        } else {
+            var originals = previous.stream().collect(java.util.stream.Collectors.toMap(ScmOrderItem::getId, row -> row));
+            java.util.Map<Long,Long> replacements = new java.util.HashMap<>();
+            DetailLines.replace(itemMapper, ScmOrderItem::getOrderId, id, items, ScmOrderItem::setOrderId, rows -> {
+                for (var row : rows) {
+                    itemMapper.insert(row);
+                    Long source = row.getPreviousItemId();
+                    if (source == null) continue;
+                    var original = originals.remove(source);
+                    if (original == null) throw new BizException("原订单行重复或已变更，请刷新订单");
+                    if (original.getMaterialId().equals(row.getMaterialId())) replacements.put(source,row.getId());
+                }
+            });
+            eventPublisher.publishEvent(new SalesEdited(id, previous, replacements));
+        }
         if (applied != null) {
             pricing.saveUsages(id, applied);
         }
@@ -316,6 +333,7 @@ public class ScmOrderService {
     @Transactional
     public boolean approve(OrderKind kind, Long id) {
         ScmOrder order = getDraft(kind, id);
+        if (kind == OrderKind.SALES) eventPublisher.publishEvent(new SalesDraftEvent(id, true));
         if (kind == OrderKind.SALES) {
             creditChecker.checkOnApprove(order);
         }
@@ -365,7 +383,10 @@ public class ScmOrderService {
             flowApi.cancel(order.getFlowInstanceId(), "撤回订单审批"); // i18n-ignore
         }
         // 流程撤销事件已把订单改回草稿时这里不再更新
-        StatusTransitions.tryChange(orderMapper, ScmOrder::getId, id, ScmOrder::getStatus, OrderStatus.APPROVING, OrderStatus.DRAFT, null);
+        if (StatusTransitions.tryChange(orderMapper, ScmOrder::getId, id, ScmOrder::getStatus, OrderStatus.APPROVING, OrderStatus.DRAFT, null)
+                && kind == OrderKind.SALES) {
+            eventPublisher.publishEvent(new SalesDraftEvent(id, false));
+        }
     }
 
     /** 反审核：已审核且还没有入库 / 出库的订单回到草稿 */
@@ -423,7 +444,10 @@ public class ScmOrderService {
                     notifier.approved(order);
                 }
             } else {
-                StatusTransitions.tryChange(orderMapper, ScmOrder::getId, id, ScmOrder::getStatus, OrderStatus.APPROVING, OrderStatus.DRAFT, null);
+                if (StatusTransitions.tryChange(orderMapper, ScmOrder::getId, id, ScmOrder::getStatus, OrderStatus.APPROVING, OrderStatus.DRAFT, null)
+                        && kind == OrderKind.SALES) {
+                    eventPublisher.publishEvent(new SalesDraftEvent(id, false));
+                }
             }
         });
     }
@@ -495,6 +519,7 @@ public class ScmOrderService {
     }
 
     private ScmOrder getDraft(OrderKind kind, Long id) {
+        orderMapper.selectOne(Wrappers.<ScmOrder>lambdaQuery().eq(ScmOrder::getId,id).last("FOR UPDATE"));
         ScmOrder order = getAccessible(kind, id);
         if (order.getStatus() != OrderStatus.DRAFT) {
             throw new BizException("scm.error.notDraftCannotModifiedDeletedApproved", Messages.get(kind.getLabelKey()), order.getOrderNo());
@@ -511,6 +536,13 @@ public class ScmOrderService {
         });
         if (!changed) {
             throw new BizException("scm.error.orderStatusHasChangedRefresh");
+        }
+    }
+
+    public record SalesDraftEvent(Long orderId, boolean submitting) {}
+    public record SalesEdited(Long orderId, List<ScmOrderItem> previous, java.util.Map<Long,Long> replacements) {
+        public SalesEdited(Long orderId, List<ScmOrderItem> previous) {
+            this(orderId, previous, java.util.Map.of());
         }
     }
 

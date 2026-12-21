@@ -11,12 +11,20 @@
         ORDER BY r.level_no, m.code
     </select>
 
+    <!-- 当前批次的专属用料贡献，独立于整单备料和库存净算。 -->
+    <select id="batchUsage" resultType="java.util.Map">
+        SELECT i.material_id AS "materialId", SUM(ROUND(i.unit_qty * r.suggest_qty,4)) AS "qty"
+        FROM mes_mrp_result r JOIN cad_bom_snapshot_item i ON i.snapshot_id=r.cad_snapshot_id
+        WHERE r.run_id=#{runId} AND r.status IN ('NEW','RELEASED')
+        GROUP BY i.material_id
+    </select>
+
     <insert id="insertBatch">
-        INSERT INTO mes_mrp_result (run_id, material_id, level_no, supply_type, bom_id, gross_qty, on_hand_qty, scheduled_qty,
+        INSERT INTO mes_mrp_result (run_id, cad_snapshot_id, cad_plan_id, material_id, level_no, supply_type, bom_id, gross_qty, on_hand_qty, scheduled_qty,
                                     allocated_qty, safety_qty, net_qty, suggest_qty, required_date, release_date,
                                     supplier_id, price, status, create_time, update_time) VALUES
         <foreach collection="list" item="i" separator=",">
-            (#{i.runId}, #{i.materialId}, #{i.levelNo}, #{i.supplyType}, #{i.bomId}, #{i.grossQty}, #{i.onHandQty},
+            (#{i.runId}, #{i.cadSnapshotId}, #{i.cadPlanId}, #{i.materialId}, #{i.levelNo}, #{i.supplyType}, #{i.bomId}, #{i.grossQty}, #{i.onHandQty},
              #{i.scheduledQty}, #{i.allocatedQty}, #{i.safetyQty}, #{i.netQty}, #{i.suggestQty}, #{i.requiredDate},
              #{i.releaseDate}, #{i.supplierId}, #{i.price}, #{i.status}, NOW(), NOW())
         </foreach>

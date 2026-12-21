@@ -77,6 +77,7 @@ public class ScmOrderAssembler {
             }
             ScmOrderItem item = new ScmOrderItem();
             item.setMaterialId(r.materialId());
+            item.setPreviousItemId(r.previousItemId());
             item.setQty(r.qty());
             // 行折扣：price 为折前单价，折后单价参与促销、整单优惠和金额计算
             LineDiscounts.Result d = LineDiscounts.apply(r.qty(), r.price(), r.discountRate(), r.discountAmount());
