@@ -21,6 +21,9 @@ public interface PmTimesheetMapper extends BaseMapper<PmTimesheet> {
     /** 本人某段时间的工时 */
     List<PmTimesheet> selectMine(@Param("userId") Long userId, @Param("beginDate") LocalDate beginDate, @Param("endDate") LocalDate endDate);
 
+    @org.apache.ibatis.annotations.Select("SELECT id FROM sys_user WHERE id=#{id} FOR UPDATE")
+    Long lockSubmitter(@Param("id") Long id);
+
     /** 本人某天已填报的工时合计（不含驳回的、不含 excludeId） */
     BigDecimal sumDay(@Param("userId") Long userId, @Param("workDate") LocalDate workDate, @Param("excludeId") Long excludeId);
 

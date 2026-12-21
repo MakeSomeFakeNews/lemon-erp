@@ -30,7 +30,7 @@
 
     <!-- 计划已转工单的数量：关闭的工单按已完工数量计 -->
     <select id="selectWoQty" resultType="java.math.BigDecimal">
-        SELECT COALESCE(SUM(CASE WHEN status = 'CLOSED' THEN finished_qty ELSE qty END), 0)
+        SELECT COALESCE(SUM(CASE WHEN status IN ('CLOSED','COMPLETED') THEN finished_qty ELSE GREATEST(finished_qty,qty - COALESCE(scrap_qty,0)) END), 0)
         FROM mes_work_order WHERE plan_id = #{planId}
     </select>
 

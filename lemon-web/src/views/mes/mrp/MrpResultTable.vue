@@ -61,6 +61,7 @@
           <a-input-number
             v-if="editable(record)"
             :value="drafts[record.id] ?? Number(record.suggestQty)"
+            :precision="4"
             :min="0"
             size="small"
             class="qty-input"
@@ -189,12 +190,13 @@ async function saveQty(record) {
   const v = drafts[record.id]
   delete drafts[record.id]
   if (v == null || v === Number(record.suggestQty)) return
-  await updateMrpResult(record.id, { suggestQty: v, supplierId: record.supplierId, price: record.price })
+  await updateMrpResult(record.id, { revision: record.revision, suggestQty: v, supplierId: record.supplierId, price: null })
   record.suggestQty = v
+  emit('reload')
 }
 /** 更换供应商：单价改取该供应商的供货价格，保存后重新加载 */
 async function saveSupplier(record, supplierId) {
-  await updateMrpResult(record.id, { suggestQty: Number(record.suggestQty), supplierId, price: null })
+  await updateMrpResult(record.id, { revision: record.revision, suggestQty: Number(record.suggestQty), supplierId, price: null })
   emit('reload')
 }
 

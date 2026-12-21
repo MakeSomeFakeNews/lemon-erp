@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.pm.service;
 
+import com.lemon.erp.framework.data.BusinessRowLocks;
 import com.lemon.erp.modules.pm.model.TimesheetStatus;
 import com.lemon.erp.modules.pm.model.ProjectStatus;
 import com.lemon.erp.common.i18n.Messages;
@@ -94,6 +95,8 @@ public class PmTimesheetService {
     @Transactional
     public TimesheetSaved save(Long id, TimesheetRequest req) {
         Long userId = SecurityUtils.getUserId();
+        // 在首次一致性读之前串行化同一员工的跨项目、跨日期编辑。
+        if (timesheetMapper.lockSubmitter(userId) == null) throw new BizException("员工账号已失效");
         projectService.getOpen(req.projectId());
         if (memberService.find(req.projectId(), userId) == null) {
             throw new BizException("pm.error.notMemberProjectCannotSubmitTimesheets");
@@ -185,7 +188,7 @@ public class PmTimesheetService {
         }
         Set<Long> tasks = new HashSet<>();
         int count = 0;
-        for (PmTimesheet ts : timesheetMapper.selectByIds(req.ids())) {
+        for (PmTimesheet ts : BusinessRowLocks.lockRows(timesheetMapper, req.ids())) {
             if (ts.getStatus() != TimesheetStatus.SUBMITTED) {
                 continue;
             }
@@ -206,7 +209,7 @@ public class PmTimesheetService {
                 rate = memberService.currentRate(ts.getProjectId(), ts.getUserId());
                 cost = ts.getHours().multiply(rate).setScale(2, RoundingMode.HALF_UP);
             }
-            count += timesheetMapper.update(Wrappers.<PmTimesheet>lambdaUpdate()
+            int changed = timesheetMapper.update(Wrappers.<PmTimesheet>lambdaUpdate()
                     .set(PmTimesheet::getStatus, approved ? TimesheetStatus.APPROVED : TimesheetStatus.REJECTED)
                     .set(PmTimesheet::getCostRate, rate)
                     .set(PmTimesheet::getCost, cost)
@@ -215,6 +218,8 @@ public class PmTimesheetService {
                     .set(PmTimesheet::getRejectReason, approved ? null : req.reason())
                     .eq(PmTimesheet::getId, ts.getId())
                     .eq(PmTimesheet::getStatus, TimesheetStatus.SUBMITTED));
+            if (changed != 1) throw new BizException("工时记录已变更，请刷新");
+            count++;
             if (approved && ts.getTaskId() != null) {
                 tasks.add(ts.getTaskId());
             }
@@ -224,7 +229,7 @@ public class PmTimesheetService {
     }
 
     private PmTimesheet getEditable(Long id) {
-        PmTimesheet ts = timesheetMapper.selectById(id);
+        PmTimesheet ts = BusinessRowLocks.lockRow(timesheetMapper, id);
         if (ts == null || !Objects.equals(ts.getUserId(), SecurityUtils.getUserId())) {
             throw new BizException("pm.error.timesheetNotFound");
         }

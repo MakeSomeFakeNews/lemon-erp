@@ -757,6 +757,9 @@ CREATE TABLE sys_change_log (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '字段变更历史';
 
 CREATE TABLE sys_job (
+    claim_token VARCHAR(36),
+    claim_until DATETIME,
+    schedule_slot BIGINT,
     id             BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
     job_key        VARCHAR(64)  NOT NULL COMMENT '任务标识（JobHandler.key）',
     name           VARCHAR(64)  NOT NULL COMMENT '任务名称',
@@ -2491,6 +2494,7 @@ CREATE TABLE mes_mrp_result (
     release_no    VARCHAR(32)             DEFAULT NULL COMMENT '下达生成的工单号 / 采购订单号',
     create_time   DATETIME                DEFAULT NULL COMMENT '创建时间',
     update_time   DATETIME                DEFAULT NULL COMMENT '更新时间',
+    revision INT NOT NULL DEFAULT 0,
     PRIMARY KEY (id),
     KEY idx_mrp_result_run (run_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = 'MRP 运算结果';

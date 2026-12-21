@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.wms.service;
 
+import com.lemon.erp.framework.data.BusinessRowLocks;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.common.enums.EnableStatus;
@@ -320,13 +321,21 @@ public class WmsMaterialService {
         create(material);
     }
 
+    private boolean hasDocuments(Long id) {
+        return flowMapper.existsByMaterialId(id)
+                || docItemMapper.exists(Wrappers.<WmsStockDocItem>lambdaQuery().eq(WmsStockDocItem::getMaterialId, id))
+                || checkItemMapper.exists(Wrappers.<WmsCheckItem>lambdaQuery().eq(WmsCheckItem::getMaterialId, id))
+                || assemblyMapper.exists(Wrappers.<WmsAssembly>lambdaQuery().eq(WmsAssembly::getMaterialId, id))
+                || assemblyItemMapper.exists(Wrappers.<WmsAssemblyItem>lambdaQuery().eq(WmsAssemblyItem::getMaterialId, id));
+    }
+
     /**
      * 已发生库存业务的物料，不能在这里修改批次、序列号管理方式（已有库存需要随之调整），
      * 改用「批次管理」切换（{@link WmsMaterialTrackingService}）
      */
     @Transactional
     public void update(Long id, WmsMaterial material) {
-        Object before = materialMapper.selectById(id);
+        Object before = BusinessRowLocks.lockRow(materialMapper, id);
         WmsMaterial old = get(id);
         checkCodeUnique(material.getCode(), id);
         normalize(material);
@@ -336,6 +345,10 @@ public class WmsMaterialService {
             material.setAlertMode(old.getAlertMode());
         }
         List<WmsMaterialWarehouseLimit> limits = limitService.prepare(material, id);
+        if (!Objects.equals(old.getUnit(), material.getUnit())) {
+            if (hasDocuments(id)) throw new BizException("物料已有业务记录，不能修改基本单位，请维护辅助单位");
+            referenceGuard.checkDeletable(RefType.MATERIAL, id, "物料基本单位");
+        }
         boolean trackingChanged = !Objects.equals(old.getBatchEnabled(), material.getBatchEnabled())
                 || !Objects.equals(old.getSerialEnabled(), material.getSerialEnabled());
         if (trackingChanged && flowMapper.existsByMaterialId(id)) {
@@ -399,12 +412,7 @@ public class WmsMaterialService {
     public void delete(List<Long> ids) {
         for (WmsMaterial material : materialMapper.selectByIds(ids)) {
             Long id = material.getId();
-            boolean used = flowMapper.existsByMaterialId(id)
-                    || docItemMapper.exists(Wrappers.<WmsStockDocItem>lambdaQuery().eq(WmsStockDocItem::getMaterialId, id))
-                    || checkItemMapper.exists(Wrappers.<WmsCheckItem>lambdaQuery().eq(WmsCheckItem::getMaterialId, id))
-                    || assemblyMapper.exists(Wrappers.<WmsAssembly>lambdaQuery().eq(WmsAssembly::getMaterialId, id))
-                    || assemblyItemMapper.exists(Wrappers.<WmsAssemblyItem>lambdaQuery().eq(WmsAssemblyItem::getMaterialId, id));
-            if (used) {
+            if (hasDocuments(id)) {
                 throw new BizException("wms.error.materialUsedDocumentsCannotDeletedDisable", material.getName());
             }
             if (material.isTemplateMaterial() && materialMapper.exists(Wrappers.<WmsMaterial>lambdaQuery().eq(WmsMaterial::getTemplateId, id))) {

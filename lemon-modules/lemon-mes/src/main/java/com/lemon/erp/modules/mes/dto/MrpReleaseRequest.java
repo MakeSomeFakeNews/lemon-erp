@@ -9,5 +9,9 @@ import java.util.List;
  *
  * @param warehouseId 工单的完工入库仓库、采购订单的收货仓库，选填
  */
-public record MrpReleaseRequest(@NotEmpty(message = "{mes.valid.selectSuggestionsRelease}") List<Long> resultIds, Long warehouseId) {
+public record MrpReleaseRequest(@NotEmpty(message = "{mes.valid.selectSuggestionsRelease}") List<Long> resultIds, Long warehouseId,
+                                @NotEmpty java.util.Map<Long,Integer> revisions) {
+    public MrpReleaseRequest(List<Long> resultIds, Long warehouseId) {
+        this(resultIds,warehouseId,null);
+    }
 }

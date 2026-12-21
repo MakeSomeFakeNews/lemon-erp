@@ -61,8 +61,9 @@ public class HrSelfController {
     /** 打卡：当天第一次为上班卡，之后为下班卡 */
     @PostMapping("/clock")
     @OperLog(title = "员工自助-打卡", type = OperType.INSERT)  // i18n-ignore 操作日志存库
-    public R<HrAttendance> clock() {
-        return R.ok(attendanceService.clock());
+    public R<HrAttendance> clock(@org.springframework.web.bind.annotation.RequestParam boolean checkout,
+                                 @org.springframework.web.bind.annotation.RequestParam(required=false) String previousCheckout) {
+        return R.ok(attendanceService.clock(checkout, previousCheckout));
     }
 
     @GetMapping("/calendar")

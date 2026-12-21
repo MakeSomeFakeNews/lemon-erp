@@ -406,7 +406,11 @@ function openAdjust(record) {
 async function saveAdjust() {
   saving.value = true
   try {
-    await adjustPayrollItem(adjusting.value.id, { ...adjustForm, remark: adjustForm.remark || null })
+    await adjustPayrollItem(adjusting.value.id, {
+      ...adjustForm, remark: adjustForm.remark || null,
+      previousBonus: adjusting.value.otherBonus, previousDeduct: adjusting.value.otherDeduct,
+      previousRemark: adjusting.value.remark
+    })
     message.success(t('hr.payroll.adjusted'))
     adjustOpen.value = false
     refresh()

@@ -26,7 +26,6 @@ import com.lemon.erp.modules.hr.mapper.HrLeaveMapper;
 import com.lemon.erp.modules.hr.model.HrRules;
 import com.lemon.erp.modules.system.service.SysDeptService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -72,29 +71,33 @@ public class HrAttendanceService {
 
     /** 当前员工打卡 */
     @Transactional
-    public HrAttendance clock() {
+    public HrAttendance clock(boolean checkout, String previousCheckout) {
         HrEmployee e = employeeService.current();
         if (e.getStatus() == EmployeeStatus.LEFT) {
             throw new BizException("hr.error.employeesWhoHaveLeftCannotClock");
         }
         LocalDateTime now = LocalDateTime.now().withNano(0);
         LocalDate today = now.toLocalDate();
-        HrAttendance a = find(e.getId(), today);
+        if (attendanceMapper.lockEmployee(e.getId()) == null) throw new BizException("员工不存在");
+        HrAttendance a = attendanceMapper.selectOne(Wrappers.<HrAttendance>lambdaQuery()
+                .eq(HrAttendance::getEmployeeId, e.getId()).eq(HrAttendance::getWorkDate, today).last("FOR UPDATE"));
         if (a == null) {
+            if (checkout) throw new BizException("今天还没有签到，请刷新");
             a = new HrAttendance();
             a.setEmployeeId(e.getId());
             a.setWorkDate(today);
             a.setCheckIn(now);
             a.setSource(AttendanceSource.CLOCK);
             evaluate(a, calendarService.shiftOf(e), calendarService.isWorkday(today), ruleService.current(), dayLeaves(e.getId(), today));
-            try {
-                attendanceMapper.insert(a);
-                return a;
-            } catch (DuplicateKeyException ex) {
-                // 并发重复点击：已有当天记录，按下班卡处理
-                a = find(e.getId(), today);
-            }
+            attendanceMapper.insert(a);
+            return a;
         }
+        if (!checkout) return a;
+        if (a.getCheckIn() == null || now.isBefore(a.getCheckIn())) throw new BizException("签到时间异常，请核对考勤");
+        // 已签退时只允许基于界面最后看到的时间再次打卡，旧请求重放不更新时间。
+        if (a.getCheckOut() != null && (!now.isAfter(a.getCheckOut()) ||
+                !a.getCheckOut().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+                        .equals(previousCheckout == null ? null : previousCheckout.replace('T',' ')))) return a;
         a.setCheckOut(now);
         evaluate(a, calendarService.shiftOf(e), calendarService.isWorkday(today), ruleService.current(), dayLeaves(e.getId(), today));
         saveTimes(a);

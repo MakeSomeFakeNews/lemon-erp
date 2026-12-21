@@ -12,6 +12,9 @@ import java.util.List;
 
 public interface HrAttendanceMapper extends BaseMapper<HrAttendance> {
 
+    @org.apache.ibatis.annotations.Select("SELECT id FROM hr_employee WHERE id=#{id} FOR UPDATE")
+    Long lockEmployee(@org.apache.ibatis.annotations.Param("id") Long id);
+
     /**
      * @param keyword 工号或姓名
      * @param deptIds 部门及下级部门

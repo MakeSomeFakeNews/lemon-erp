@@ -57,6 +57,7 @@ public class SysJobService {
     private final SysJobLogMapper logMapper;
     private final ObjectProvider<JobHandler> handlerProvider;
     private final SysTenantLookup tenantLookup;
+    private final JobLease lease;
     private final Map<String, ScheduledFuture<?>> futures = new ConcurrentHashMap<>();
     private final Set<String> running = ConcurrentHashMap.newKeySet();
     private ThreadPoolTaskScheduler scheduler;
@@ -124,7 +125,7 @@ public class SysJobService {
 
     /** 立即执行一次（在当前请求线程中），返回执行结果 */
     public SysJobLog runNow(Long id) {
-        return execute(get(id), JobTrigger.MANUAL, SecurityUtils.getUserIdOrNull());
+        return execute(get(id), JobTrigger.MANUAL, SecurityUtils.getUserIdOrNull(), null);
     }
 
     public PageResult<SysJobLog> logs(long current, long size, String jobKey) {
@@ -158,15 +159,21 @@ public class SysJobService {
             return;
         }
         String key = job.getJobKey();
+        var cron = new CronTrigger(job.getCron());
+        var slot = new java.util.concurrent.atomic.AtomicLong();
         futures.put(key, scheduler.schedule(() -> {
             SysJob latest = jobMapper.selectOne(Wrappers.<SysJob>lambdaQuery().eq(SysJob::getJobKey, key));
-            if (latest != null) {
-                execute(latest, JobTrigger.SCHEDULE, null);
+            if (latest != null && latest.getStatus() == EnableStatus.ENABLED && job.getCron().equals(latest.getCron())) {
+                execute(latest, JobTrigger.SCHEDULE, null, slot.get());
             }
-        }, new CronTrigger(job.getCron())));
+        }, context -> {
+            var next = cron.nextExecution(context);
+            if (next != null) slot.set(next.getEpochSecond());
+            return next;
+        }));
     }
 
-    private SysJobLog execute(SysJob job, JobTrigger trigger, Long userId) {
+    private SysJobLog execute(SysJob job, JobTrigger trigger, Long userId, Long slot) {
         JobHandler handler = handlers().get(job.getJobKey());
         if (handler == null) {
             throw new BizException("system.error.jobNoLongerExists", job.getName());
@@ -174,6 +181,23 @@ public class SysJobService {
         if (!running.add(job.getJobKey())) {
             throw new BizException("system.error.jobRunning", Messages.get(handler.name()));
         }
+        try {
+            String token = lease.acquire(job.getId(), slot);
+            if (token == null) {
+                if (slot != null) return null;
+                throw new BizException("system.error.jobRunning", Messages.get(handler.name()));
+            }
+            try {
+                return invoke(job, trigger, userId, handler, token);
+            } finally {
+                lease.release(job.getId(), token);
+            }
+        } finally {
+            running.remove(job.getJobKey());
+        }
+    }
+
+    private SysJobLog invoke(SysJob job, JobTrigger trigger, Long userId, JobHandler handler, String token) {
         SysJobLog entry = new SysJobLog();
         entry.setJobKey(job.getJobKey());
         entry.setTriggerType(trigger);
@@ -188,8 +212,6 @@ public class SysJobService {
             log.warn("定时任务 {} 执行失败", job.getJobKey(), e);
             entry.setStatus(JobRunStatus.FAILED);
             entry.setMessage(truncate(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
-        } finally {
-            running.remove(job.getJobKey());
         }
         entry.setCostMs(System.currentTimeMillis() - start);
         logMapper.insert(entry);
@@ -197,6 +219,7 @@ public class SysJobService {
                 .set(SysJob::getLastRunTime, entry.getStartTime())
                 .set(SysJob::getLastStatus, entry.getStatus())
                 .set(SysJob::getLastMessage, entry.getMessage())
+                .apply("claim_token = {0}", token)
                 .eq(SysJob::getId, job.getId()));
         return entry;
     }

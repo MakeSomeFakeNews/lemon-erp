@@ -17,7 +17,7 @@
     <delete id="clearSales">DELETE FROM bi_fact_sales WHERE id &gt; 0</delete>
 
     <select id="selectSales" resultType="java.util.Map">
-        SELECT d.biz_date AS biz_date, YEAR(d.biz_date) * 100 + MONTH(d.biz_date) AS period, d.doc_no AS doc_no,
+        SELECT i.id AS source_line_id, d.biz_date AS biz_date, YEAR(d.biz_date) * 100 + MONTH(d.biz_date) AS period, d.doc_no AS doc_no,
                d.partner_id AS customer_id, x.owner_id AS owner_id, i.material_id AS material_id, m.category AS category,
                COALESCE(i.warehouse_id, d.warehouse_id) AS warehouse_id, d.dept_id AS dept_id,
                CASE WHEN d.kind = 'SALES_OUT' THEN i.qty ELSE -i.qty END AS qty,
@@ -27,7 +27,8 @@
         JOIN scm_trade_doc_item i ON i.doc_id = d.id
         JOIN wms_material m ON m.id = i.material_id
         LEFT JOIN crm_customer x ON x.customer_id = d.partner_id
-        WHERE d.kind IN ('SALES_OUT', 'SALES_RETURN')
+        WHERE d.kind IN ('SALES_OUT', 'SALES_RETURN') AND i.id &gt; #{afterId}
+        ORDER BY i.id LIMIT #{pageSize}
     </select>
 
     <!-- 成本与毛利分两步更新：MySQL 按顺序计算 SET，毛利需要用更新后的成本 -->
@@ -42,14 +43,15 @@
     <delete id="clearPurchase">DELETE FROM bi_fact_purchase WHERE id &gt; 0</delete>
 
     <select id="selectPurchase" resultType="java.util.Map">
-        SELECT d.biz_date AS biz_date, YEAR(d.biz_date) * 100 + MONTH(d.biz_date) AS period, d.doc_no AS doc_no,
+        SELECT i.id AS source_line_id, d.biz_date AS biz_date, YEAR(d.biz_date) * 100 + MONTH(d.biz_date) AS period, d.doc_no AS doc_no,
                d.partner_id AS supplier_id, i.material_id AS material_id, m.category AS category, COALESCE(i.warehouse_id, d.warehouse_id) AS warehouse_id,
                CASE WHEN d.kind = 'PURCHASE_IN' THEN i.qty ELSE -i.qty END AS qty,
                CASE WHEN d.kind = 'PURCHASE_IN' THEN i.amount - i.tax_amount ELSE i.tax_amount - i.amount END AS amount
         FROM scm_trade_doc d
         JOIN scm_trade_doc_item i ON i.doc_id = d.id
         JOIN wms_material m ON m.id = i.material_id
-        WHERE d.kind IN ('PURCHASE_IN', 'PURCHASE_RETURN')
+        WHERE d.kind IN ('PURCHASE_IN', 'PURCHASE_RETURN') AND i.id &gt; #{afterId}
+        ORDER BY i.id LIMIT #{pageSize}
     </select>
 
     <delete id="clearInventory">DELETE FROM bi_fact_inventory WHERE snap_date = #{today}</delete>

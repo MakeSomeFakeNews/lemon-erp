@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.fin.service;
 
+import com.lemon.erp.framework.data.BusinessRowLocks;
 import com.lemon.erp.framework.finance.BaseCurrencyProvider;
 import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.framework.data.Sort;
@@ -427,7 +428,7 @@ public class FinBillService {
     @Transactional
     public int generateVouchers(List<Long> ids) {
         int count = 0;
-        for (FinBill bill : billMapper.selectByIds(ids)) {
+        for (FinBill bill : BusinessRowLocks.lockRows(billMapper, ids)) {
             if (bill.getVoucherId() != null || bill.zeroAmount()) {
                 continue;
             }
@@ -436,7 +437,10 @@ public class FinBillService {
             }
             Long voucherId = voucherService.createGenerated(bill.getBillDate(),
                     bill.getKind().voucherSource(), bill.getBillNo(), lines(bill));
-            billMapper.update(Wrappers.<FinBill>lambdaUpdate().set(FinBill::getVoucherId, voucherId).eq(FinBill::getId, bill.getId()));
+            if (billMapper.update(Wrappers.<FinBill>lambdaUpdate().set(FinBill::getVoucherId, voucherId).eq(FinBill::getId, bill.getId())
+                    .isNull(FinBill::getVoucherId)) != 1) {
+                throw new BizException("来源单据已变更，请刷新后重新制证");
+            }
             count++;
         }
         return count;

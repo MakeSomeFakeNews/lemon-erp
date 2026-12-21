@@ -78,6 +78,14 @@ public class BiEtlService {
         if (!running.add(tenantId)) {
             throw new BizException("bi.error.dataSyncRunningTryAgainLater");
         }
+        try {
+            return executeSync(trigger);
+        } finally {
+            running.remove(tenantId);
+        }
+    }
+
+    private BiEtlLog executeSync(EtlTrigger trigger) {
         BiEtlLog entry = new BiEtlLog();
         entry.setTriggerType(trigger);
         entry.setStartTime(LocalDateTime.now());
@@ -96,9 +104,14 @@ public class BiEtlService {
         } finally {
             entry.setEndTime(LocalDateTime.now());
             if (entry.getId() != null) {
-                logMapper.updateById(entry);
+                try {
+                    if (logMapper.updateById(entry) != 1) throw new IllegalStateException("同步日志已变更");
+                } catch (RuntimeException logFailure) {
+                    log.error("无法更新同步日志，批次 {}，实际状态 {}",entry.getId(),entry.getStatus(),logFailure);
+                    if (entry.getStatus() == EtlStatus.SUCCESS)
+                        throw new BizException("数据已同步，但批次日志更新失败，请核对批次 " + entry.getId());
+                }
             }
-            running.remove(tenantId);
         }
         if (entry.getStatus() == EtlStatus.FAILED) {
             throw new BizException("bi.error.dataSyncFailed", entry.getMessage());
@@ -131,11 +144,11 @@ public class BiEtlService {
         LocalDate today = LocalDate.now();
         Map<String, Integer> counts = new LinkedHashMap<>();
         etlMapper.clearSales();
-        counts.put("sales", write(SALES, etlMapper.selectSales(), Map.of()));
+        counts.put("sales", writeTrade(SALES));
         etlMapper.costSales();
         etlMapper.profitSales();
         etlMapper.clearPurchase();
-        counts.put("purchase", write(PURCHASE, etlMapper.selectPurchase(), Map.of()));
+        counts.put("purchase", writeTrade(PURCHASE));
         etlMapper.clearInventory(today);
         counts.put("inventory", write(INVENTORY, etlMapper.selectInventory(),
                 Map.of("snap_date", today, "period", today.getYear() * 100 + today.getMonthValue(), "amount", 0)));
@@ -167,13 +180,28 @@ public class BiEtlService {
      * @return 写入行数
      */
     private int write(Fact fact, List<Map<String, Object>> rows, Map<String, Object> fixed) {
-        List<List<Object>> values = rows.stream()
+        for (int from = 0; from < rows.size(); from += BATCH_SIZE) {
+            List<List<Object>> values = rows.subList(from, Math.min(from + BATCH_SIZE, rows.size())).stream()
                 .map(row -> fact.columns().stream().map(c -> fixed.containsKey(c) ? fixed.get(c) : row.get(c)).toList())
                 .toList();
-        for (int from = 0; from < values.size(); from += BATCH_SIZE) {
-            etlMapper.insertFacts(fact.table(), fact.columns(), values.subList(from, Math.min(from + BATCH_SIZE, values.size())));
+            etlMapper.insertFacts(fact.table(), fact.columns(), values);
         }
-        return values.size();
+        return rows.size();
+    }
+
+    // 同一事务按明细主键翻页，不把全部购销流水及其转换副本同时保存在堆中。
+    private int writeTrade(Fact fact) {
+        int count = 0;
+        long cursor = 0;
+        while (true) {
+            var rows = fact == SALES ? etlMapper.selectSales(cursor,BATCH_SIZE)
+                    : etlMapper.selectPurchase(cursor,BATCH_SIZE);
+            count += write(fact,rows,Map.of());
+            if (rows.size() < BATCH_SIZE) return count;
+            long next = ((Number)rows.get(rows.size()-1).get("source_line_id")).longValue();
+            if (next <= cursor) throw new IllegalStateException("购销流水分页未推进");
+            cursor = next;
+        }
     }
 
     private static String format(Map<String, Integer> counts) {

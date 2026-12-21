@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.hr.service;
 
+import com.lemon.erp.framework.data.BusinessRowLocks;
 import com.lemon.erp.modules.hr.dto.PayrollDeptSummary;
 import com.lemon.erp.modules.fin.service.FinAccountRuleService;
 import com.lemon.erp.modules.fin.model.AccountRole;
@@ -207,7 +208,14 @@ public class HrPayrollService {
         if (item == null) {
             throw new BizException("hr.error.payrollLineDoesNotExist");
         }
-        getWithStatus(item.getPayrollId(), PayrollStatus.DRAFT);
+        Long payrollId = item.getPayrollId();
+        getWithStatus(payrollId, PayrollStatus.DRAFT);
+        item = BusinessRowLocks.lockRow(itemMapper, itemId);
+        if (item == null || !payrollId.equals(item.getPayrollId())
+                || Decimals.nz(item.getOtherBonus()).compareTo(Decimals.nz(req.previousBonus())) != 0
+                || Decimals.nz(item.getOtherDeduct()).compareTo(Decimals.nz(req.previousDeduct())) != 0
+                || !java.util.Objects.equals(item.getRemark(), req.previousRemark()))
+            throw new BizException("工资明细已变更，请刷新后重新调整");
         BigDecimal bonus = Decimals.nz(req.otherBonus());
         BigDecimal deduct = Decimals.nz(req.otherDeduct());
         BigDecimal gross = item.getGrossPay().subtract(item.getOtherBonus()).add(bonus);
@@ -469,7 +477,7 @@ public class HrPayrollService {
     }
 
     private HrPayroll getWithStatus(Long id, PayrollStatus status) {
-        HrPayroll p = payrollMapper.selectById(id);
+        HrPayroll p = BusinessRowLocks.lockRow(payrollMapper, id);
         if (p == null) {
             throw new BizException("hr.error.payrollDoesNotExist");
         }

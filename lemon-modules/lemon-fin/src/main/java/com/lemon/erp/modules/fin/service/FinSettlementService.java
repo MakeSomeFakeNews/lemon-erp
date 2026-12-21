@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.fin.service;
 
+import com.lemon.erp.framework.data.BusinessRowLocks;
 import com.lemon.erp.framework.finance.BaseCurrencyProvider;
 import com.lemon.erp.modules.fin.model.AccountRole;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -681,7 +682,7 @@ public class FinSettlementService {
     @Transactional
     public int generateVouchers(List<Long> ids) {
         int count = 0;
-        for (FinSettlement s : settlementMapper.selectByIds(ids)) {
+        for (FinSettlement s : BusinessRowLocks.lockRows(settlementMapper, ids)) {
             // 审批中、已拒绝的付款不生成凭证
             if (s.getVoucherId() != null || s.getStatus() != ApproveStatus.APPROVED) {
                 continue;
@@ -731,7 +732,10 @@ public class FinSettlementService {
             }
             Long voucherId = voucherService.createGenerated(s.getSettleDate(), receipt ? VoucherSource.RECEIPT : VoucherSource.PAYMENT,
                     s.getSettleNo(), lines);
-            settlementMapper.update(Wrappers.<FinSettlement>lambdaUpdate().set(FinSettlement::getVoucherId, voucherId).eq(FinSettlement::getId, s.getId()));
+            if (settlementMapper.update(Wrappers.<FinSettlement>lambdaUpdate().set(FinSettlement::getVoucherId, voucherId).eq(FinSettlement::getId, s.getId())
+                    .isNull(FinSettlement::getVoucherId)) != 1) {
+                throw new BizException("来源单据已变更，请刷新后重新制证");
+            }
             if (!applies.isEmpty()) {
                 applyMapper.update(Wrappers.<FinAdvanceApply>lambdaUpdate().set(FinAdvanceApply::getVoucherId, voucherId)
                         .eq(FinAdvanceApply::getSettlementId, s.getId()));

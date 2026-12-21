@@ -58,6 +58,8 @@ public class MesMrpResult extends BaseEntity {
 
     private String releaseNo;
 
+    private Integer revision;
+
     @TableField(exist = false)
     private String materialCode;
 

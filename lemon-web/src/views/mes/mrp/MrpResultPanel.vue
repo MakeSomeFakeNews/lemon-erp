@@ -25,6 +25,7 @@
         </div>
       </div>
 
+      <div class="sub-text">建议量用于本次下达。原料按整次运算备料，调小生产批量不会削减全单毛需求。重新运算将作废此前未下达的建议。</div>
       <div class="filters">
         <a-segmented v-model:value="status" :options="statusOptions" />
         <a-segmented v-model:value="supplyType" :options="typeOptions" />
@@ -174,13 +175,15 @@ const selectedBreakdown = computed(() => {
 
 const releasing = ref(false)
 function release() {
+  const resultIds = [...selected.value]
+  const revisions = Object.fromEntries(results.value.filter(r => resultIds.includes(r.id)).map(r => [r.id, r.revision]))
   Modal.confirm({
     title: t('mes.mrp.releaseConfirm', { n: selected.value.length }),
     content: t('mes.mrp.releaseContent'),
     async onOk() {
       releasing.value = true
       try {
-        const nos = await releaseMrp({ resultIds: selected.value, warehouseId: warehouseId.value })
+        const nos = await releaseMrp({ resultIds, revisions, warehouseId: warehouseId.value })
         message.success(t('mes.mrp.generated', { nos: nos.join(t('mes.workCenter.sep')) }))
         selected.value = []
         refresh()
