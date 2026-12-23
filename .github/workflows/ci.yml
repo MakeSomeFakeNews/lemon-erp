@@ -25,6 +25,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root
+          MYSQL_DATABASE: lemon_erp
+          MYSQL_USER: lemon
+          MYSQL_PASSWORD: ci-lemon
+        ports:
+          - 13306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval 5s --health-timeout 5s --health-retries 20
       postgres:
         image: postgres:17-alpine
         env:
@@ -53,7 +65,15 @@ jobs:
         run: |
           python3 scripts/generate_postgresql.py > sql/init-postgresql.sql
           psql -X -h 127.0.0.1 -U postgres -d lemon_erp -f docker/postgresql-init.sql > /dev/null
-          python3 scripts/check_postgresql.py
+          python3 scripts/check_database.py
+      - name: MySQL 空库初始化与启动检查
+        env:
+          DB_URL: jdbc:mysql://127.0.0.1:13306/lemon_erp?serverTimezone=Asia/Shanghai&nullCatalogMeansCurrent=true&allowPublicKeyRetrieval=true&useSSL=false
+          DB_USERNAME: lemon
+          DB_PASSWORD: ci-lemon
+        run: |
+          MYSQL_PWD="$DB_PASSWORD" mysql -h 127.0.0.1 -P 13306 -u "$DB_USERNAME" lemon_erp < sql/init.sql
+          python3 scripts/check_database.py
       - name: 后端多语言检查
         run: python3 scripts/check_i18n.py
 

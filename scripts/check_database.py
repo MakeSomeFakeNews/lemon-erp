@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""在本机新初始化的 PostgreSQL 测试库验证打包后的应用，依赖 DB_URL、DB_USERNAME、DB_PASSWORD。"""
+"""在本机新初始化的 PostgreSQL 或 MySQL 测试库验证打包后的应用，依赖 DB_URL、DB_USERNAME、DB_PASSWORD。"""
 import json
 import os
+import re
 import socket
 import subprocess
 import tempfile
@@ -13,8 +14,10 @@ JAR = Path(__file__).resolve().parents[1] / "lemon-admin/build/libs/lemon-erp.ja
 
 
 def check():
-    if not os.environ["DB_URL"].startswith(("jdbc:postgresql://127.0.0.1:", "jdbc:postgresql://localhost:")):
-        raise ValueError("仅对本机 PostgreSQL 临时测试库运行")
+    match = re.fullmatch(r"jdbc:(postgresql|mysql)://(?:127[.]0[.]0[.]1|localhost):[0-9]+/[\w-]+(?:[?].*)?", os.environ["DB_URL"])
+    if not match:
+        raise ValueError("仅对本机 PostgreSQL 或 MySQL 临时测试库运行")
+    engine = match.group(1)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -53,11 +56,11 @@ def check():
             })["token"]
             if not request("/auth/menus", token):
                 raise RuntimeError("初始菜单为空")
-            for path in ("/workflow/model", "/wms/material", "/scm/sales/order"):
+            for path in ("/workflow/model", "/wms/material", "/scm/sales/order", "/scm/delivery", "/scm/shipment"):
                 page = request(path + "?current=1&size=2", token)
                 if not isinstance(page["records"], list) or len(page["records"]) > 2:
                     raise RuntimeError(f"{path} 分页异常")
-            print("PostgreSQL 启动、登录、租户菜单和分页检查通过")
+            print(f"{engine} 启动、登录、租户菜单和分页检查通过")
         finally:
             proc.terminate()
             try:
