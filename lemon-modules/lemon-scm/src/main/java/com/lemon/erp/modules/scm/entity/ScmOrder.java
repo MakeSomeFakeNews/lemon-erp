@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.lemon.erp.common.base.BaseEntity;
+import com.lemon.erp.modules.scm.model.FreightSettle;
 import com.lemon.erp.modules.scm.model.OrderKind;
 import com.lemon.erp.modules.scm.model.OrderSource;
 import com.lemon.erp.modules.scm.model.OrderStatus;
@@ -88,6 +89,9 @@ public class ScmOrder extends BaseEntity {
 
     /** 发票类型（业务字典 scm_invoice_kind，可空）：明细未填写税率时取它的税率，出入库单显示订单的发票类型 */
     private String invoiceKind;
+
+    /** 销售出库的默认运费结算方式。每次出库单独登记金额和付款账户 */
+    private FreightSettle freightSettle;
 
     /** 关闭时的尾差调整合计（订单币种）：部分出入库的行按 行金额 × 已出入库数量 / 订单数量 调整，生成应收 / 应付调整单 */
     private BigDecimal closeAdjust;

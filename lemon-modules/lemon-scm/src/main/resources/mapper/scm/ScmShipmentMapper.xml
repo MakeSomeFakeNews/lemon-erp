@@ -27,6 +27,10 @@
         ORDER BY s.id DESC
     </select>
 
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.scm.entity.ScmShipment">
+        SELECT * FROM scm_shipment WHERE id = #{id} FOR UPDATE
+    </select>
+
     <select id="selectDetail" resultType="com.lemon.erp.modules.scm.entity.ScmShipment">
         <include refid="viewSelect"/>
         WHERE s.id = #{id}

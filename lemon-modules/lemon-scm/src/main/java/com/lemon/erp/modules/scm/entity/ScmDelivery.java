@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.lemon.erp.common.base.BaseEntity;
 import com.lemon.erp.modules.scm.model.DeliveryStatus;
+import com.lemon.erp.modules.scm.model.FreightSettle;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -54,6 +55,9 @@ public class ScmDelivery extends BaseEntity {
 
     @TableField(exist = false)
     private String orderNo;
+
+    @TableField(exist = false)
+    private FreightSettle freightSettle;
     @TableField(exist = false)
     private String customerName;
     @TableField(exist = false)

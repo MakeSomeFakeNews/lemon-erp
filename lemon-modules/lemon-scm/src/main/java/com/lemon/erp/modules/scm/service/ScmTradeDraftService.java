@@ -224,7 +224,8 @@ public class ScmTradeDraftService {
                     .collect(Collectors.toMap(ScmOrderItem::getId, Function.identity()));
         }
         // 运费按单据种类规范（承运商、付款账户是否必填在审核时校验）
-        ScmTradeDocService.Freight freight = ScmTradeDocService.normalizeFreight(kind, req);
+        var preference = ScmTradeDocService.salesFreightSettle(kind, req, order);
+        ScmTradeDocService.Freight freight = ScmTradeDocService.normalizeFreight(kind, req, preference);
         if (req.orderDiscount() != null) {
             if (direct) {
                 throw new BizException("scm.error.orderDiscountNeedsOrder");
@@ -298,7 +299,7 @@ public class ScmTradeDraftService {
         draft.setFreight(freight != null ? Decimals.money(req.freight()) : BigDecimal.ZERO);
         draft.setFreightBearer(freight == null ? null : freight.bearer());
         draft.setCarrierSupplierId(freight == null ? null : freight.carrierId());
-        draft.setFreightSettle(freight == null ? null : freight.settle());
+        draft.setFreightSettle(freight == null ? preference : freight.settle());
         draft.setFreightAccountId(freight == null ? null : freight.accountId());
         draft.setTotalQty(Decimals.sum(items, ScmTradeDraftItem::getQty));
         BigDecimal total = wholeDiscount != null ? amount.subtract(wholeDiscount) : draft.getOrderDiscount() != null ? estimateWithOrderDiscount(items, orderItems, draft.getOrderDiscount()) : amount;

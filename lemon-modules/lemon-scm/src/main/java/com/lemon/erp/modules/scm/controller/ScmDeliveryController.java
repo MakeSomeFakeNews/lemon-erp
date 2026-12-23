@@ -5,6 +5,7 @@ import com.lemon.erp.common.result.R;
 import com.lemon.erp.framework.log.OperLog;
 import com.lemon.erp.framework.log.OperType;
 import com.lemon.erp.modules.scm.dto.DeliveryRequest;
+import com.lemon.erp.modules.scm.dto.DeliveryShipRequest;
 import com.lemon.erp.modules.scm.dto.PickRequest;
 import com.lemon.erp.modules.scm.entity.ScmDelivery;
 import com.lemon.erp.modules.scm.model.DeliveryStatus;
@@ -83,8 +84,10 @@ public class ScmDeliveryController {
     @PostMapping("/{id}/ship")
     @PreAuthorize("@ss.hasPerm('scm:salesOut:add')")
     @OperLog(title = "发货通知出库", type = OperType.INSERT) // i18n-ignore
-    public R<Long> ship(@PathVariable Long id, @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate bizDate) {
-        return R.ok(deliveryService.ship(id, bizDate));
+    public R<Long> ship(@PathVariable Long id,
+                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate bizDate,
+                        @Valid @RequestBody(required = false) DeliveryShipRequest req) {
+        return R.ok(deliveryService.ship(id, bizDate, req == null ? DeliveryShipRequest.EMPTY : req));
     }
 
     /** 装箱：箱列表（含箱内物料） */

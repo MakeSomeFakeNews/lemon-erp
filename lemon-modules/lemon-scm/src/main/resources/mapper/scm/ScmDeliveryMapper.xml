@@ -4,6 +4,7 @@
 
     <sql id="viewSelect">
         SELECT d.*, o.order_no, c.name AS customer_name, w.name AS warehouse_name, t.doc_no AS trade_doc_no,
+               COALESCE(t.freight_settle, o.freight_settle) AS freight_settle,
                u.nickname AS create_by_name, pu.nickname AS pick_by_name, wv.wave_no,
                (SELECT SUM(i.qty) FROM scm_delivery_item i WHERE i.delivery_id = d.id) AS total_qty
         FROM scm_delivery d

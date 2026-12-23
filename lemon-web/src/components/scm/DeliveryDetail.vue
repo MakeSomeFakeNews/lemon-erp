@@ -29,6 +29,9 @@
           </a-descriptions-item>
           <a-descriptions-item :label="$t('scm.delivery.customer')">{{ detail.customerName || '-' }}</a-descriptions-item>
           <a-descriptions-item :label="$t('scm.delivery.shipWarehouse')">{{ detail.warehouseName || '-' }}</a-descriptions-item>
+          <a-descriptions-item v-if="detail.freightSettle" :label="$t('scm.freight.settle')">
+            <DictTag type="scm_freight_settle" :value="detail.freightSettle" />
+          </a-descriptions-item>
           <a-descriptions-item :label="$t('scm.delivery.shipDate')">{{ detail.shipDate || '-' }}</a-descriptions-item>
           <a-descriptions-item :label="$t('scm.delivery.prepared')">{{ detail.createByName || '-' }} {{ detail.createTime }}</a-descriptions-item>
           <a-descriptions-item v-if="detail.pickTime" :label="$t('scm.delivery.picked')">{{ detail.pickByName || '-' }} {{ detail.pickTime }}</a-descriptions-item>
@@ -156,14 +159,7 @@
       </div>
     </template>
 
-    <a-modal v-model:open="shipOpen" :title="$t('scm.delivery.ship')" :confirm-loading="shipping" @ok="submitShip">
-      <p>{{ $t('scm.delivery.shipTip') }}</p>
-      <a-form layout="vertical">
-        <a-form-item :label="$t('scm.delivery.bizDate')" required>
-          <a-date-picker v-model:value="bizDate" value-format="YYYY-MM-DD" class="full" />
-        </a-form-item>
-      </a-form>
-    </a-modal>
+    <DeliveryShipModal ref="shipModal" @shipped="onShipped" />
   </SubPage>
 </template>
 
@@ -186,12 +182,13 @@ import {
 import DictTag from '@/components/DictTag.vue'
 import SerialInput from '@/components/wms/SerialInput.vue'
 import DeliveryPacking from './DeliveryPacking.vue'
+import DeliveryShipModal from './DeliveryShipModal.vue'
 import DocNotePanel from './DocNotePanel.vue'
 import HoldShipmentAlert from './HoldShipmentAlert.vue'
 import StockSlotSelect from './StockSlotSelect.vue'
-import { cancelDelivery, getDelivery, pickDelivery, shipDelivery, suggestDelivery } from '@/api/scm/planning'
+import { cancelDelivery, getDelivery, pickDelivery, suggestDelivery } from '@/api/scm/planning'
 import { useUserStore } from '@/store/user'
-import { expiryStatus, formatQty, locationText, rowKey, splitSerials, today } from '@/components/wms/wms'
+import { expiryStatus, formatQty, locationText, rowKey, splitSerials } from '@/components/wms/wms'
 import { qty4 } from './scm'
 import { printDocs } from '@/utils/print'
 import { useI18n } from 'vue-i18n'
@@ -355,27 +352,17 @@ async function submitPick() {
 }
 
 // ---------------------------------------------------------------- 出库
-const shipOpen = ref(false)
-const shipping = ref(false)
-const bizDate = ref(today())
-async function submitShip() {
-  if (!bizDate.value) return message.warning(t('scm.delivery.selectBizDate'))
-  shipping.value = true
-  try {
-    const docId = await shipDelivery(props.deliveryId, bizDate.value)
-    shipOpen.value = false
-    await load()
-    emit('changed')
-    Modal.confirm({
-      title: t('scm.delivery.shipped'),
-      content: t('scm.delivery.shippedContent'),
-      okText: t('scm.delivery.viewOutDoc'),
-      cancelText: t('common.action.close'),
-      onOk: () => toTradeDoc(docId)
-    })
-  } finally {
-    shipping.value = false
-  }
+const shipModal = ref()
+async function onShipped(docId) {
+  await load()
+  emit('changed')
+  Modal.confirm({
+    title: t('scm.delivery.shipped'),
+    content: t('scm.delivery.shippedContent'),
+    okText: t('scm.delivery.viewOutDoc'),
+    cancelText: t('common.action.close'),
+    onOk: () => toTradeDoc(docId)
+  })
 }
 
 const toOrder = () => router.push({ path: '/scm/sales', query: { id: detail.value.orderId } })
@@ -430,10 +417,7 @@ const actions = computed(() => {
       label: t('scm.delivery.ship'),
       icon: ExportOutlined,
       primary: true,
-      run: () => {
-        bizDate.value = today()
-        shipOpen.value = true
-      }
+      run: () => shipModal.value.open(d)
     })
   }
   return list

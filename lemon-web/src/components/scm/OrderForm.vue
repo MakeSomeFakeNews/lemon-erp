@@ -70,6 +70,11 @@
             <InvoiceKindSelect v-model:value="form.invoiceKind" @change="onInvoiceKindChange" />
           </a-form-item>
         </a-col>
+        <a-col v-if="kind === 'sales'" :xs="24" :sm="12" :lg="8">
+          <a-form-item :label="$t('scm.freight.defaultSettle')" name="freightSettle" :tooltip="$t('scm.freight.defaultSettleTip')">
+            <a-select v-model:value="form.freightSettle" :options="toOptions(dict.scm_freight_settle)" allow-clear :placeholder="$t('scm.trade.optional')" />
+          </a-form-item>
+        </a-col>
         <a-col v-if="kind === 'sales' && (rebateBalance > 0 || form.rebateAmount)" :xs="24" :sm="12" :lg="8">
           <a-form-item :label="$t('scm.orderForm.rebate')" name="rebateAmount" :extra="$t('scm.orderForm.rebateExtra', { amount: formatMoney(rebateBalance) })">
             <a-input-number v-model:value="form.rebateAmount" :min="0" :max="rebateBalance" :precision="2" :prefix="baseMoney.symbol" class="full" />
@@ -239,6 +244,8 @@ import { baseMoney } from '@/utils/baseCurrency'
 import { computed, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
+import { useDict } from '@/composables/useDict'
+import { toOptions } from '@/utils/dict'
 import { DeleteOutlined, HistoryOutlined, PlusOutlined, TableOutlined } from '@ant-design/icons-vue'
 import VariantMatrixModal from '@/components/wms/VariantMatrixModal.vue'
 import FormDrawer from '@/components/FormDrawer.vue'
@@ -293,6 +300,7 @@ const props = defineProps({
 const emit = defineEmits(['success'])
 
 const { t } = useI18n()
+const dict = useDict('scm_freight_settle')
 const conf = computed(() => ORDER_KINDS[props.kind])
 
 const columns = [
@@ -328,6 +336,7 @@ const emptyForm = () => ({
   rebateAmount: undefined,
   wholeDiscount: undefined,
   invoiceKind: undefined,
+  freightSettle: undefined,
   remark: '',
   items: []
 })
@@ -449,6 +458,7 @@ const drawer = useFormDrawer(
         rebateAmount: Number(order.rebateAmount) || undefined,
         wholeDiscount: Number(order.wholeDiscount) || undefined,
         invoiceKind: order.invoiceKind || undefined,
+        freightSettle: order.freightSettle || undefined,
         items
       }
     },
@@ -482,6 +492,7 @@ const drawer = useFormDrawer(
       rebateAmount: props.kind === 'sales' && f.rebateAmount ? f.rebateAmount : null,
       wholeDiscount: f.wholeDiscount || null,
       invoiceKind: f.invoiceKind || null,
+      freightSettle: props.kind === 'sales' ? f.freightSettle || null : null,
       remark: f.remark,
       items: f.items.map((i) => ({
         materialId: i.materialId,

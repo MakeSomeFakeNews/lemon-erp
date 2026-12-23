@@ -5,10 +5,12 @@ import com.lemon.erp.modules.fin.model.AccountRole;
 import com.lemon.erp.modules.fin.model.BillKind;
 import com.lemon.erp.modules.fin.model.BillSource;
 import com.lemon.erp.modules.fin.model.IoCategoryCode;
+import com.lemon.erp.modules.scm.event.ShipmentShippedEvent;
 import com.lemon.erp.modules.scm.event.TradeFreightEvent;
 import com.lemon.erp.modules.scm.model.FreightBearer;
 import com.lemon.erp.modules.scm.model.FreightSettle;
 import com.lemon.erp.modules.scm.model.TradeKind;
+import com.lemon.erp.modules.scm.service.ScmShipmentService;
 import com.lemon.erp.modules.scm.service.ScmTradeDocService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
@@ -34,6 +36,20 @@ public class FinFreightService {
     private final FinBillService billService;
     private final FinIoService ioService;
     private final ScmTradeDocService tradeDocService;
+    private final ScmShipmentService shipmentService;
+
+    /** 发运阶段才登记的现结运费。客户代垫应收仍由 FinBillService 在同一事务生成。 */
+    @EventListener
+    public void onShipmentCashFreight(ShipmentShippedEvent e) {
+        if (e.settle() != FreightSettle.CASH) {
+            return;
+        }
+        boolean company = e.bearer() == FreightBearer.COMPANY;
+        String remark = "发运单 " + e.shipNo() + (company ? " 运费" : " 代垫运费"); // i18n-ignore
+        Long ioId = ioService.createGenerated(company ? IoCategoryCode.SALES_FREIGHT : IoCategoryCode.FREIGHT_ADVANCE, e.shipDate(),
+                e.accountId(), e.carrierId(), e.deptId(), e.freight(), BillSource.SHIPMENT, e.shipmentId(), e.shipNo(), remark);
+        shipmentService.bindFreightIo(e.shipmentId(), ioId);
+    }
 
     @EventListener
     public void onTradeFreight(TradeFreightEvent e) {

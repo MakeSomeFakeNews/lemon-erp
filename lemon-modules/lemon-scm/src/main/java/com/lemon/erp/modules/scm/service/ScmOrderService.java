@@ -196,6 +196,7 @@ public class ScmOrderService {
         order.setVersion(1);
         order.setDeptId(user.deptId());
         if (kind == OrderKind.SALES) {
+            order.setFreightSettle(req.freightSettle());
             order.setSalesmanId(salesmanId != null ? salesmanId : assembler.salesmanOf(req.partnerId(), user.userId()));
         }
         assembler.fillHeader(order, req, items);
@@ -246,6 +247,7 @@ public class ScmOrderService {
         assembler.fillHeader(order, req, items);
         pricing.checkPriceLimit(kind, items, order.getExchangeRate());
         if (kind == OrderKind.SALES) {
+            order.setFreightSettle(req.freightSettle());
             // 修改草稿都按手工录入校验（与原来的限价一致）；没有改价权限时可以保留原单的单价（编辑时按原价录入）
             Map<Long, java.util.Set<BigDecimal>> keep = new java.util.HashMap<>();
             itemMapper.selectList(Wrappers.<ScmOrderItem>lambdaQuery().eq(ScmOrderItem::getOrderId, id)).forEach(i -> keep
@@ -268,6 +270,7 @@ public class ScmOrderService {
                 .set(ScmOrder::getExchangeRate, order.getExchangeRate())
                 .set(ScmOrder::getContractId, order.getContractId())
                 .set(ScmOrder::getInvoiceKind, order.getInvoiceKind())
+                .set(ScmOrder::getFreightSettle, order.getFreightSettle())
                 .set(applied != null, ScmOrder::getDiscountAmount, applied == null ? null : applied.discountAmount())
                 .set(applied != null, ScmOrder::getRebateAmount, ScmOrderPricingService.rebateOf(req))
                 .set(ScmOrder::getWholeDiscount, wholeDiscount)

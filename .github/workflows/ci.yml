@@ -65,7 +65,7 @@ jobs:
         run: |
           python3 scripts/generate_postgresql.py > sql/init-postgresql.sql
           psql -X -h 127.0.0.1 -U postgres -d lemon_erp -f docker/postgresql-init.sql > /dev/null
-          python3 scripts/check_database.py
+          python3 scripts/check_database.py --delivery
       - name: MySQL 空库初始化与启动检查
         env:
           DB_URL: jdbc:mysql://127.0.0.1:13306/lemon_erp?serverTimezone=Asia/Shanghai&nullCatalogMeansCurrent=true&allowPublicKeyRetrieval=true&useSSL=false
@@ -73,7 +73,7 @@ jobs:
           DB_PASSWORD: ci-lemon
         run: |
           MYSQL_PWD="$DB_PASSWORD" mysql -h 127.0.0.1 -P 13306 -u "$DB_USERNAME" lemon_erp < sql/init.sql
-          python3 scripts/check_database.py
+          python3 scripts/check_database.py --delivery
       - name: 后端多语言检查
         run: python3 scripts/check_i18n.py
 

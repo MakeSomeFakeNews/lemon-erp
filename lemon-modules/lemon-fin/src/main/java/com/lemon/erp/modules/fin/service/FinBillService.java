@@ -41,6 +41,7 @@ import com.lemon.erp.modules.scm.event.ShipmentShippedEvent;
 import com.lemon.erp.modules.scm.model.ShipmentStatus;
 import com.lemon.erp.modules.scm.event.TradeDocConfirmedEvent;
 import com.lemon.erp.modules.scm.model.FreightBearer;
+import com.lemon.erp.modules.scm.model.FreightSettle;
 import com.lemon.erp.modules.scm.model.OrderKind;
 import com.lemon.erp.modules.scm.model.TradeKind;
 import com.lemon.erp.modules.scm.service.ScmCustomerService;
@@ -289,14 +290,14 @@ public class FinBillService {
     /**
      * 发运单发货，与发货在同一事务：
      * <ul>
-     *   <li>指定了承运商时生成承运商应付单：本公司承担 借 销售运费 / 贷 应付账款；客户承担 借 代垫运费 / 贷 应付账款</li>
+     *   <li>非现结且指定了承运商时生成承运商应付单：本公司承担 借 销售运费 / 贷 应付账款；客户承担 借 代垫运费 / 贷 应付账款</li>
      *   <li>客户承担（代垫）时生成客户的代垫运费应收单（来源 SHIPMENT，不含税额）：借 应收账款 / 贷 代垫运费，不是销售收入，不影响毛利</li>
      * </ul>
      */
     @EventListener
     public void onShipmentShipped(ShipmentShippedEvent e) {
         boolean customer = e.bearer() == FreightBearer.CUSTOMER;
-        if (e.carrierId() != null) {
+        if (e.settle() != FreightSettle.CASH && e.carrierId() != null) {
             FinBill bill = newBill(BillKind.AP, e.carrierId(), BillSource.SHIPMENT, e.shipmentId(), e.shipNo(), e.shipDate(),
                     e.shipDate().plusDays(paymentDays(BillKind.AP, e.carrierId())), e.freight(), BigDecimal.ZERO);
             bill.setExpenseAccountId(accountRules.accountId(customer ? AccountRole.FREIGHT_ADVANCE : AccountRole.SALES_FREIGHT));

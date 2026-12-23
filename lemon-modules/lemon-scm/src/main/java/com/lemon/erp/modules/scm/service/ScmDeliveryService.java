@@ -11,6 +11,7 @@ import com.lemon.erp.framework.security.datascope.DataPermission;
 import com.lemon.erp.framework.security.datascope.DataPermissionRule;
 import com.lemon.erp.framework.security.datascope.DataScopes;
 import com.lemon.erp.modules.scm.dto.DeliveryRequest;
+import com.lemon.erp.modules.scm.dto.DeliveryShipRequest;
 import com.lemon.erp.modules.scm.dto.PickRequest;
 import com.lemon.erp.modules.scm.dto.TradeDocItemRequest;
 import com.lemon.erp.modules.scm.dto.TradeDocRequest;
@@ -171,7 +172,7 @@ public class ScmDeliveryService {
      * @return 销售出库单 ID
      */
     @Transactional
-    public Long ship(Long id, LocalDate bizDate) {
+    public Long ship(Long id, LocalDate bizDate, DeliveryShipRequest req) {
         ScmDelivery d = getStatus(id, DeliveryStatus.PICKED);
         Map<Long, ScmDeliveryItem> items = itemMapper.selectList(Wrappers.<ScmDeliveryItem>lambdaQuery().eq(ScmDeliveryItem::getDeliveryId, id))
                 .stream().collect(Collectors.toMap(ScmDeliveryItem::getId, Function.identity()));
@@ -181,9 +182,13 @@ public class ScmDeliveryService {
                         null, null, p.getQty(), p.getSerialNos(), null))
                 .toList();
         Long docId = tradeDocService.create(TradeKind.SALES_OUT, new TradeDocRequest(d.getOrderId(), d.getWarehouseId(),
-                bizDate == null ? LocalDate.now() : bizDate, "发货通知 " + d.getDeliveryNo(), null, lines)); // i18n-ignore
-        StatusTransitions.tryChange(deliveryMapper, ScmDelivery::getId, id, ScmDelivery::getStatus, DeliveryStatus.PICKED, DeliveryStatus.SHIPPED,
-                w -> w.set(ScmDelivery::getTradeDocId, docId));
+                bizDate == null ? LocalDate.now() : bizDate, "发货通知 " + d.getDeliveryNo(), null, lines, // i18n-ignore
+                null, null, null, req.freight(), req.freightBearer(), req.carrierSupplierId(), null, null,
+                req.freightSettle(), req.freightAccountId()));
+        if (!StatusTransitions.tryChange(deliveryMapper, ScmDelivery::getId, id, ScmDelivery::getStatus, DeliveryStatus.PICKED,
+                DeliveryStatus.SHIPPED, w -> w.set(ScmDelivery::getTradeDocId, docId))) {
+            throw new BizException("scm.error.deliveryNoticeStatusHasChangedRefresh");
+        }
         return docId;
     }
 

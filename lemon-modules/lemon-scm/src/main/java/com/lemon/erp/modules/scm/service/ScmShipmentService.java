@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
+import com.lemon.erp.common.i18n.Messages;
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.framework.data.StatusTransitions;
@@ -22,6 +23,7 @@ import com.lemon.erp.modules.scm.mapper.ScmShipmentMapper;
 import com.lemon.erp.modules.scm.mapper.ScmShipmentTrackMapper;
 import com.lemon.erp.modules.scm.mapper.ScmTradeDocMapper;
 import com.lemon.erp.modules.scm.model.FreightBearer;
+import com.lemon.erp.modules.scm.model.FreightSettle;
 import com.lemon.erp.modules.scm.model.ShipmentStatus;
 import com.lemon.erp.modules.scm.model.TradeKind;
 import com.lemon.erp.modules.wms.service.DocNoService;
@@ -62,6 +64,7 @@ public class ScmShipmentService {
     private final ScmTradeDocMapper tradeDocMapper;
     private final DocNoService docNoService;
     private final ScmTradeDocService tradeDocService;
+    private final ScmSupplierService supplierService;
     private final ApplicationEventPublisher eventPublisher;
 
     @DataPermission(table = "scm_shipment", deptColumn = "dept_id", userColumn = "create_by")
@@ -92,11 +95,9 @@ public class ScmShipmentService {
         shipment.setCustomerId(doc.getPartnerId());
         fill(shipment, req);
         if (hasFreight(doc)) {
-            // 运费已在出库单登记：带出出库单的运费，发运单上不能修改
-            shipment.setFreight(doc.getFreight());
-            shipment.setFreightBearer(doc.getFreightBearer());
-            shipment.setCarrierSupplierId(doc.getCarrierSupplierId());
+            copyFreight(shipment, doc);
         } else {
+            applySettlement(shipment, req, doc.getFreightSettle());
             checkFreight(shipment);
         }
         shipment.setStatus(PENDING);
@@ -107,26 +108,30 @@ public class ScmShipmentService {
     }
 
     /** 已签收的不能修改 */
+    @Transactional
     public void update(Long id, ShipmentRequest req) {
-        ScmShipment old = getAccessible(id);
+        ScmShipment old = lockForFreight(id);
         if (old.getStatus() == SIGNED) {
             throw new BizException("scm.error.shipmentHasSignedCannotModified");
         }
         ScmShipment shipment = new ScmShipment();
         fill(shipment, req);
-        if (freightOnDoc(old)) {
-            // 运费已在出库单登记：保持带出的运费不变
-            shipment.setFreight(old.getFreight());
-            shipment.setFreightBearer(old.getFreightBearer());
-            shipment.setCarrierSupplierId(old.getCarrierSupplierId());
-        }
-        boolean billed = old.getFreightBillId() != null || old.getFreightArBillId() != null || freightOnDoc(old);
-        if (!billed) {
-            checkFreight(shipment);
-        }
-        if (billed && (!Objects.equals(old.getCarrierSupplierId(), shipment.getCarrierSupplierId())
-                || compare(old.getFreight(), shipment.getFreight()) != 0 || old.getFreightBearer() != shipment.getFreightBearer())) {
-            throw new BizException("scm.error.freightPayableHasGeneratedFreightCarrier");
+        ScmTradeDoc doc = tradeDocMapper.selectById(old.getTradeDocId());
+        if (hasFreight(doc)) {
+            copyFreight(shipment, doc);
+        } else {
+            boolean billed = old.getFreightBillId() != null || old.getFreightArBillId() != null || old.getFreightIoId() != null;
+            applySettlement(shipment, req, old.getFreightSettle() != null ? old.getFreightSettle() : doc.getFreightSettle());
+            if (billed && (!Objects.equals(old.getCarrierSupplierId(), shipment.getCarrierSupplierId())
+                    || compare(old.getFreight(), shipment.getFreight()) != 0 || old.getFreightBearer() != shipment.getFreightBearer()
+                    || old.getFreightSettle() != shipment.getFreightSettle()
+                    || !Objects.equals(old.getFreightAccountId(), shipment.getFreightAccountId()))) {
+                throw new BizException(old.getFreightIoId() == null
+                        ? "scm.error.freightPayableHasGeneratedFreightCarrier" : "scm.error.freightExpenseLocked");
+            }
+            if (!billed) {
+                checkFreight(shipment);
+            }
         }
         if (old.getStatus().isInTransit()) {
             if (req.trackingNo() == null && Objects.equals(old.getCarrier(), shipment.getCarrier())) {
@@ -140,6 +145,8 @@ public class ScmShipmentService {
                 .set(ScmShipment::getTrackingNo, shipment.getTrackingNo())
                 .set(ScmShipment::getFreight, shipment.getFreight())
                 .set(ScmShipment::getFreightBearer, shipment.getFreightBearer())
+                .set(ScmShipment::getFreightSettle, shipment.getFreightSettle())
+                .set(ScmShipment::getFreightAccountId, shipment.getFreightAccountId())
                 .set(ScmShipment::getReceiver, shipment.getReceiver())
                 .set(ScmShipment::getPhone, shipment.getPhone())
                 .set(ScmShipment::getAddress, shipment.getAddress())
@@ -157,7 +164,7 @@ public class ScmShipmentService {
     /** 发货：待发运或异常 → 运输中，自提 / 自送可不填运单号。 */
     @Transactional
     public void ship(Long id, ShipmentActionRequest req) {
-        ScmShipment shipment = getAccessible(id);
+        ScmShipment shipment = lockForFreight(id);
         String trackingNo = StringUtils.hasText(req.trackingNo()) ? req.trackingNo().trim() : shipment.getTrackingNo();
         checkTrackingNo(shipment.getCarrier(), trackingNo);
         boolean onDoc = freightOnDoc(shipment);
@@ -173,12 +180,14 @@ public class ScmShipmentService {
             content += "，运单号 " + trackingNo; // i18n-ignore
         }
         addTrack(id, SHIPPED, StringUtils.hasText(req.content()) ? req.content().trim() : content);
-        // 首次发货：运费生成承运商应付单；客户承担的运费（代垫）另生成客户应收单（客户承担时必有承运商，见 checkFreight）。
+        // 首次发货时才结算发运单运费，异常重发不重复记账。
         // 运费已在出库单登记的，出库单审核时已生成运费单据，不再重复生成
         FreightBearer bearer = shipment.getFreightBearer() == null ? FreightBearer.COMPANY : shipment.getFreightBearer();
-        if (shipment.getStatus() == PENDING && !onDoc && hasFreight(shipment) && shipment.getCarrierSupplierId() != null) {
+        if (shipment.getStatus() == PENDING && !onDoc && hasFreight(shipment)
+                && (shipment.getFreightSettle() == FreightSettle.CASH || shipment.getCarrierSupplierId() != null)) {
             eventPublisher.publishEvent(new ShipmentShippedEvent(id, shipment.getShipNo(), shipment.getCarrierSupplierId(),
-                    shipment.getFreight(), date, shipment.getDeptId(), shipment.getCustomerId(), bearer));
+                    shipment.getFreight(), date, shipment.getDeptId(), shipment.getCustomerId(), bearer,
+                    shipment.getFreightSettle(), shipment.getFreightAccountId()));
         }
     }
 
@@ -242,6 +251,16 @@ public class ScmShipmentService {
                 .eq(ScmShipment::getId, shipmentId));
     }
 
+    public void bindFreightIo(Long shipmentId, Long ioId) {
+        shipmentMapper.update(Wrappers.<ScmShipment>lambdaUpdate().set(ScmShipment::getFreightIoId, ioId)
+                .eq(ScmShipment::getId, shipmentId));
+    }
+
+    /** 修改和首次发货串行，避免按旧金额或旧结算方式入账。 */
+    private ScmShipment lockForFreight(Long id) {
+        return DataScopes.require(SHIPMENT_RULE, () -> shipmentMapper.selectForUpdate(id), "scm.error.shipmentDoesNotExistAccessDenied");
+    }
+
     /** 按发运单数据权限取主表记录，供关联业务读取。 */
     public ScmShipment getAccessible(Long id) {
         return DataScopes.require(SHIPMENT_RULE, () -> shipmentMapper.selectById(id), "scm.error.shipmentDoesNotExistAccessDenied");
@@ -267,14 +286,43 @@ public class ScmShipmentService {
         trackMapper.insert(track);
     }
 
-    /**
-     * 客户承担（代垫）运费时必须指定承运商（运费结算供应商）：代垫运费科目由客户应收（贷方）和承运商应付（借方）对冲，
-     * 只有应收没有应付会在代垫运费科目留下贷方余额。现场用现金付给承运商的，也应建一个承运商供应商，付款时核销其应付单。
-     * 本公司承担时可以不选（不生成应付，运费另行登记费用支出）
-     */
-    private static void checkFreight(ScmShipment shipment) {
-        if (shipment.getFreightBearer() == FreightBearer.CUSTOMER && hasFreight(shipment) && shipment.getCarrierSupplierId() == null) {
-            throw new BizException("scm.error.customerFreightRequiresCarrier");
+    private static void copyFreight(ScmShipment shipment, ScmTradeDoc doc) {
+        shipment.setFreight(doc.getFreight());
+        shipment.setFreightBearer(doc.getFreightBearer());
+        shipment.setCarrierSupplierId(doc.getCarrierSupplierId());
+        shipment.setFreightSettle(doc.getFreightSettle());
+        shipment.setFreightAccountId(doc.getFreightAccountId());
+    }
+
+    private static void applySettlement(ScmShipment shipment, ShipmentRequest req, FreightSettle fallback) {
+        shipment.setFreightSettle(req.freightSettle() != null ? req.freightSettle() : fallback);
+        if (hasFreight(shipment) && shipment.getFreightSettle() == FreightSettle.CASH) {
+            shipment.setFreightAccountId(req.freightAccountId());
+        }
+    }
+
+    private void checkFreight(ScmShipment shipment) {
+        if (!hasFreight(shipment)) {
+            return;
+        }
+        if (shipment.getFreightBearer() == FreightBearer.SUPPLIER) {
+            throw new BizException("scm.error.freightBearerNotAllowed", Messages.get(TradeKind.SALES_OUT.getLabelKey()));
+        }
+        if (shipment.getFreightSettle() == FreightSettle.CASH) {
+            if (shipment.getFreightAccountId() == null) {
+                throw new BizException("scm.error.freightSelectAccount");
+            }
+        } else if (shipment.getCarrierSupplierId() == null) {
+            if (shipment.getFreightSettle() == FreightSettle.MONTHLY) {
+                throw new BizException("scm.error.freightMonthlySelectCarrier");
+            }
+            // 兼容未指定结算方式的历史发运单：有承运商时挂应付，公司自行登记费用时可不填。
+            if (shipment.getFreightBearer() == FreightBearer.CUSTOMER) {
+                throw new BizException("scm.error.customerFreightRequiresCarrier");
+            }
+        }
+        if (shipment.getCarrierSupplierId() != null) {
+            supplierService.get(shipment.getCarrierSupplierId());
         }
     }
 

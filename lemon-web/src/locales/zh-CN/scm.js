@@ -65,6 +65,10 @@ export default {
     separator: '；'
   },
   freight: {
+    defaultSettle: '默认运费结算方式',
+    defaultSettleTip: '销售出库或发货通知出库时自动带出，可按批次调整。运费金额和付款账户在实际出库或发运时填写。',
+    shipmentCash: '现付运费将生成销售运费支出单，出纳确认后记账。',
+    shipmentAdvance: '现付代垫运费将生成费用支出单和客户应收单。',
     label: '运费',
     value: '运费 {amount}',
     payTo: '运费付给',
@@ -837,11 +841,9 @@ export default {
     freightBearer: '运费承担',
     customerBears: '客户承担',
     customerHint: '客户承担（代垫）：须选择运费结算供应商，发货时生成承运商应付和客户的代垫运费应收，两者在代垫运费科目对冲；不计入销售收入，不影响毛利',
-    customerNeedsCarrier: '客户承担运费时请选择运费结算供应商（当场现金付给承运商的也请选择，付款时核销其应付）',
     companyHint: '本公司承担：运费计入销售费用；选择运费结算供应商时生成其应付单，不选时请另行登记费用支出',
     customerBilled: '已生成代垫运费应收',
     carrierSupplierExtra: '发货时按运费生成该供应商的应付单（本公司承担计入销售费用，客户承担计入代垫运费）',
-    noPayable: '不生成应付',
     outDoc: '出库单',
     orderNo: '订单号',
     supplierParen: '（{name}）',

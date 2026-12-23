@@ -2,7 +2,13 @@
 
 柠檬 ERP 支持在空的 PostgreSQL 17 数据库安装。MySQL 仍是默认数据库。两种驱动都打进同一个后端 jar，开发和生产环境根据 `DB_URL` 选择驱动、分页语法和工作流方言。
 
-**已有 MySQL 账套请勿直接切换连接。** 初始化脚本只建立表和基础数据，不搬运订单、凭证、工作流或附件。历史 `sql/upgrade/` 脚本适用于 MySQL，不要在 PostgreSQL 上执行。
+**已有 MySQL 账套请勿直接切换连接。** 初始化脚本只建立表和基础数据，不搬运订单、凭证、工作流或附件。`sql/upgrade/` 根目录下的脚本适用于 MySQL。已有 PostgreSQL 库请先备份，再按日期执行 [PostgreSQL 增量脚本](../sql/upgrade/postgresql/) 中尚未应用的变更。
+
+例如，已有 PostgreSQL 测试库升级到支持拣货出库运费的版本时，使用拥有业务表的账号执行以下命令。升级保留历史单据，之前已生成的应付单需单独核对。
+
+```bash
+psql -X -h localhost -U lemon -d lemon_erp -v ON_ERROR_STOP=1 -1 -f sql/upgrade/postgresql/20261223_delivery_freight.sql
+```
 
 ## 直接部署
 
@@ -57,3 +63,4 @@ docker compose -f docker-compose.yml -f docker-compose.postgresql.yml up -d --bu
 - 新增表结构时，在修改公共脚本后重新生成 PostgreSQL 版本并导入空库验证。已有 PostgreSQL 库的变更需单独提供 PostgreSQL 增量 SQL。
 - 优先使用两种数据库共用的 SQL。确有方言区别时，在 MyBatis XML 用 `_databaseId == 'postgresql'` 选择 PostgreSQL 语句。布尔开关沿用 0/1，日期按业务本地时间存储。PostgreSQL 的文本比较默认区分大小写，空值排序也与 MySQL 有差异。
 - 在本机临时空库完成上述初始化后（MySQL 8.4 直接导入 `sql/init.sql`），可用 `./gradlew :lemon-admin:bootJar` 和 `python3 scripts/check_database.py` 检查启动、默认账号登录、租户菜单和分页。仅对一次性测试库执行，检查会写入登录记录并由工作流引擎创建表。运行前需设置上述三个数据库环境变量。
+- CI 还会在两个空库分别运行 `python3 scripts/check_database.py --delivery`。该选项会实际新增物料、客户、承运商和库存，分两批拣货出库并检查现付支出及月结应付。请勿在业务库运行。

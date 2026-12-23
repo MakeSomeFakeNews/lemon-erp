@@ -10,5 +10,7 @@ public interface ScmShipmentMapper extends BaseMapper<ScmShipment> {
 
     IPage<ScmShipment> selectPageList(IPage<ScmShipment> page, @Param("q") ShipmentQuery query);
 
+    ScmShipment selectForUpdate(@Param("id") Long id);
+
     ScmShipment selectDetail(@Param("id") Long id);
 }

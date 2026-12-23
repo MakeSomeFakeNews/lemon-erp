@@ -345,6 +345,7 @@ function useOrder(order, doc) {
   form.value.orderDiscount = undefined
   // 引用订单时沿用订单的发票类型（只显示，税率取订单明细）
   form.value.invoiceKind = order.invoiceKind || undefined
+  if (props.kind === 'salesOut') Object.assign(form.value, freightForm(props.kind, order))
   if (directOrder.value) form.value.replenish = false
   const warehouseId = doc?.warehouseId || order.warehouseId
   if (warehouseId && !form.value.warehouseId) form.value.warehouseId = warehouseId
@@ -367,6 +368,7 @@ async function selectSource(id) {
 /** 取消引用：回到直接开单 */
 function clearSource() {
   currentOrder.value = undefined
+  if (props.kind === 'salesOut') Object.assign(form.value, freightForm(props.kind))
   Object.assign(form.value, { orderId: undefined, sourceDocId: undefined, replenish: false, wholeDiscount: undefined, orderDiscount: undefined, invoiceKind: undefined })
   form.value.items = allowDirect.value ? [newRow()] : []
 }
@@ -389,6 +391,7 @@ async function openCreate(order, checkout = false) {
   sources.value = [full]
   return drawer.openCreate({
     orderId: full.id, partnerId: full.partnerId, partnerLabel: `${full.partnerCode} ${full.partnerName}`,
+    ...(props.kind === 'salesOut' ? freightForm(props.kind, full) : {}),
     warehouseId: full.warehouseId || undefined, invoiceKind: full.invoiceKind || undefined, items
   })
 }

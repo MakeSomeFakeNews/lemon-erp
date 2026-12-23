@@ -26,7 +26,7 @@ export const suggestDelivery = (id) => request.post(`/scm/delivery/${id}/suggest
 /** 确认拣货：{ picks: [{ deliveryItemId, locationId, batchNo, qty, serialNos }] } */
 export const pickDelivery = (id, data) => request.post(`/scm/delivery/${id}/pick`, data)
 /** 出库：生成销售出库单，返回出库单 ID */
-export const shipDelivery = (id, bizDate) => request.post(`/scm/delivery/${id}/ship`, null, { params: { bizDate } })
+export const shipDelivery = (id, bizDate, freight) => request.post(`/scm/delivery/${id}/ship`, freight, { params: { bizDate } })
 export const cancelDelivery = (id) => request.post(`/scm/delivery/${id}/cancel`)
 /** 装箱：[{ id, boxNo, seq, weight, volume, remark, items: [{ deliveryItemId, materialCode, materialName, unit, qty }] }] */
 export const deliveryPackages = (id) => request.get(`/scm/delivery/${id}/packages`)

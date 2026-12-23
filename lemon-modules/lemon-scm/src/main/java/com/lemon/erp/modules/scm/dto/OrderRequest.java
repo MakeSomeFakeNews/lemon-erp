@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.scm.dto;
 
+import com.lemon.erp.modules.scm.model.FreightSettle;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -31,7 +32,15 @@ public record OrderRequest(
         @jakarta.validation.constraints.DecimalMin(value = "0", message = "{scm.valid.rebateDeductionCannotNegative}") java.math.BigDecimal rebateAmount,
         @jakarta.validation.constraints.DecimalMin(value = "0", message = "{scm.valid.wholeDiscountCannotNegative}")
         @jakarta.validation.constraints.Digits(integer = 16, fraction = 2, message = "{scm.valid.wholeDiscountDecimals}") java.math.BigDecimal wholeDiscount,
-        @Size(max = 16) String invoiceKind) {
+        @Size(max = 16) String invoiceKind,
+        FreightSettle freightSettle) {
+
+    public OrderRequest(Long partnerId, LocalDate orderDate, LocalDate deliveryDate, Long warehouseId, String remark,
+                        List<OrderItemRequest> items, String currency, java.math.BigDecimal exchangeRate, Long contractId,
+                        java.math.BigDecimal rebateAmount, java.math.BigDecimal wholeDiscount, String invoiceKind) {
+        this(partnerId, orderDate, deliveryDate, warehouseId, remark, items, currency, exchangeRate, contractId,
+                rebateAmount, wholeDiscount, invoiceKind, null);
+    }
 
     /** 没有发票类型 */
     public OrderRequest(Long partnerId, LocalDate orderDate, LocalDate deliveryDate, Long warehouseId, String remark,
