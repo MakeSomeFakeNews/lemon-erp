@@ -85,7 +85,7 @@ public class SysNoticeService {
     /** 公告列表（不含正文），附阅读进度 */
     public PageResult<SysNotice> page(long current, long size, String title, String type, NoticeStatus status) {
         Page<SysNotice> page = noticeMapper.selectPage(Page.of(current, size), Wrappers.<SysNotice>lambdaQuery()
-                .select(SysNotice.class, f -> !"content".equals(f.getColumn()))
+                .select(SysNotice.class, f -> !"content".equals(f.getProperty()))
                 .like(StringUtils.hasText(title), SysNotice::getTitle, title)
                 .eq(StringUtils.hasText(type), SysNotice::getType, type)
                 .eq(status != null, SysNotice::getStatus, status)

@@ -4,7 +4,7 @@ import org.apache.ibatis.annotations.Param;
 
 /**
  * 账套初始化时删除本模块表中本租户的行。各模块的 Mapper 继承此接口，在本模块的 mapper XML 中实现
- * （{@code DELETE FROM ${table} WHERE tenant_id = #{tenantId} LIMIT #{limit}}），只传入本模块声明的表名
+ * （复用 TenantReset.deleteBatch 的分批删除语句），只传入本模块声明的表名
  */
 public interface TenantDataMapper {
 

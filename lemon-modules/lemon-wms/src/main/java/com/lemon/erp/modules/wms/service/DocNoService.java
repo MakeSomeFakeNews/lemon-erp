@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.wms.service;
 
+import com.lemon.erp.framework.data.ConcurrentInsert;
 import com.lemon.erp.modules.wms.mapper.WmsDocSequenceMapper;
 import com.lemon.erp.modules.wms.model.StockBizType;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +19,7 @@ import java.time.LocalDate;
 @RequiredArgsConstructor
 public class DocNoService {
 
+    private final ConcurrentInsert concurrentInsert;
     private final WmsDocSequenceMapper sequenceMapper;
     private final CodeRuleService ruleService;
 
@@ -38,7 +40,7 @@ public class DocNoService {
         String key = rule.sequenceKey(today);
         if (sequenceMapper.increment(key) == 0) {
             try {
-                sequenceMapper.insertFirst(key);
+                concurrentInsert.execute(key, sequenceMapper::insertFirst);
             } catch (DuplicateKeyException e) {
                 // 并发时另一个事务先插入了本周期的第一条
                 sequenceMapper.increment(key);

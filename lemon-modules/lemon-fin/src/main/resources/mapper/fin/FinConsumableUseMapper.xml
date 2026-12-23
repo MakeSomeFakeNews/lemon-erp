@@ -6,7 +6,7 @@
     <sql id="refUnitCost">
         COALESCE((SELECT mc.unit_cost FROM fin_material_cost mc
                   WHERE mc.material_id = i.material_id AND mc.unit_cost &gt; 0
-                    AND mc.period &lt;= YEAR(u.use_date) * 100 + MONTH(u.use_date)
+                    AND mc.period &lt;= EXTRACT(YEAR FROM u.use_date) * 100 + EXTRACT(MONTH FROM u.use_date)
                   ORDER BY mc.period DESC LIMIT 1), m.ref_cost, 0)
     </sql>
 

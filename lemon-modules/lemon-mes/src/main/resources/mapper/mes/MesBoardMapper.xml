@@ -42,11 +42,11 @@
     </select>
 
     <select id="sumByHour" resultType="com.lemon.erp.modules.mes.dto.BoardHourRow">
-        SELECT HOUR(r.create_time) AS report_hour, SUM(r.good_qty) AS good, SUM(r.scrap_qty) AS scrap
+        SELECT EXTRACT(HOUR FROM r.create_time) AS report_hour, SUM(r.good_qty) AS good, SUM(r.scrap_qty) AS scrap
         FROM mes_report r
         <if test="wc != null">JOIN mes_wo_op o ON o.id = r.op_id AND o.work_center_id = #{wc}</if>
         WHERE r.report_date = #{day}
-        GROUP BY HOUR(r.create_time)
+        GROUP BY EXTRACT(HOUR FROM r.create_time)
     </select>
 
     <select id="countFinished" resultType="long">

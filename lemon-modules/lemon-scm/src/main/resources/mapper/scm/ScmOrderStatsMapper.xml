@@ -50,9 +50,9 @@
                 ORDER BY SUM(i.amount * o.exchange_rate) DESC, group_id
             </when>
             <otherwise>
-                SELECT YEAR(o.order_date) AS year_no, MONTH(o.order_date) AS month_no, <include refid="measures"/>
+                SELECT EXTRACT(YEAR FROM o.order_date) AS year_no, EXTRACT(MONTH FROM o.order_date) AS month_no, <include refid="measures"/>
                 <include refid="fromWhere"/>
-                GROUP BY YEAR(o.order_date), MONTH(o.order_date)
+                GROUP BY EXTRACT(YEAR FROM o.order_date), EXTRACT(MONTH FROM o.order_date)
                 ORDER BY year_no, month_no
             </otherwise>
         </choose>

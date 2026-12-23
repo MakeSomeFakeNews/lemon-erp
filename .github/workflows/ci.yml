@@ -24,6 +24,17 @@ jobs:
     name: 后端
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: lemon_erp
+          POSTGRES_PASSWORD: ci-postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lemon_erp"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -33,6 +44,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v5
       - name: 编译并打包
         run: ./gradlew --no-daemon build
+      - name: PostgreSQL 空库初始化与启动检查
+        env:
+          PGPASSWORD: ci-postgres
+          DB_URL: jdbc:postgresql://127.0.0.1:5432/lemon_erp
+          DB_USERNAME: lemon
+          DB_PASSWORD: ci-lemon
+        run: |
+          python3 scripts/generate_postgresql.py > sql/init-postgresql.sql
+          psql -X -h 127.0.0.1 -U postgres -d lemon_erp -f docker/postgresql-init.sql > /dev/null
+          python3 scripts/check_postgresql.py
       - name: 后端多语言检查
         run: python3 scripts/check_i18n.py
 

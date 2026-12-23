@@ -1,6 +1,7 @@
 package com.lemon.erp.modules.wms.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.lemon.erp.framework.data.ConcurrentInsert;
 import com.lemon.erp.modules.wms.dto.StockFlowView;
 import com.lemon.erp.modules.wms.entity.WmsMaterial;
 import com.lemon.erp.modules.wms.entity.WmsMaterialCost;
@@ -48,6 +49,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class StockCostService {
 
+    private final ConcurrentInsert concurrentInsert;
     private final WmsMaterialCostMapper costMapper;
     private final WmsMaterialMapper materialMapper;
     private final WmsWarehouseMapper warehouseMapper;
@@ -306,7 +308,7 @@ public class StockCostService {
             row.setAmount(qty.signum() > 0 ? MovingAverage.value(qty, ref) : BigDecimal.ZERO);
             row.setUnitCost(ref.setScale(MovingAverage.PRICE_SCALE, RoundingMode.HALF_UP));
             try {
-                costMapper.insert(row);
+                concurrentInsert.execute(row, costMapper::insert);
             } catch (DuplicateKeyException e) {
                 // 并发确认的另一张单据刚好初始化了同一物料，下面重新加锁读取
             }

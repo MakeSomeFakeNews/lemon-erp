@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.common.result.PageResult;
+import com.lemon.erp.framework.data.ConcurrentInsert;
 import com.lemon.erp.framework.org.UserLookup;
 import com.lemon.erp.framework.security.LoginUser;
 import com.lemon.erp.framework.security.PermissionService;
@@ -41,6 +42,7 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class CrmCustomerService {
 
+    private final ConcurrentInsert concurrentInsert;
     private final CrmCustomerMapper customerMapper;
     private final CrmContactMapper contactMapper;
     private final ScmCustomerService scmCustomerService;
@@ -277,7 +279,7 @@ public class CrmCustomerService {
         x.setCustomerId(customerId);
         x.setStage(CustomerStage.POTENTIAL);
         try {
-            customerMapper.insert(x);
+            concurrentInsert.execute(x, customerMapper::insert);
         } catch (DuplicateKeyException e) {
             return customerMapper.selectOne(Wrappers.<CrmCustomer>lambdaQuery().eq(CrmCustomer::getCustomerId, customerId));
         }

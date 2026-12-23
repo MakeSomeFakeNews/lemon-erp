@@ -4,7 +4,7 @@
 
     <!-- 账套初始化：表名只来自 SysTenantDataCleaner 的声明（TenantResetContext 校验格式），分批删除本租户的行 -->
     <delete id="deleteTenantRows">
-        DELETE FROM ${table} WHERE tenant_id = #{tenantId} LIMIT #{limit}
+        <include refid="com.lemon.erp.framework.tenant.reset.TenantReset.deleteBatch"/>
     </delete>
 
     <!-- 变更历史、自定义字段值：保留基础资料的业务类型（keepTypes 为空时全部删除） -->
@@ -15,16 +15,23 @@
         </if>
     </sql>
 
+    <sql id="deleteByType">
+        DELETE FROM ${target} WHERE tenant_id = #{tenantId}
+        <choose>
+            <when test="_databaseId == 'postgresql'">
+                AND ctid IN (SELECT ctid FROM ${target} WHERE tenant_id = #{tenantId}
+                             <include refid="keepTypes"/> LIMIT #{limit})
+            </when>
+            <otherwise><include refid="keepTypes"/> LIMIT #{limit}</otherwise>
+        </choose>
+    </sql>
+
     <delete id="deleteChangeLogs">
-        DELETE FROM sys_change_log WHERE tenant_id = #{tenantId}
-        <include refid="keepTypes"/>
-        LIMIT #{limit}
+        <include refid="deleteByType"><property name="target" value="sys_change_log"/></include>
     </delete>
 
     <delete id="deleteCustomValues">
-        DELETE FROM sys_custom_value WHERE tenant_id = #{tenantId}
-        <include refid="keepTypes"/>
-        LIMIT #{limit}
+        <include refid="deleteByType"><property name="target" value="sys_custom_value"/></include>
     </delete>
 
 </mapper>

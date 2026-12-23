@@ -52,3 +52,6 @@ docker/.env
 
 ### 宣传视频 ###
 /docs/video/
+
+# 由 scripts/generate_postgresql.py 生成
+/sql/init-postgresql.sql

@@ -1,0 +1,39 @@
+# 与 docker-compose.yml 叠加使用，先按 docs/postgresql.md 生成初始化脚本。
+services:
+  mysql: !reset null
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      POSTGRES_DB: lemon_erp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 .env 中设置 POSTGRES_PASSWORD}
+      DB_PASSWORD: ${DB_PASSWORD:?请在 .env 中设置 DB_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgresql-init.sql:/docker-entrypoint-initdb.d/01-lemon.sql:ro
+      - type: bind
+        source: ../sql/init-postgresql.sql
+        target: /sql/init-postgresql.sql
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=\"$$DB_PASSWORD\" psql -h 127.0.0.1 -U lemon -d lemon_erp -Atqc 'SELECT 1 FROM sys_user LIMIT 1' | grep -qx 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  backend:
+    depends_on: !override
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/lemon_erp
+
+volumes:
+  postgres-data:

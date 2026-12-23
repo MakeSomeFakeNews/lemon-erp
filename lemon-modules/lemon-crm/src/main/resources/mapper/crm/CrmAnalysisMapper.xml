@@ -59,19 +59,19 @@
 
     <!-- 成交趋势、行业分布的销售额与 RFM 同一口径：不含税净销售额（价税合计 − 税额，扣除退货） -->
     <select id="selectMonthlySales" resultType="com.lemon.erp.modules.crm.dto.CrmAnalysis$MonthlyRow">
-        SELECT YEAR(biz_date) * 100 + MONTH(biz_date) AS "period",
+        SELECT EXTRACT(YEAR FROM biz_date) * 100 + EXTRACT(MONTH FROM biz_date) AS "period",
                SUM(CASE WHEN kind = 'SALES_OUT' THEN 1 ELSE -1 END * (total_amount - tax_amount)) AS "amount",
                COUNT(DISTINCT partner_id) AS "customers"
         FROM scm_trade_doc
         WHERE kind IN ('SALES_OUT', 'SALES_RETURN') AND biz_date &gt;= #{since}
-        GROUP BY YEAR(biz_date) * 100 + MONTH(biz_date)
+        GROUP BY EXTRACT(YEAR FROM biz_date) * 100 + EXTRACT(MONTH FROM biz_date)
     </select>
 
     <select id="selectMonthlyWon" resultType="com.lemon.erp.modules.crm.dto.CrmAnalysis$MonthlyRow">
-        SELECT YEAR(close_date) * 100 + MONTH(close_date) AS "period", COUNT(*) AS "count", SUM(amount) AS "amount"
+        SELECT EXTRACT(YEAR FROM close_date) * 100 + EXTRACT(MONTH FROM close_date) AS "period", COUNT(*) AS "count", SUM(amount) AS "amount"
         FROM crm_opportunity
         WHERE stage = 'WON' AND close_date &gt;= #{since}
-        GROUP BY YEAR(close_date) * 100 + MONTH(close_date)
+        GROUP BY EXTRACT(YEAR FROM close_date) * 100 + EXTRACT(MONTH FROM close_date)
     </select>
 
     <select id="selectSourceStats" resultType="com.lemon.erp.modules.crm.dto.CrmAnalysis$SourceStat">
@@ -115,7 +115,10 @@
     <select id="selectTicketStats" resultType="com.lemon.erp.modules.crm.dto.CrmAnalysis$TicketStat">
         SELECT type AS "type", COUNT(*) AS "count",
                SUM(CASE WHEN status IN ('OPEN', 'PROCESSING') THEN 1 ELSE 0 END) AS "open",
-               AVG(CASE WHEN resolved_time IS NOT NULL THEN TIMESTAMPDIFF(MINUTE, create_time, resolved_time) END) AS "avgMinutes",
+               AVG(CASE WHEN resolved_time IS NOT NULL THEN <choose>
+                   <when test="_databaseId == 'postgresql'">TRUNC(EXTRACT(EPOCH FROM (resolved_time - create_time)) / 60)</when>
+                   <otherwise>TIMESTAMPDIFF(MINUTE, create_time, resolved_time)</otherwise>
+               </choose> END) AS "avgMinutes",
                SUM(CASE WHEN resolved_time IS NOT NULL AND resolved_time &lt;= due_time THEN 1 ELSE 0 END) AS "onTime",
                SUM(CASE WHEN resolved_time IS NOT NULL THEN 1 ELSE 0 END) AS "resolved",
                AVG(satisfaction) AS "satisfaction"

@@ -17,7 +17,7 @@
     <delete id="clearSales">DELETE FROM bi_fact_sales WHERE id &gt; 0</delete>
 
     <select id="selectSales" resultType="java.util.Map">
-        SELECT d.biz_date AS biz_date, YEAR(d.biz_date) * 100 + MONTH(d.biz_date) AS period, d.doc_no AS doc_no,
+        SELECT d.biz_date AS biz_date, EXTRACT(YEAR FROM d.biz_date) * 100 + EXTRACT(MONTH FROM d.biz_date) AS period, d.doc_no AS doc_no,
                d.partner_id AS customer_id, x.owner_id AS owner_id, i.material_id AS material_id, m.category AS category,
                COALESCE(i.warehouse_id, d.warehouse_id) AS warehouse_id, d.dept_id AS dept_id,
                CASE WHEN d.kind = 'SALES_OUT' THEN i.qty ELSE -i.qty END AS qty,
@@ -42,7 +42,7 @@
     <delete id="clearPurchase">DELETE FROM bi_fact_purchase WHERE id &gt; 0</delete>
 
     <select id="selectPurchase" resultType="java.util.Map">
-        SELECT d.biz_date AS biz_date, YEAR(d.biz_date) * 100 + MONTH(d.biz_date) AS period, d.doc_no AS doc_no,
+        SELECT d.biz_date AS biz_date, EXTRACT(YEAR FROM d.biz_date) * 100 + EXTRACT(MONTH FROM d.biz_date) AS period, d.doc_no AS doc_no,
                d.partner_id AS supplier_id, i.material_id AS material_id, m.category AS category, COALESCE(i.warehouse_id, d.warehouse_id) AS warehouse_id,
                CASE WHEN d.kind = 'PURCHASE_IN' THEN i.qty ELSE -i.qty END AS qty,
                CASE WHEN d.kind = 'PURCHASE_IN' THEN i.amount - i.tax_amount ELSE i.tax_amount - i.amount END AS amount
@@ -71,7 +71,7 @@
     <!-- 延期：完工晚于计划完工日期，或未完工且已超过计划完工日期 -->
     <select id="selectProduction" resultType="java.util.Map">
         SELECT w.wo_no AS wo_no,
-               YEAR(COALESCE(w.plan_end, w.create_time)) * 100 + MONTH(COALESCE(w.plan_end, w.create_time)) AS period,
+               EXTRACT(YEAR FROM COALESCE(w.plan_end, w.create_time)) * 100 + EXTRACT(MONTH FROM COALESCE(w.plan_end, w.create_time)) AS period,
                w.material_id AS material_id, m.category AS category, w.dept_id AS dept_id, w.status AS status,
                w.qty AS plan_qty, w.finished_qty AS finished_qty,
                COALESCE(r.scrap_qty, 0) AS scrap_qty, COALESCE(r.hours, 0) AS hours,
@@ -132,15 +132,15 @@
                SUM(t.followups) AS followups, SUM(t.opps) AS opps, SUM(t.won) AS won, SUM(t.lost) AS lost,
                SUM(t.won_amount) AS won_amount
         FROM (
-            SELECT YEAR(create_time) * 100 + MONTH(create_time) AS period, owner_id, 1 AS leads, 0 AS followups, 0 AS opps,
+            SELECT EXTRACT(YEAR FROM create_time) * 100 + EXTRACT(MONTH FROM create_time) AS period, owner_id, 1 AS leads, 0 AS followups, 0 AS opps,
                    0 AS won, 0 AS lost, 0 AS won_amount
             FROM crm_lead WHERE owner_id IS NOT NULL
             UNION ALL
-            SELECT YEAR(follow_time) * 100 + MONTH(follow_time), create_by, 0, 1, 0, 0, 0, 0 FROM crm_followup WHERE create_by IS NOT NULL
+            SELECT EXTRACT(YEAR FROM follow_time) * 100 + EXTRACT(MONTH FROM follow_time), create_by, 0, 1, 0, 0, 0, 0 FROM crm_followup WHERE create_by IS NOT NULL
             UNION ALL
-            SELECT YEAR(create_time) * 100 + MONTH(create_time), owner_id, 0, 0, 1, 0, 0, 0 FROM crm_opportunity WHERE owner_id IS NOT NULL
+            SELECT EXTRACT(YEAR FROM create_time) * 100 + EXTRACT(MONTH FROM create_time), owner_id, 0, 0, 1, 0, 0, 0 FROM crm_opportunity WHERE owner_id IS NOT NULL
             UNION ALL
-            SELECT YEAR(close_date) * 100 + MONTH(close_date), owner_id, 0, 0, 0,
+            SELECT EXTRACT(YEAR FROM close_date) * 100 + EXTRACT(MONTH FROM close_date), owner_id, 0, 0, 0,
                    CASE WHEN stage = 'WON' THEN 1 ELSE 0 END, CASE WHEN stage = 'LOST' THEN 1 ELSE 0 END,
                    CASE WHEN stage = 'WON' THEN amount ELSE 0 END
             FROM crm_opportunity WHERE owner_id IS NOT NULL AND close_date IS NOT NULL AND stage IN ('WON', 'LOST')
@@ -157,11 +157,11 @@
                SUM(t.hours) AS hours, SUM(t.labor_cost) AS labor_cost, SUM(t.expense) AS expense, SUM(t.revenue) AS revenue,
                SUM(t.cost) AS cost
         FROM (
-            SELECT YEAR(work_date) * 100 + MONTH(work_date) AS period, project_id, hours, cost AS labor_cost, 0 AS expense,
+            SELECT EXTRACT(YEAR FROM work_date) * 100 + EXTRACT(MONTH FROM work_date) AS period, project_id, hours, cost AS labor_cost, 0 AS expense,
                    0 AS revenue, 0 AS cost
             FROM pm_timesheet WHERE status = 'APPROVED'
             UNION ALL
-            SELECT YEAR(cost_date) * 100 + MONTH(cost_date), project_id, 0, 0, amount, 0, 0 FROM pm_cost WHERE status = 'APPROVED'
+            SELECT EXTRACT(YEAR FROM cost_date) * 100 + EXTRACT(MONTH FROM cost_date), project_id, 0, 0, amount, 0, 0 FROM pm_cost WHERE status = 'APPROVED'
             UNION ALL
             SELECT period, project_id, 0, 0, 0, revenue, cost FROM pm_revenue
         ) t

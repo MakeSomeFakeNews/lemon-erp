@@ -58,7 +58,7 @@
         SELECT n.material_id AS "materialId", SUM(n.qty) AS "qty", SUM(n.qty * COALESCE(mc.unit_cost, 0)) AS "amount"
         FROM (<include refid="netIssues"/>) n
         LEFT JOIN fin_material_cost mc ON mc.material_id = n.material_id
-             AND mc.period = YEAR(n.biz_date) * 100 + MONTH(n.biz_date)
+             AND mc.period = EXTRACT(YEAR FROM n.biz_date) * 100 + EXTRACT(MONTH FROM n.biz_date)
         WHERE n.wo_id = #{woId}
         GROUP BY n.material_id
     </select>

@@ -68,7 +68,7 @@
         <choose>
             <when test="sales">
                 LEFT JOIN scm_customer p ON p.id = d.partner_id
-                LEFT JOIN fin_material_cost mc ON mc.material_id = i.material_id AND mc.period = YEAR(d.biz_date) * 100 + MONTH(d.biz_date)
+                LEFT JOIN fin_material_cost mc ON mc.material_id = i.material_id AND mc.period = EXTRACT(YEAR FROM d.biz_date) * 100 + EXTRACT(MONTH FROM d.biz_date)
                 <include refid="flowCost"/>
                 <include refid="badDebtFreight"/>
             </when>
@@ -135,7 +135,7 @@
             <when test="dim == 'SALESMAN'">o.salesman_id</when>
             <when test="dim == 'MATERIAL'">i.material_id</when>
             <when test="dim == 'DAY'">d.biz_date</when>
-            <otherwise>YEAR(d.biz_date) * 100 + MONTH(d.biz_date)</otherwise>
+            <otherwise>EXTRACT(YEAR FROM d.biz_date) * 100 + EXTRACT(MONTH FROM d.biz_date)</otherwise>
         </choose>
     </sql>
 
@@ -339,32 +339,32 @@
     <!-- ============================================================ 经营状况：资金流 -->
 
     <select id="selectSettlementByMonth" resultType="com.lemon.erp.modules.bi.dto.JxcViews$CashRow">
-        SELECT YEAR(settle_date) * 100 + MONTH(settle_date) AS "period",
+        SELECT EXTRACT(YEAR FROM settle_date) * 100 + EXTRACT(MONTH FROM settle_date) AS "period",
                SUM(CASE WHEN kind = 'RECEIPT' THEN amount ELSE 0 END) AS "receipt",
                SUM(CASE WHEN kind = 'PAYMENT' THEN amount ELSE 0 END) AS "payment"
         FROM fin_settlement
         WHERE status = 'APPROVED' AND settle_date &gt;= #{begin} AND settle_date &lt;= #{end}
           AND NOT EXISTS (SELECT 1 FROM fin_note_log l WHERE l.settlement_id = fin_settlement.id)
-        GROUP BY YEAR(settle_date) * 100 + MONTH(settle_date)
+        GROUP BY EXTRACT(YEAR FROM settle_date) * 100 + EXTRACT(MONTH FROM settle_date)
     </select>
 
     <!-- 票据的资金收付：收票、背书、开票不是现金（上面的收付款不含票据业务生成的），托收、贴现（扣除贴现息）计收款，应付票据兑付计付款 -->
     <select id="selectNoteCashByMonth" resultType="com.lemon.erp.modules.bi.dto.JxcViews$CashRow">
-        SELECT YEAR(action_date) * 100 + MONTH(action_date) AS "period",
+        SELECT EXTRACT(YEAR FROM action_date) * 100 + EXTRACT(MONTH FROM action_date) AS "period",
                SUM(CASE WHEN action IN ('COLLECT', 'DISCOUNT') THEN amount - interest ELSE 0 END) AS "receipt",
                SUM(CASE WHEN action = 'PAY' THEN amount ELSE 0 END) AS "payment"
         FROM fin_note_log
         WHERE action IN ('COLLECT', 'DISCOUNT', 'PAY') AND action_date &gt;= #{begin} AND action_date &lt;= #{end}
-        GROUP BY YEAR(action_date) * 100 + MONTH(action_date)
+        GROUP BY EXTRACT(YEAR FROM action_date) * 100 + EXTRACT(MONTH FROM action_date)
     </select>
 
     <select id="selectAdvanceByMonth" resultType="com.lemon.erp.modules.bi.dto.JxcViews$CashRow">
-        SELECT YEAR(advance_date) * 100 + MONTH(advance_date) AS "period",
+        SELECT EXTRACT(YEAR FROM advance_date) * 100 + EXTRACT(MONTH FROM advance_date) AS "period",
                SUM(CASE WHEN kind = 'RECEIPT' THEN amount ELSE 0 END) AS "receipt",
                SUM(CASE WHEN kind = 'PAYMENT' THEN amount ELSE 0 END) AS "payment"
         FROM fin_advance
         WHERE advance_date &gt;= #{begin} AND advance_date &lt;= #{end}
-        GROUP BY YEAR(advance_date) * 100 + MONTH(advance_date)
+        GROUP BY EXTRACT(YEAR FROM advance_date) * 100 + EXTRACT(MONTH FROM advance_date)
     </select>
 
     <!-- ============================================================ 资产状况 -->
@@ -501,7 +501,7 @@
         FROM scm_trade_doc_item i
         JOIN scm_trade_doc d ON d.id = i.doc_id
         JOIN wms_material sm ON sm.id = i.material_id
-        LEFT JOIN fin_material_cost mc ON mc.material_id = i.material_id AND mc.period = YEAR(d.biz_date) * 100 + MONTH(d.biz_date)
+        LEFT JOIN fin_material_cost mc ON mc.material_id = i.material_id AND mc.period = EXTRACT(YEAR FROM d.biz_date) * 100 + EXTRACT(MONTH FROM d.biz_date)
         <include refid="flowCost"/>
         WHERE d.kind IN ('SALES_OUT', 'SALES_RETURN') AND d.biz_date &gt;= #{q.begin} AND d.biz_date &lt;= #{q.end}
         <if test="q.warehouseId != null">AND COALESCE(i.warehouse_id, d.warehouse_id) = #{q.warehouseId}</if>

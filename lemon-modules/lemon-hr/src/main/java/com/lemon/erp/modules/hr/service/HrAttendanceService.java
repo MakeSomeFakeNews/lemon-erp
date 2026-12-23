@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.hr.service;
 
+import com.lemon.erp.framework.data.ConcurrentInsert;
 import com.lemon.erp.modules.hr.model.AttendanceSource;
 import com.lemon.erp.modules.hr.model.AttendanceStatus;
 import com.lemon.erp.modules.hr.model.EmployeeStatus;
@@ -51,6 +52,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class HrAttendanceService {
 
+    private final ConcurrentInsert concurrentInsert;
     private final HrAttendanceMapper attendanceMapper;
     private final HrEmployeeMapper employeeMapper;
     private final HrLeaveMapper leaveMapper;
@@ -88,7 +90,7 @@ public class HrAttendanceService {
             a.setSource(AttendanceSource.CLOCK);
             evaluate(a, calendarService.shiftOf(e), calendarService.isWorkday(today), ruleService.current(), dayLeaves(e.getId(), today));
             try {
-                attendanceMapper.insert(a);
+                concurrentInsert.execute(a, attendanceMapper::insert);
                 return a;
             } catch (DuplicateKeyException ex) {
                 // 并发重复点击：已有当天记录，按下班卡处理

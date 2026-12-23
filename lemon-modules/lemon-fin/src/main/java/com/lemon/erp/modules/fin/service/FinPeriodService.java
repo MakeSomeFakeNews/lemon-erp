@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.fin.service;
 
+import com.lemon.erp.framework.data.ConcurrentInsert;
 import com.lemon.erp.modules.fin.model.PeriodStatus;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -22,6 +23,7 @@ import static com.lemon.erp.modules.fin.model.FinConstants.toYearMonth;
 @RequiredArgsConstructor
 public class FinPeriodService {
 
+    private final ConcurrentInsert concurrentInsert;
     private final FinPeriodMapper periodMapper;
 
     public PageResult<FinPeriod> page(long current, long size) {
@@ -69,7 +71,7 @@ public class FinPeriodService {
         p.setStatus(PeriodStatus.OPEN);
         p.setVoucherSeq(0);
         try {
-            periodMapper.insert(p);
+            concurrentInsert.execute(p, periodMapper::insert);
         } catch (DuplicateKeyException e) {
             return get(period);
         }

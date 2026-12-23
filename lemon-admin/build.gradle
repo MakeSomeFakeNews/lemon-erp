@@ -20,6 +20,7 @@ dependencies {
     implementation project(':lemon-modules:lemon-bi')
     implementation project(':lemon-modules:lemon-ai')
     runtimeOnly libs.mysql.connector
+    runtimeOnly libs.postgresql
 
     testImplementation libs.spring.boot.starter.webmvc.test
     testImplementation libs.spring.boot.starter.security.test

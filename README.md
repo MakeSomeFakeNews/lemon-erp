@@ -326,9 +326,11 @@ docker compose up -d
 
 Releases 中还提供后端 jar、前端静态文件和 `init.sql`，可用于不使用 Docker 的传统部署。
 
-已经部署的系统升级到新版本时，备份数据库后执行 [sql/upgrade](sql/upgrade) 中部署之后新增的升级脚本（可重复执行），步骤见其中的 README。
+已部署的 MySQL 系统升级到新版本时，备份数据库后执行 [sql/upgrade](sql/upgrade) 中部署之后新增的升级脚本（可重复执行），步骤见其中的 README。
 
 ### 方式二：源码运行
+
+默认使用 MySQL 8。使用 PostgreSQL 17 时，请按 [PostgreSQL 安装与 Docker 部署](docs/postgresql.md) 初始化空库并设置 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD`，再启动后端和前端。以下建库命令仅适用于 MySQL。
 
 ```bash
 # 1. 初始化数据库（会删除并重建全部表）
@@ -378,7 +380,7 @@ location /api/ {
 | 分类 | 技术 | 环境要求 |
 | --- | --- | --- |
 | 后端 | Java 17、Spring Boot 4.1、Spring Security + JWT、MyBatis-Plus 3.5、Flowable 8、JasperReports 7 | JDK 17 |
-| 数据与缓存 | MySQL、Redis（可切换为内存缓存） | MySQL 8.0+、Redis 6.2+ |
+| 数据与缓存 | MySQL 或 PostgreSQL、Redis（可切换为内存缓存） | MySQL 8.0+ 或 PostgreSQL 17、Redis 6.2+ |
 | 前端 | Vue 3.5、Vite 7、Ant Design Vue 4.2、Pinia、Vue Router、ECharts 5、vue-i18n | Node 20+ |
 | 小程序 | uni-app（Vue 3），微信小程序 | 微信开发者工具 |
 | 构建部署 | Gradle 多模块、Docker / Docker Compose、Nginx | Docker 20.10+、Nginx 1.20+ |

@@ -42,6 +42,8 @@
 
 ### 1. 后端
 
+后端同时支持 MySQL 和 PostgreSQL。使用 PostgreSQL 17 时请按 [PostgreSQL 部署](postgresql.md) 建库，使用 `jdbc:postgresql://localhost:5432/lemon_erp` 作为 `DB_URL`。驱动和分页方言由应用自动选择。
+
 dev 环境默认连接本机 MySQL `localhost:3306/lemon_erp`（root / root）和本机 Redis，可用环境变量 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD` 覆盖。
 
 工作流引擎的 `ACT_` 开头的表由 Flowable 在启动时自动创建 / 升级，不在 `init.sql` 中。MySQL 的 `DB_URL` 需要带上 `nullCatalogMeansCurrent=true`（dev 默认已带），否则 Flowable 可能误读其它库的表结构。
@@ -60,7 +62,7 @@ Docker 部署：`docker/` 目录提供后端、前端（Nginx）镜像的 Docker
 
 | 环境 | 配置文件 | 数据库 | 缓存 |
 | --- | --- | --- | --- |
-| dev（默认） | `application-dev.yml` | 本机 MySQL | 本机 Redis |
+| dev（默认） | `application-dev.yml` | 默认本机 MySQL，可切换 PostgreSQL | 本机 Redis |
 | prod | `application-prod.yml` | 全部取环境变量，无默认值 | Redis |
 
 切换环境：`--spring.profiles.active=prod`。常用环境变量：`DB_URL`、`DB_USERNAME`、`DB_PASSWORD`、`REDIS_HOST`、`REDIS_PORT`、`REDIS_PASSWORD`、`JWT_SECRET`（生产必须设置，至少 32 字节）、`LEMON_SECRET_KEY`（加密存储配置中的 SecretKey，可选，为空时用 `JWT_SECRET`）、`LEMON_TENANT_ENABLED`（SaaS 多租户）、`LEMON_DEMO_ENABLED`（演示模式）。

@@ -3,6 +3,7 @@ package com.lemon.erp.modules.system.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.common.exception.BizException;
+import com.lemon.erp.framework.data.ConcurrentInsert;
 import com.lemon.erp.framework.security.SecurityUtils;
 import com.lemon.erp.modules.system.entity.SysUserSetting;
 import com.lemon.erp.modules.system.mapper.SysUserSettingMapper;
@@ -46,6 +47,7 @@ public class UserSettingService {
     /** 每个用户最多保存列表设置的页面数 */
     static final int MAX_TABLE_PAGES = 300;
 
+    private final ConcurrentInsert concurrentInsert;
     private final SysUserSettingMapper settingMapper;
     private final ObjectMapper objectMapper;
 
@@ -121,7 +123,7 @@ public class UserSettingService {
         setting.setSettingKey(key);
         setting.setSettingValue(json);
         try {
-            settingMapper.insert(setting);
+            concurrentInsert.execute(setting, settingMapper::insert);
         } catch (DuplicateKeyException e) {
             // 同一用户的两次保存同时到达：另一次已插入，改为更新
             updateValue(userId, key, json);

@@ -57,7 +57,7 @@
                 r.report_date AS day,
             </when>
             <otherwise>
-                YEAR(r.report_date) * 100 + MONTH(r.report_date) AS period,
+                EXTRACT(YEAR FROM r.report_date) * 100 + EXTRACT(MONTH FROM r.report_date) AS period,
             </otherwise>
         </choose>
         <include refid="reportMeasures"/>
@@ -71,7 +71,7 @@
             <when test="dim.name() == 'OPERATION'">op.work_center_id, op.name</when>
             <when test="dim.name() == 'PRODUCT'">o.material_id</when>
             <when test="dim.name() == 'DAY'">r.report_date</when>
-            <otherwise>YEAR(r.report_date) * 100 + MONTH(r.report_date)</otherwise>
+            <otherwise>EXTRACT(YEAR FROM r.report_date) * 100 + EXTRACT(MONTH FROM r.report_date)</otherwise>
         </choose>
         ORDER BY
         <choose>
@@ -146,7 +146,7 @@
                 o.material_id AS product_id, MAX(p.code) AS product_code, MAX(p.name) AS product_name, MAX(p.unit) AS unit,
             </when>
             <when test="dim.name() == 'DEPT'">o.dept_id, MAX(d.name) AS dept_name,</when>
-            <otherwise>YEAR(o.plan_end) * 100 + MONTH(o.plan_end) AS period,</otherwise>
+            <otherwise>EXTRACT(YEAR FROM o.plan_end) * 100 + EXTRACT(MONTH FROM o.plan_end) AS period,</otherwise>
         </choose>
                COUNT(*) AS wo_count, SUM(o.qty) AS qty, SUM(o.finished_qty) AS finished_qty, SUM(o.scrap_qty) AS scrap_qty,
                SUM(CASE WHEN o.status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed_count,
@@ -160,7 +160,7 @@
             <choose>
                 <when test="dim.name() == 'PRODUCT'">o.material_id</when>
                 <when test="dim.name() == 'DEPT'">o.dept_id</when>
-                <otherwise>YEAR(o.plan_end) * 100 + MONTH(o.plan_end)</otherwise>
+                <otherwise>EXTRACT(YEAR FROM o.plan_end) * 100 + EXTRACT(MONTH FROM o.plan_end)</otherwise>
             </choose>
             ORDER BY
             <choose>
@@ -183,7 +183,7 @@
             <when test="dim.name() == 'CATEGORY'">p.category,</when>
             <when test="dim.name() == 'DEPT'">o.dept_id, MAX(dp.name) AS dept_name,</when>
             <when test="dim.name() == 'DAY'">x.biz_date AS day,</when>
-            <otherwise>YEAR(x.biz_date) * 100 + MONTH(x.biz_date) AS period,</otherwise>
+            <otherwise>EXTRACT(YEAR FROM x.biz_date) * 100 + EXTRACT(MONTH FROM x.biz_date) AS period,</otherwise>
         </choose>
                SUM(CASE WHEN x.kind = 'FINISH' THEN x.total_qty ELSE 0 END) AS finish_qty,
                SUM(CASE WHEN x.kind = 'SCRAP' THEN x.total_qty ELSE 0 END) AS scrap_in_qty,
@@ -210,7 +210,7 @@
                 <when test="dim.name() == 'CATEGORY'">p.category</when>
                 <when test="dim.name() == 'DEPT'">o.dept_id</when>
                 <when test="dim.name() == 'DAY'">x.biz_date</when>
-                <otherwise>YEAR(x.biz_date) * 100 + MONTH(x.biz_date)</otherwise>
+                <otherwise>EXTRACT(YEAR FROM x.biz_date) * 100 + EXTRACT(MONTH FROM x.biz_date)</otherwise>
             </choose>
             ORDER BY
             <choose>

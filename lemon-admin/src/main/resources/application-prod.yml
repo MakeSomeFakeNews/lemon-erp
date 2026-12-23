@@ -1,7 +1,6 @@
 # 生产环境：所有敏感配置必须通过环境变量提供，缺失时启动失败
 spring:
   datasource:
-    driver-class-name: com.mysql.cj.jdbc.Driver
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}

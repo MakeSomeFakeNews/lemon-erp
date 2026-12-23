@@ -7,14 +7,31 @@
         INSERT INTO scm_price_memory (kind, partner_id, material_id, last_date, last_price, min_date, min_price, max_date, max_price,
                                       create_time, update_time)
         VALUES (#{kind}, #{partnerId}, #{materialId}, #{date}, #{lastPrice}, #{date}, #{minPrice}, #{date}, #{maxPrice}, NOW(), NOW())
-        ON DUPLICATE KEY UPDATE
-            last_price = CASE WHEN #{date} &gt;= last_date THEN #{lastPrice} ELSE last_price END,
-            last_date = CASE WHEN #{date} &gt;= last_date THEN #{date} ELSE last_date END,
-            min_date = CASE WHEN #{minPrice} &lt; min_price THEN #{date} ELSE min_date END,
-            min_price = CASE WHEN #{minPrice} &lt; min_price THEN #{minPrice} ELSE min_price END,
-            max_date = CASE WHEN #{maxPrice} &gt; max_price THEN #{date} ELSE max_date END,
-            max_price = CASE WHEN #{maxPrice} &gt; max_price THEN #{maxPrice} ELSE max_price END,
-            update_time = NOW()
+        <choose>
+            <when test="_databaseId == 'postgresql'">
+                ON CONFLICT (kind, partner_id, material_id, tenant_id) DO UPDATE SET
+                    last_price = CASE WHEN EXCLUDED.last_date &gt;= scm_price_memory.last_date
+                                      THEN EXCLUDED.last_price ELSE scm_price_memory.last_price END,
+                    last_date = GREATEST(scm_price_memory.last_date, EXCLUDED.last_date),
+                    min_date = CASE WHEN EXCLUDED.min_price &lt; scm_price_memory.min_price
+                                    THEN EXCLUDED.min_date ELSE scm_price_memory.min_date END,
+                    min_price = LEAST(scm_price_memory.min_price, EXCLUDED.min_price),
+                    max_date = CASE WHEN EXCLUDED.max_price &gt; scm_price_memory.max_price
+                                    THEN EXCLUDED.max_date ELSE scm_price_memory.max_date END,
+                    max_price = GREATEST(scm_price_memory.max_price, EXCLUDED.max_price),
+                    update_time = NOW()
+            </when>
+            <otherwise>
+                ON DUPLICATE KEY UPDATE
+                    last_price = CASE WHEN #{date} &gt;= last_date THEN #{lastPrice} ELSE last_price END,
+                    last_date = CASE WHEN #{date} &gt;= last_date THEN #{date} ELSE last_date END,
+                    min_date = CASE WHEN #{minPrice} &lt; min_price THEN #{date} ELSE min_date END,
+                    min_price = CASE WHEN #{minPrice} &lt; min_price THEN #{minPrice} ELSE min_price END,
+                    max_date = CASE WHEN #{maxPrice} &gt; max_price THEN #{date} ELSE max_date END,
+                    max_price = CASE WHEN #{maxPrice} &gt; max_price THEN #{maxPrice} ELSE max_price END,
+                    update_time = NOW()
+            </otherwise>
+        </choose>
     </insert>
 
     <select id="selectCompare" resultType="com.lemon.erp.modules.scm.dto.PricingViews$MemoryRow">

@@ -18,7 +18,7 @@
                 <when test="q.row == 'level'">c.level</when>
                 <when test="q.row == 'region'">c.region</when>
                 <when test="q.row == 'industry'">x.industry</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose> AS "r",
             <choose>
                 <when test="q.col == 'year'">FLOOR(f.period / 100)</when>
@@ -33,7 +33,7 @@
                 <when test="q.col == 'level'">c.level</when>
                 <when test="q.col == 'region'">c.region</when>
                 <when test="q.col == 'industry'">x.industry</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose> AS "c",
             SUM(f.qty) AS "qty",
             SUM(f.amount) AS "amount",
@@ -64,7 +64,7 @@
                             <when test="key == 'level'">c.level</when>
                             <when test="key == 'region'">c.region</when>
                             <when test="key == 'industry'">x.industry</when>
-                            <otherwise>'-'</otherwise>
+                            <otherwise>CAST('-' AS CHAR(1))</otherwise>
                         </choose>
                         IN <foreach collection="vals" item="v" open="(" separator="," close=")">#{v}</foreach>
                     </if>
@@ -85,7 +85,7 @@
                 <when test="q.row == 'level'">c.level</when>
                 <when test="q.row == 'region'">c.region</when>
                 <when test="q.row == 'industry'">x.industry</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose>,
             <choose>
                 <when test="q.col == 'year'">FLOOR(f.period / 100)</when>
@@ -100,7 +100,7 @@
                 <when test="q.col == 'level'">c.level</when>
                 <when test="q.col == 'region'">c.region</when>
                 <when test="q.col == 'industry'">x.industry</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose>
         ORDER BY 1, 2
         LIMIT 5000
@@ -116,7 +116,7 @@
                 <when test="q.row == 'material'">f.material_id</when>
                 <when test="q.row == 'category'">f.category</when>
                 <when test="q.row == 'warehouse'">f.warehouse_id</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose> AS "r",
             <choose>
                 <when test="q.col == 'year'">FLOOR(f.period / 100)</when>
@@ -126,7 +126,7 @@
                 <when test="q.col == 'material'">f.material_id</when>
                 <when test="q.col == 'category'">f.category</when>
                 <when test="q.col == 'warehouse'">f.warehouse_id</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose> AS "c",
             SUM(f.qty) AS "qty",
             SUM(f.amount) AS "amount",
@@ -148,7 +148,7 @@
                             <when test="key == 'material'">f.material_id</when>
                             <when test="key == 'category'">f.category</when>
                             <when test="key == 'warehouse'">f.warehouse_id</when>
-                            <otherwise>'-'</otherwise>
+                            <otherwise>CAST('-' AS CHAR(1))</otherwise>
                         </choose>
                         IN <foreach collection="vals" item="v" open="(" separator="," close=")">#{v}</foreach>
                     </if>
@@ -164,7 +164,7 @@
                 <when test="q.row == 'material'">f.material_id</when>
                 <when test="q.row == 'category'">f.category</when>
                 <when test="q.row == 'warehouse'">f.warehouse_id</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose>,
             <choose>
                 <when test="q.col == 'year'">FLOOR(f.period / 100)</when>
@@ -174,7 +174,7 @@
                 <when test="q.col == 'material'">f.material_id</when>
                 <when test="q.col == 'category'">f.category</when>
                 <when test="q.col == 'warehouse'">f.warehouse_id</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose>
         ORDER BY 1, 2
         LIMIT 5000
@@ -187,14 +187,14 @@
                 <when test="q.row == 'warehouse'">f.warehouse_id</when>
                 <when test="q.row == 'material'">f.material_id</when>
                 <when test="q.row == 'category'">f.category</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose> AS "r",
             <choose>
                 <when test="q.col == 'snapDate'">CAST(f.snap_date AS CHAR(10))</when>
                 <when test="q.col == 'warehouse'">f.warehouse_id</when>
                 <when test="q.col == 'material'">f.material_id</when>
                 <when test="q.col == 'category'">f.category</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose> AS "c",
             SUM(f.qty) AS "qty",
             SUM(f.amount) AS "amount",
@@ -213,7 +213,7 @@
                             <when test="key == 'warehouse'">f.warehouse_id</when>
                             <when test="key == 'material'">f.material_id</when>
                             <when test="key == 'category'">f.category</when>
-                            <otherwise>'-'</otherwise>
+                            <otherwise>CAST('-' AS CHAR(1))</otherwise>
                         </choose>
                         IN <foreach collection="vals" item="v" open="(" separator="," close=")">#{v}</foreach>
                     </if>
@@ -226,14 +226,14 @@
                 <when test="q.row == 'warehouse'">f.warehouse_id</when>
                 <when test="q.row == 'material'">f.material_id</when>
                 <when test="q.row == 'category'">f.category</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose>,
             <choose>
                 <when test="q.col == 'snapDate'">CAST(f.snap_date AS CHAR(10))</when>
                 <when test="q.col == 'warehouse'">f.warehouse_id</when>
                 <when test="q.col == 'material'">f.material_id</when>
                 <when test="q.col == 'category'">f.category</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose>
         ORDER BY 1, 2
         LIMIT 5000
@@ -249,7 +249,7 @@
                 <when test="q.row == 'category'">f.category</when>
                 <when test="q.row == 'status'">f.status</when>
                 <when test="q.row == 'dept'">f.dept_id</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose> AS "r",
             <choose>
                 <when test="q.col == 'year'">FLOOR(f.period / 100)</when>
@@ -259,7 +259,7 @@
                 <when test="q.col == 'category'">f.category</when>
                 <when test="q.col == 'status'">f.status</when>
                 <when test="q.col == 'dept'">f.dept_id</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose> AS "c",
             COUNT(*) AS "orders",
             SUM(f.plan_qty) AS "planQty",
@@ -283,7 +283,7 @@
                             <when test="key == 'category'">f.category</when>
                             <when test="key == 'status'">f.status</when>
                             <when test="key == 'dept'">f.dept_id</when>
-                            <otherwise>'-'</otherwise>
+                            <otherwise>CAST('-' AS CHAR(1))</otherwise>
                         </choose>
                         IN <foreach collection="vals" item="v" open="(" separator="," close=")">#{v}</foreach>
                     </if>
@@ -299,7 +299,7 @@
                 <when test="q.row == 'category'">f.category</when>
                 <when test="q.row == 'status'">f.status</when>
                 <when test="q.row == 'dept'">f.dept_id</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose>,
             <choose>
                 <when test="q.col == 'year'">FLOOR(f.period / 100)</when>
@@ -309,7 +309,7 @@
                 <when test="q.col == 'category'">f.category</when>
                 <when test="q.col == 'status'">f.status</when>
                 <when test="q.col == 'dept'">f.dept_id</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose>
         ORDER BY 1, 2
         LIMIT 5000
@@ -324,7 +324,7 @@
                 <when test="q.row == 'account'">f.account_id</when>
                 <when test="q.row == 'category'">f.category</when>
                 <when test="q.row == 'dept'">f.dept_id</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose> AS "r",
             <choose>
                 <when test="q.col == 'year'">FLOOR(f.period / 100)</when>
@@ -333,7 +333,7 @@
                 <when test="q.col == 'account'">f.account_id</when>
                 <when test="q.col == 'category'">f.category</when>
                 <when test="q.col == 'dept'">f.dept_id</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose> AS "c",
             SUM(f.debit) AS "debit",
             SUM(f.credit) AS "credit",
@@ -353,7 +353,7 @@
                             <when test="key == 'account'">f.account_id</when>
                             <when test="key == 'category'">f.category</when>
                             <when test="key == 'dept'">f.dept_id</when>
-                            <otherwise>'-'</otherwise>
+                            <otherwise>CAST('-' AS CHAR(1))</otherwise>
                         </choose>
                         IN <foreach collection="vals" item="v" open="(" separator="," close=")">#{v}</foreach>
                     </if>
@@ -368,7 +368,7 @@
                 <when test="q.row == 'account'">f.account_id</when>
                 <when test="q.row == 'category'">f.category</when>
                 <when test="q.row == 'dept'">f.dept_id</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose>,
             <choose>
                 <when test="q.col == 'year'">FLOOR(f.period / 100)</when>
@@ -377,7 +377,7 @@
                 <when test="q.col == 'account'">f.account_id</when>
                 <when test="q.col == 'category'">f.category</when>
                 <when test="q.col == 'dept'">f.dept_id</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose>
         ORDER BY 1, 2
         LIMIT 5000
@@ -391,7 +391,7 @@
                 <when test="q.row == 'period'">f.period</when>
                 <when test="q.row == 'dept'">f.dept_id</when>
                 <when test="q.row == 'category'">f.category</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose> AS "r",
             <choose>
                 <when test="q.col == 'year'">FLOOR(f.period / 100)</when>
@@ -399,7 +399,7 @@
                 <when test="q.col == 'period'">f.period</when>
                 <when test="q.col == 'dept'">f.dept_id</when>
                 <when test="q.col == 'category'">f.category</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose> AS "c",
             SUM(f.headcount) AS "headcount",
             SUM(f.hires) AS "hires",
@@ -420,7 +420,7 @@
                             <when test="key == 'period'">f.period</when>
                             <when test="key == 'dept'">f.dept_id</when>
                             <when test="key == 'category'">f.category</when>
-                            <otherwise>'-'</otherwise>
+                            <otherwise>CAST('-' AS CHAR(1))</otherwise>
                         </choose>
                         IN <foreach collection="vals" item="v" open="(" separator="," close=")">#{v}</foreach>
                     </if>
@@ -434,7 +434,7 @@
                 <when test="q.row == 'period'">f.period</when>
                 <when test="q.row == 'dept'">f.dept_id</when>
                 <when test="q.row == 'category'">f.category</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose>,
             <choose>
                 <when test="q.col == 'year'">FLOOR(f.period / 100)</when>
@@ -442,7 +442,7 @@
                 <when test="q.col == 'period'">f.period</when>
                 <when test="q.col == 'dept'">f.dept_id</when>
                 <when test="q.col == 'category'">f.category</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose>
         ORDER BY 1, 2
         LIMIT 5000
@@ -456,7 +456,7 @@
                 <when test="q.row == 'period'">f.period</when>
                 <when test="q.row == 'owner'">f.owner_id</when>
                 <when test="q.row == 'dept'">f.dept_id</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose> AS "r",
             <choose>
                 <when test="q.col == 'year'">FLOOR(f.period / 100)</when>
@@ -464,7 +464,7 @@
                 <when test="q.col == 'period'">f.period</when>
                 <when test="q.col == 'owner'">f.owner_id</when>
                 <when test="q.col == 'dept'">f.dept_id</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose> AS "c",
             SUM(f.leads) AS "leads",
             SUM(f.followups) AS "followups",
@@ -487,7 +487,7 @@
                             <when test="key == 'period'">f.period</when>
                             <when test="key == 'owner'">f.owner_id</when>
                             <when test="key == 'dept'">f.dept_id</when>
-                            <otherwise>'-'</otherwise>
+                            <otherwise>CAST('-' AS CHAR(1))</otherwise>
                         </choose>
                         IN <foreach collection="vals" item="v" open="(" separator="," close=")">#{v}</foreach>
                     </if>
@@ -501,7 +501,7 @@
                 <when test="q.row == 'period'">f.period</when>
                 <when test="q.row == 'owner'">f.owner_id</when>
                 <when test="q.row == 'dept'">f.dept_id</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose>,
             <choose>
                 <when test="q.col == 'year'">FLOOR(f.period / 100)</when>
@@ -509,7 +509,7 @@
                 <when test="q.col == 'period'">f.period</when>
                 <when test="q.col == 'owner'">f.owner_id</when>
                 <when test="q.col == 'dept'">f.dept_id</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose>
         ORDER BY 1, 2
         LIMIT 5000
@@ -524,7 +524,7 @@
                 <when test="q.row == 'project'">f.project_id</when>
                 <when test="q.row == 'dept'">f.dept_id</when>
                 <when test="q.row == 'manager'">f.manager_id</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose> AS "r",
             <choose>
                 <when test="q.col == 'year'">FLOOR(f.period / 100)</when>
@@ -533,7 +533,7 @@
                 <when test="q.col == 'project'">f.project_id</when>
                 <when test="q.col == 'dept'">f.dept_id</when>
                 <when test="q.col == 'manager'">f.manager_id</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose> AS "c",
             SUM(f.hours) AS "hours",
             SUM(f.labor_cost) AS "laborCost",
@@ -556,7 +556,7 @@
                             <when test="key == 'project'">f.project_id</when>
                             <when test="key == 'dept'">f.dept_id</when>
                             <when test="key == 'manager'">f.manager_id</when>
-                            <otherwise>'-'</otherwise>
+                            <otherwise>CAST('-' AS CHAR(1))</otherwise>
                         </choose>
                         IN <foreach collection="vals" item="v" open="(" separator="," close=")">#{v}</foreach>
                     </if>
@@ -571,7 +571,7 @@
                 <when test="q.row == 'project'">f.project_id</when>
                 <when test="q.row == 'dept'">f.dept_id</when>
                 <when test="q.row == 'manager'">f.manager_id</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose>,
             <choose>
                 <when test="q.col == 'year'">FLOOR(f.period / 100)</when>
@@ -580,7 +580,7 @@
                 <when test="q.col == 'project'">f.project_id</when>
                 <when test="q.col == 'dept'">f.dept_id</when>
                 <when test="q.col == 'manager'">f.manager_id</when>
-                <otherwise>'-'</otherwise>
+                <otherwise>CAST('-' AS CHAR(1))</otherwise>
             </choose>
         ORDER BY 1, 2
         LIMIT 5000

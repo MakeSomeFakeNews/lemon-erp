@@ -1,6 +1,7 @@
 package com.lemon.erp.framework.config;
 
-import com.baomidou.mybatisplus.annotation.DbType;
+import com.baomidou.mybatisplus.autoconfigure.ConfigurationCustomizer;
+import com.baomidou.mybatisplus.autoconfigure.MybatisPlusPropertiesCustomizer;
 import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.BlockAttackInnerInterceptor;
@@ -14,20 +15,72 @@ import com.lemon.erp.framework.security.datascope.LazyDataPermissionInterceptor;
 import com.lemon.erp.framework.tenant.LemonTenantLineHandler;
 import com.lemon.erp.framework.tenant.TenantProperties;
 import org.apache.ibatis.executor.Executor;
+import org.apache.ibatis.mapping.DatabaseIdProvider;
 import org.apache.ibatis.mapping.MappedStatement;
 import org.apache.ibatis.mapping.SqlCommandType;
+import org.apache.ibatis.mapping.VendorDatabaseIdProvider;
 import org.apache.ibatis.reflection.MetaObject;
+import org.apache.ibatis.type.BooleanTypeHandler;
+import org.apache.ibatis.type.JdbcType;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.Map;
+import java.util.Properties;
 
 @Configuration
 public class MybatisPlusConfig {
 
     public static final long MAX_PAGE_SIZE = 500L;
     private static final String CREATE_BY = "createBy";
+
+    private final boolean postgresql;
+
+    public MybatisPlusConfig(@Value("${spring.datasource.url:}") String url) {
+        this.postgresql = url.startsWith("jdbc:postgresql:");
+    }
+
+    @Bean
+    public ConfigurationCustomizer booleanColumns() {
+        return configuration -> {
+            // 业务表的开关列用 0/1，PostgreSQL 不支持 BOOLEAN 和 SMALLINT 隐式转换。
+            if (postgresql) {
+                BooleanTypeHandler handler = new BooleanTypeHandler() {
+                    @Override
+                    public void setNonNullParameter(PreparedStatement ps, int i, Boolean value, JdbcType jdbcType)
+                            throws SQLException {
+                        ps.setShort(i, (short) (value ? 1 : 0));
+                    }
+                };
+                configuration.getTypeHandlerRegistry().register(Boolean.class, handler);
+                configuration.getTypeHandlerRegistry().register(boolean.class, handler);
+            }
+        };
+    }
+
+    @Bean
+    public MybatisPlusPropertiesCustomizer columnQuoting() {
+        return properties -> {
+            // PostgreSQL 的 FREEZE 是保留字，自动生成的列名统一使用标识符引号。
+            if (postgresql) {
+                properties.getGlobalConfig().getDbConfig().setColumnFormat("\"%s\"");
+            }
+        };
+    }
+
+    // 仅对无法共用的语句选择 PostgreSQL 版本，MySQL 和 H2 继续使用默认语句。
+    @Bean
+    public DatabaseIdProvider databaseIdProvider() {
+        Properties dialects = new Properties();
+        dialects.setProperty("PostgreSQL", "postgresql");
+        VendorDatabaseIdProvider provider = new VendorDatabaseIdProvider();
+        provider.setProperties(dialects);
+        return provider;
+    }
 
     @Bean
     public MybatisPlusInterceptor mybatisPlusInterceptor(TenantProperties tenantProperties) {
@@ -39,7 +92,7 @@ public class MybatisPlusConfig {
         }
         // 数据权限必须在分页之前，分页 count 才会带上数据权限条件
         interceptor.addInnerInterceptor(new LazyDataPermissionInterceptor());
-        PaginationInnerInterceptor pagination = new PaginationInnerInterceptor(DbType.MYSQL);
+        PaginationInnerInterceptor pagination = new PaginationInnerInterceptor();
         // 单页最多 500 条，防止 size 传超大值一次拉全表
         pagination.setMaxLimit(MAX_PAGE_SIZE);
         interceptor.addInnerInterceptor(pagination);

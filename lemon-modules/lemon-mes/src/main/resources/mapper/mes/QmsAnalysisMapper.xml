@@ -7,7 +7,7 @@
         SELECT t.ym AS "month", t.type, COUNT(*) AS total, SUM(CASE WHEN t.result &lt;&gt; 'FAIL' THEN 1 ELSE 0 END) AS pass,
                SUM(CASE WHEN t.result = 'FAIL' THEN 1 ELSE 0 END) AS fail
         FROM (
-            SELECT CONCAT(YEAR(i.inspect_date), '-', LPAD(MONTH(i.inspect_date), 2, '0')) AS ym, i.type, i.result
+            SELECT CONCAT(EXTRACT(YEAR FROM i.inspect_date), '-', LPAD(CONCAT('', EXTRACT(MONTH FROM i.inspect_date)), 2, '0')) AS ym, i.type, i.result
             FROM mes_inspection i
             WHERE i.status = 'CONFIRMED' AND i.inspect_date &gt;= #{begin} AND i.inspect_date &lt;= #{end}
         ) t

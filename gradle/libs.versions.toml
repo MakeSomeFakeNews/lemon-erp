@@ -40,6 +40,7 @@ awssdk-bom = { module = "software.amazon.awssdk:bom", version.ref = "aws-sdk" }
 awssdk-s3 = { module = "software.amazon.awssdk:s3" }
 openpdf = { module = "com.github.librepdf:openpdf", version.ref = "openpdf" }
 mysql-connector = { module = "com.mysql:mysql-connector-j" }
+postgresql = { module = "org.postgresql:postgresql" }
 h2 = { module = "com.h2database:h2" }
 lombok = { module = "org.projectlombok:lombok" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }

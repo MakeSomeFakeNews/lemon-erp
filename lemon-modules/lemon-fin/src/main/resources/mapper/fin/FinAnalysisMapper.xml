@@ -36,7 +36,7 @@
         SELECT
             <choose>
                 <when test="groupBy == 'CUSTOMER'">d.partner_id AS "groupKey", c.name AS "groupName",</when>
-                <when test="groupBy == 'MONTH'">t.period AS "groupKey", CAST(t.period AS CHAR) AS "groupName",</when>
+                <when test="groupBy == 'MONTH'">t.period AS "groupKey", CONCAT('', t.period) AS "groupName",</when>
                 <otherwise>i.material_id AS "groupKey", CONCAT(m.code, ' ', m.name) AS "groupName",</otherwise>
             </choose>
             SUM(CASE WHEN d.kind = 'SALES_OUT' THEN i.qty ELSE -i.qty END) AS "qty",
@@ -50,7 +50,7 @@
             SUM(COALESCE(sd.amount, 0) * <include refid="docShare"/>) AS "settleDiscount"
         FROM scm_trade_doc_item i
         JOIN scm_trade_doc d ON d.id = i.doc_id
-        JOIN (SELECT id, YEAR(biz_date) * 100 + MONTH(biz_date) AS period FROM scm_trade_doc
+        JOIN (SELECT id, EXTRACT(YEAR FROM biz_date) * 100 + EXTRACT(MONTH FROM biz_date) AS period FROM scm_trade_doc
               WHERE kind IN ('SALES_OUT', 'SALES_RETURN') AND biz_date &gt;= #{begin} AND biz_date &lt;= #{end}) t ON t.id = d.id
         JOIN wms_material m ON m.id = i.material_id
         LEFT JOIN scm_customer c ON c.id = d.partner_id
@@ -89,7 +89,7 @@
         JOIN scm_trade_doc d ON d.id = i.doc_id
         JOIN wms_material m ON m.id = i.material_id
         LEFT JOIN scm_customer c ON c.id = d.partner_id
-        LEFT JOIN fin_material_cost mc ON mc.material_id = i.material_id AND mc.period = YEAR(d.biz_date) * 100 + MONTH(d.biz_date)
+        LEFT JOIN fin_material_cost mc ON mc.material_id = i.material_id AND mc.period = EXTRACT(YEAR FROM d.biz_date) * 100 + EXTRACT(MONTH FROM d.biz_date)
         <include refid="badDebtFreightJoins"/>
         WHERE d.kind IN ('SALES_OUT', 'SALES_RETURN') AND d.biz_date &gt;= #{begin} AND d.biz_date &lt;= #{end}
         <if test="customerId != null">AND d.partner_id = #{customerId}</if>

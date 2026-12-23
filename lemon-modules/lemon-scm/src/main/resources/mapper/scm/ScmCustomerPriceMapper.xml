@@ -7,7 +7,7 @@
         FROM scm_customer_price cp
         JOIN wms_material m ON m.id = cp.material_id
         WHERE cp.customer_id = #{customerId}
-        ORDER BY m.code, cp.begin_date, cp.id
+        ORDER BY m.code, CASE WHEN cp.begin_date IS NULL THEN 0 ELSE 1 END, cp.begin_date, cp.id
     </select>
 
     <select id="selectExport" resultType="com.lemon.erp.modules.scm.entity.ScmCustomerPrice">
@@ -20,7 +20,7 @@
             <if test="customerId != null">cp.customer_id = #{customerId}</if>
             <if test="keyword != null">AND (c.code LIKE CONCAT('%', #{keyword}, '%') OR c.name LIKE CONCAT('%', #{keyword}, '%'))</if>
         </where>
-        ORDER BY c.code, m.code, cp.begin_date, cp.id
+        ORDER BY c.code, m.code, CASE WHEN cp.begin_date IS NULL THEN 0 ELSE 1 END, cp.begin_date, cp.id
         LIMIT #{limit}
     </select>
 

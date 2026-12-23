@@ -70,11 +70,20 @@ public class BiOlapService {
         if (row != null && row.equals(col)) {
             throw new BizException("bi.error.rowColumnDimensionsCannotSame");
         }
-        Map<String, List<String>> filters = new HashMap<>();
+        Map<String, List<?>> filters = new HashMap<>();
         if (req.filters() != null) {
             req.filters().forEach((k, v) -> {
                 if (dim(cube, k) != null && v != null && !v.isEmpty()) {
-                    filters.put(k, v.stream().map(String::valueOf).toList());
+                    // 维度筛选来自 JSON 字符串；按列类型绑定，避免隐式转换和失去索引。
+                    if (cube.dim(k).labelSource() != null || "year".equals(k) || "period".equals(k)) {
+                        try {
+                            filters.put(k, v.stream().map(Long::valueOf).toList());
+                        } catch (NumberFormatException e) {
+                            throw new BizException("common.text.parameterHasInvalidFormat", k);
+                        }
+                    } else {
+                        filters.put(k, v);
+                    }
                 }
             });
         }
@@ -192,12 +201,12 @@ public class BiOlapService {
      */
     private Map<String, String> labels(BiCube cube, String dim, List<Map<String, Object>> rows, String field) {
         String source = dim == null ? null : cube.dim(dim).labelSource();
-        Set<Object> ids = new HashSet<>();
+        Set<Long> ids = new HashSet<>();
         if (source != null) {
             for (Map<String, Object> r : rows) {
                 Object v = r.get(field);
                 if (v != null && !"-".equals(v)) {
-                    ids.add(v);
+                    ids.add(Long.valueOf(v.toString()));
                 }
             }
         }

@@ -31,9 +31,9 @@
         SELECT f.material_id AS "materialId", f.period AS "period", f.qty - COALESCE(s.qty, 0) AS "qty"
         FROM mes_forecast f
         LEFT JOIN (
-            SELECT x.material_id, YEAR(x.due_date) * 100 + MONTH(x.due_date) AS period, SUM(x.remaining) AS qty
+            SELECT x.material_id, EXTRACT(YEAR FROM x.due_date) * 100 + EXTRACT(MONTH FROM x.due_date) AS period, SUM(x.remaining) AS qty
             FROM (<include refid="openSales"/>) x
-            GROUP BY x.material_id, YEAR(x.due_date) * 100 + MONTH(x.due_date)
+            GROUP BY x.material_id, EXTRACT(YEAR FROM x.due_date) * 100 + EXTRACT(MONTH FROM x.due_date)
         ) s ON s.material_id = f.material_id AND s.period = f.period
         WHERE f.period &gt;= #{beginPeriod} AND f.period &lt;= #{endPeriod} AND f.qty - COALESCE(s.qty, 0) &gt; 0
     </select>

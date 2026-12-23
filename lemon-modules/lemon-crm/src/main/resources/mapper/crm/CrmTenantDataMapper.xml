@@ -4,7 +4,7 @@
 
     <!-- 账套初始化：表名只来自 CrmTenantDataCleaner 的声明（TenantResetContext 校验格式），分批删除本租户的行 -->
     <delete id="deleteTenantRows">
-        DELETE FROM ${table} WHERE tenant_id = #{tenantId} LIMIT #{limit}
+        <include refid="com.lemon.erp.framework.tenant.reset.TenantReset.deleteBatch"/>
     </delete>
 
 </mapper>

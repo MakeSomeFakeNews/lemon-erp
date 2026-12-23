@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lemon.erp.framework.tenant.reset.TenantReset">
+    <!-- 各业务模块复用。只接收 TenantResetContext 验证过的表名，保留显式租户条件。 -->
+    <sql id="deleteBatch">
+        DELETE FROM ${table} WHERE tenant_id = #{tenantId}
+        <choose>
+            <when test="_databaseId == 'postgresql'">
+                <!-- PostgreSQL 不支持 DELETE LIMIT，ctid 仅在同一语句内用于定位本批记录。 -->
+                AND ctid IN (SELECT ctid FROM ${table} WHERE tenant_id = #{tenantId} LIMIT #{limit})
+            </when>
+            <otherwise>LIMIT #{limit}</otherwise>
+        </choose>
+    </sql>
+</mapper>

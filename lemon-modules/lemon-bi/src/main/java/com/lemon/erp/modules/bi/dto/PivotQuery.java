@@ -13,5 +13,5 @@ import java.util.Map;
  * @param filters 维度编码 → 取值列表
  */
 public record PivotQuery(String row, String col, LocalDate begin, LocalDate end, Integer beginPeriod, Integer endPeriod,
-                         boolean latest, Map<String, List<String>> filters) {
+                         boolean latest, Map<String, List<?>> filters) {
 }

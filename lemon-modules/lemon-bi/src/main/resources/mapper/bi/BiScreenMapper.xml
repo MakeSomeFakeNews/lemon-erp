@@ -255,18 +255,18 @@
     </select>
 
     <select id="monthlyOrders" resultType="com.lemon.erp.modules.bi.dto.BiScreen$PeriodAmount">
-        SELECT YEAR(order_date) * 100 + MONTH(order_date) AS "period", SUM(total_amount) AS "amount"
+        SELECT EXTRACT(YEAR FROM order_date) * 100 + EXTRACT(MONTH FROM order_date) AS "period", SUM(total_amount) AS "amount"
         FROM scm_order
         WHERE kind = 'SALES' AND status IN ('APPROVED', 'PARTIAL', 'COMPLETED') AND order_date &gt;= #{begin} AND order_date &lt;= #{end}
-        GROUP BY YEAR(order_date) * 100 + MONTH(order_date)
+        GROUP BY EXTRACT(YEAR FROM order_date) * 100 + EXTRACT(MONTH FROM order_date)
     </select>
 
     <select id="monthlyShipped" resultType="com.lemon.erp.modules.bi.dto.BiScreen$PeriodAmount">
-        SELECT YEAR(biz_date) * 100 + MONTH(biz_date) AS "period",
+        SELECT EXTRACT(YEAR FROM biz_date) * 100 + EXTRACT(MONTH FROM biz_date) AS "period",
                SUM(CASE WHEN kind = 'SALES_OUT' THEN total_amount ELSE -total_amount END) AS "amount"
         FROM scm_trade_doc
         WHERE kind IN ('SALES_OUT', 'SALES_RETURN') AND biz_date &gt;= #{begin} AND biz_date &lt;= #{end}
-        GROUP BY YEAR(biz_date) * 100 + MONTH(biz_date)
+        GROUP BY EXTRACT(YEAR FROM biz_date) * 100 + EXTRACT(MONTH FROM biz_date)
     </select>
 
     <select id="topCustomers" resultType="com.lemon.erp.modules.bi.dto.BiScreen$NameAmount">

@@ -32,5 +32,5 @@ public interface BiOlapMapper {
      * @param source customer、supplier、user、material、warehouse、dept、account
      * @return [{k, v}]
      */
-    List<Map<String, Object>> selectLabels(@Param("source") String source, @Param("ids") Collection<Object> ids);
+    List<Map<String, Object>> selectLabels(@Param("source") String source, @Param("ids") Collection<Long> ids);
 }
