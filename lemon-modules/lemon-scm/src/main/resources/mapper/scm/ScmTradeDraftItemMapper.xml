@@ -3,7 +3,7 @@
 <mapper namespace="com.lemon.erp.modules.scm.mapper.ScmTradeDraftItemMapper">
 
     <select id="selectByDraftId" resultType="com.lemon.erp.modules.scm.entity.ScmTradeDraftItem">
-        SELECT i.*, m.code AS material_code, m.name AS material_name, m.spec, m.unit, m.batch_enabled, m.serial_enabled, m.weight AS unit_weight,
+        SELECT i.*, m.code AS material_code, m.name AS material_name, m.spec, m.unit, m.batch_enabled, m.serial_enabled, m.weight AS unit_weight, m.is_virtual,
                l.code AS location_code
         FROM scm_trade_draft_item i
         LEFT JOIN wms_material m ON m.id = i.material_id

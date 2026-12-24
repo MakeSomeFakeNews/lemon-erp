@@ -58,6 +58,7 @@
 | `20261220_shipment_self.sql` | 将已有的承运商 SELF（自提 / 自送）标为内置，发货时可不填运单号。升级后清空字典数据缓存 |
 | `20261223_delivery_freight.sql` | 销售订单默认运费结算方式、物流发运现结账户和支出单关联（#199）。PostgreSQL 请改用 [专用脚本](postgresql/20261223_delivery_freight.sql)。历史单据不重算 |
 | `20261224_project_tax.sql` | 项目税率取消固定的 6% 默认值，已有项目保留原值（#200）。[PostgreSQL 脚本](postgresql/20261224_project_tax.sql) |
+| `20261224_material_stock.sql` | 增加独立库存属性，原有物料保持库存型（#202）。[PostgreSQL 脚本](postgresql/20261224_material_stock.sql) |
 
 之后的变更按 `YYYYMMDD_名称.sql`（变更当天的日期）新增，并在上表中登记。
 

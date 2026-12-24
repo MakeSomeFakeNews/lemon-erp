@@ -149,7 +149,13 @@ const userStore = useUserStore()
 const conf = computed(() => TRADE_KINDS[props.kind])
 const holdRef = ref()
 const orderConf = computed(() => ORDER_KINDS[conf.value.orderKind])
-const tip = computed(() => t(`scm.trade.tip.${props.kind}`))
+const tip = computed(() => {
+  const items = form.value.items.filter((i) => i.materialId)
+  if (items.some((i) => i.isVirtual === 1)) {
+    return items.every((i) => i.isVirtual === 1) ? t('scm.trade.nonStockOnly') : t('scm.trade.mixedStock')
+  }
+  return t(`scm.trade.tip.${props.kind}`)
+})
 const isReturn = computed(() => conf.value.returns)
 
 const { rules: bizRules, ready: rulesReady } = useBizRules({
@@ -318,7 +324,7 @@ function searchSources(keyword) {
 /** 订单明细 → 表单行的公共部分 */
 const base = (i) => ({
   key: rowKey(), orderItemId: i.id, materialId: i.materialId, materialCode: i.materialCode, materialName: i.materialName,
-  spec: i.spec, unit: i.unit, batchEnabled: i.batchEnabled, serialEnabled: i.serialEnabled, price: Number(i.price), grossPrice: grossPrice(i),
+  spec: i.spec, unit: i.unit, batchEnabled: i.batchEnabled, serialEnabled: i.serialEnabled, isVirtual: i.isVirtual, price: Number(i.price), grossPrice: grossPrice(i),
   unitWeight: Number(i.qty) > 0 && Number(i.weight) > 0 ? Number(i.weight) / Number(i.qty) : undefined,
   warehouseId: null, locationId: null, batchNo: undefined, slot: undefined, slotLabel: undefined, available: undefined, serialNos: undefined
 })
@@ -432,7 +438,7 @@ async function loadDraft(id) {
     const items = d.items.map((i) => ({
       ...newTradeRow(), key: rowKey(), materialId: i.materialId, materialLabel: [i.materialCode, i.materialName].filter(Boolean).join(' '),
       materialCode: i.materialCode, materialName: i.materialName, spec: i.spec, unit: i.unit, batchEnabled: i.batchEnabled,
-      serialEnabled: i.serialEnabled, price: i.price != null ? Number(i.price) : undefined,
+      serialEnabled: i.serialEnabled, isVirtual: i.isVirtual, price: i.price != null ? Number(i.price) : undefined,
       taxRate: i.taxRate != null ? Number(i.taxRate) : i.gift === 1 ? undefined : tax.fallback(d.invoiceKind),
       priceAuto: false, gift: i.gift === 1, unitName: i.unitName || undefined, ...draftSlot(i),
       unitWeight: Number(i.unitWeight) || undefined, ...discountFields(i, { preferRate: true })

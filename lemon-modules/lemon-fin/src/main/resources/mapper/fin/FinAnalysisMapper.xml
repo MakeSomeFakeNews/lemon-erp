@@ -32,6 +32,9 @@
         <include refid="settleDiscount"/>
     </sql>
 
+    <!-- 非库存型销售没有库存成本，不能记入未核算成本的行。 -->
+    <sql id="salesUnitCost">CASE WHEN m.is_virtual = 1 THEN 0 ELSE COALESCE(mc.unit_cost, m.ref_cost, 0) END</sql>
+
     <select id="selectGrossMargin" resultType="com.lemon.erp.modules.fin.dto.FinAnalysis$MarginRow">
         SELECT
             <choose>
@@ -43,8 +46,8 @@
             SUM(CASE WHEN d.kind = 'SALES_OUT' THEN 1 ELSE -1 END * (i.amount - i.tax_amount)) AS "revenue",
             SUM(CASE WHEN d.kind = 'SALES_OUT' THEN 1 ELSE -1 END * <include refid="lineDiscount"/>) AS "discount",
             SUM(CASE WHEN d.kind = 'SALES_OUT' THEN 1 ELSE -1 END * <include refid="itemLineDiscount"/>) AS "lineDiscount",
-            SUM(CASE WHEN d.kind = 'SALES_OUT' THEN 1 ELSE -1 END * i.qty * COALESCE(mc.unit_cost, m.ref_cost, 0)) AS "cost",
-            SUM(CASE WHEN mc.unit_cost IS NULL THEN 1 ELSE 0 END) AS "missingCost",
+            SUM(CASE WHEN d.kind = 'SALES_OUT' THEN 1 ELSE -1 END * i.qty * <include refid="salesUnitCost"/>) AS "cost",
+            SUM(CASE WHEN m.is_virtual = 0 AND mc.unit_cost IS NULL THEN 1 ELSE 0 END) AS "missingCost",
             SUM(COALESCE(bd.amount, 0) * <include refid="docShare"/>) AS "badDebt",
             SUM(<include refid="freightAmount"/> * <include refid="docShare"/>) AS "freight",
             SUM(COALESCE(sd.amount, 0) * <include refid="docShare"/>) AS "settleDiscount"
@@ -80,8 +83,8 @@
                CASE WHEN d.kind = 'SALES_OUT' THEN 1 ELSE -1 END * (i.amount - i.tax_amount) AS "revenue",
                CASE WHEN d.kind = 'SALES_OUT' THEN 1 ELSE -1 END * <include refid="lineDiscount"/> AS "discount",
                CASE WHEN d.kind = 'SALES_OUT' THEN 1 ELSE -1 END * <include refid="itemLineDiscount"/> AS "lineDiscount",
-               CASE WHEN d.kind = 'SALES_OUT' THEN 1 ELSE -1 END * i.qty * COALESCE(mc.unit_cost, m.ref_cost, 0) AS "cost",
-               CASE WHEN mc.unit_cost IS NULL THEN 0 ELSE 1 END AS "costed",
+               CASE WHEN d.kind = 'SALES_OUT' THEN 1 ELSE -1 END * i.qty * <include refid="salesUnitCost"/> AS "cost",
+               CASE WHEN m.is_virtual = 0 AND mc.unit_cost IS NULL THEN 0 ELSE 1 END AS "costed",
                COALESCE(bd.amount, 0) * <include refid="docShare"/> AS "badDebt",
                <include refid="freightAmount"/> * <include refid="docShare"/> AS "freight",
                COALESCE(sd.amount, 0) * <include refid="docShare"/> AS "settleDiscount"

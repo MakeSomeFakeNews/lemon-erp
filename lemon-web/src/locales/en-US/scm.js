@@ -588,6 +588,9 @@ export default {
     promoPrice: 'Promotion price ¥{price}',
     promoTotal: 'Promotions will deduct ¥{amount} on save',
     giftTag: 'Gift',
+    virtualNoStock: 'Non-stock item',
+    nonStockOnly: 'All lines are non-stock items. Approval updates sales and receivables without creating a warehouse document or changing stock.',
+    mixedStock: 'Approval updates sales and receivables for every line. Only stock items affect inventory and require stock details.',
     giftPrice: 'Gift ¥0',
     giftExpected: 'Promotion gives {qty}'
   },

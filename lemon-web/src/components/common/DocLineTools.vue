@@ -58,7 +58,7 @@ const kg = (r) => (Number(r.unitWeight ?? material(r)?.weight) || 0) * (Number(r
 const cube = (r) => (Number(material(r)?.volume) || 0) * (Number(r.qty) || 0)
 const weight = computed(() => props.items.reduce((sum, r) => sum + kg(r), 0))
 const volume = computed(() => props.items.reduce((sum, r) => sum + cube(r), 0))
-const missing = computed(() => props.items.filter((r) => r.materialId && r.qty && material(r)?.volume == null).length)
+const missing = computed(() => props.items.filter((r) => r.materialId && r.qty && r.isVirtual !== 1 && material(r)?.isVirtual !== 1 && material(r)?.volume == null).length)
 const cols = [
   ...props.columns.filter((c) => c.key !== 'action'),
   { title: t('wms.material.productType'), key: 'productType', width: 130,

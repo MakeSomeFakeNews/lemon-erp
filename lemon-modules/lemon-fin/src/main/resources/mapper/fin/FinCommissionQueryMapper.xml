@@ -16,7 +16,7 @@
     </select>
 
     <select id="selectUnitCosts" resultType="java.util.Map">
-        SELECT m.id AS "materialId", COALESCE(c.unit_cost, m.ref_cost, 0) AS "unitCost"
+        SELECT m.id AS "materialId", CASE WHEN m.is_virtual = 1 THEN 0 ELSE COALESCE(c.unit_cost, m.ref_cost, 0) END AS "unitCost"
         FROM wms_material m
         LEFT JOIN fin_material_cost c ON c.material_id = m.id AND c.period = #{period}
         WHERE m.id IN <foreach collection="materialIds" item="id" open="(" separator="," close=")">#{id}</foreach>

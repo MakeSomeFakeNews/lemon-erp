@@ -588,6 +588,9 @@ export default {
     promoPrice: '促销价 ¥{price}',
     promoTotal: '保存时按促销规则优惠 ¥{amount}',
     giftTag: '赠品',
+    virtualNoStock: '非库存型，无需库存',
+    nonStockOnly: '全部为非库存型明细。审核后更新销售和应收，不生成仓库单据，不增减库存。',
+    mixedStock: '审核后，所有明细计入销售和应收。仅库存型明细需要选择库位或批次并更新库存。',
     giftPrice: '赠品 ¥0',
     giftExpected: '按促销应赠 {qty}'
   },

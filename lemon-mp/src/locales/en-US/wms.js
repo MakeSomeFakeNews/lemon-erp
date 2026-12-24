@@ -151,6 +151,8 @@ export default {
     baseEquals: '= {qty} {unit}, unit price {price}',
     sameAsHeader: 'Same as header',
     gift: 'Gift',
+    virtualTag: 'Non-stock',
+    virtualNoStock: 'Non-stock item, no stock deduction',
     giftOf: 'Buy-and-get: {name}',
     giftSerialFull: '{name}: serial numbers already match the gift quantity',
     giftSerialCount: '{name}: scan {n} gift serial numbers',

@@ -117,6 +117,7 @@ public class FinStdCostService {
         if (m == null) {
             throw new BizException("fin.error.materialNotFound");
         }
+        WmsMaterialService.checkStockable(m);
         if (defaultBoms().containsKey(req.materialId())) {
             throw new BizException("fin.error.materialHasDefaultBomManufacturedStandard", m.getCode(), m.getName());
         }

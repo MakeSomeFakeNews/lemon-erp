@@ -23,6 +23,7 @@ export default {
     allCategories: '全部类别',
     allBrands: '全部品牌',
     allWarehouses: '全部仓库',
+    allGoodsTypes: '全部库存属性',
     allRegions: '全部区域',
     region: '区域',
     materialKeyword: '商品编码 / 名称',
