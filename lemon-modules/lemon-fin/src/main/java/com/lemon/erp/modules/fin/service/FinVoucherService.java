@@ -412,7 +412,7 @@ public class FinVoucherService {
     }
 
     /** 合并同摘要、同科目、同辅助核算、同方向的分录，去掉金额为 0 的 */
-    private static List<VoucherLine> merge(List<VoucherLine> lines) {
+    static List<VoucherLine> merge(List<VoucherLine> lines) {
         List<VoucherLine> merged = new ArrayList<>();
         for (VoucherLine l : lines) {
             if (l.isZero()) {

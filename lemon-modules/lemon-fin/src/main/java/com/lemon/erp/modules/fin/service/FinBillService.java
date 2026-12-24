@@ -20,6 +20,7 @@ import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.modules.fin.dto.AgingRow;
 import com.lemon.erp.modules.fin.dto.BillQuery;
 import com.lemon.erp.modules.fin.dto.BillRequest;
+import com.lemon.erp.modules.fin.dto.BillVoucherPreview;
 import com.lemon.erp.modules.fin.entity.FinBill;
 import com.lemon.erp.modules.fin.entity.FinSettlementItem;
 import com.lemon.erp.modules.fin.mapper.FinBillMapper;
@@ -420,21 +421,48 @@ public class FinBillService {
         billMapper.insert(bill);
     }
 
-    /**
-     * 为业务生成的单据逐张生成凭证（未审核），已生成的、金额为 0 的（整单赠品等，无需凭证）跳过
-     *
-     * @return 生成的凭证数
-     */
-    @Transactional
-    public int generateVouchers(List<Long> ids) {
-        int count = 0;
+    private List<FinBill> pendingVouchers(BillKind kind, List<Long> ids) {
+        List<FinBill> pending = new ArrayList<>();
         for (FinBill bill : billMapper.selectByIds(ids)) {
+            if (bill.getKind() != kind) {
+                throw new BizException("fin.text.documentKindDoesNotMatch");
+            }
             if (bill.getVoucherId() != null || bill.zeroAmount()) {
                 continue;
             }
             if (bill.getSourceType() == BillSource.MANUAL) {
                 throw new BizException("fin.error.manuallyEnteredOpeningDocumentDoesNot", bill.getBillNo());
             }
+            pending.add(bill);
+        }
+        return pending;
+    }
+
+    /** 复用制证分录和合并规则，按单据分别展示科目，批量加载科目名称。 */
+    @Transactional(readOnly = true)
+    public List<BillVoucherPreview> previewVouchers(BillKind kind, List<Long> ids) {
+        Map<FinBill, List<VoucherLine>> groups = new LinkedHashMap<>();
+        for (FinBill bill : pendingVouchers(kind, ids)) {
+            groups.put(bill, FinVoucherService.merge(lines(bill)));
+        }
+        if (groups.isEmpty()) {
+            return List.of();
+        }
+        var accounts = accountService.requireLeaves(groups.values().stream().flatMap(List::stream)
+                .map(VoucherLine::accountId).distinct().toList());
+        List<BillVoucherPreview> previews = new ArrayList<>();
+        groups.forEach((bill, entries) -> previews.add(new BillVoucherPreview(bill.getId(), bill.getBillNo(), entries.stream().map(line -> {
+            var account = accounts.get(line.accountId());
+            return new BillVoucherPreview.Entry(account.getCode(), account.getName(), line.debit(), line.credit());
+        }).toList())));
+        return previews;
+    }
+
+    /** 为业务生成的单据逐张生成凭证（未审核），返回实际生成张数。 */
+    @Transactional
+    public int generateVouchers(BillKind kind, List<Long> ids) {
+        int count = 0;
+        for (FinBill bill : pendingVouchers(kind, ids)) {
             Long voucherId = voucherService.createGenerated(bill.getBillDate(),
                     bill.getKind().voucherSource(), bill.getBillNo(), lines(bill));
             billMapper.update(Wrappers.<FinBill>lambdaUpdate().set(FinBill::getVoucherId, voucherId).eq(FinBill::getId, bill.getId()));

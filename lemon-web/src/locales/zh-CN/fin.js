@@ -266,8 +266,6 @@ export default {
     dateDue: '日期 / 到期日',
     voucher: '凭证',
     generateConfirm: '为 {n} 张单据生成凭证？',
-    generateArTip: '借 应收账款 / 贷 主营业务收入、应交增值税（销项税额）',
-    generateApTip: '借 原材料 / 库存商品、应交增值税（进项税额） / 贷 应付账款',
     generated: '已生成 {n} 张凭证（未审核）',
     badDebtAmountRequired: '请填写核销金额',
     badDebtDone: '坏账已核销，凭证已生成',

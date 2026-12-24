@@ -51,6 +51,7 @@ export const billSummaryTotal = (kind, params) => request.get(`/fin/bill/${kind}
 export const addBill = (kind, data) => request.post(`/fin/bill/${kind}`, data)
 export const deleteBill = (kind, id) => request.delete(`/fin/bill/${kind}/${ids(id)}`)
 /** 返回生成的凭证数 */
+export const previewBillVouchers = (kind, id) => request.get(`/fin/bill/${kind}/voucher/preview/${ids(id)}`)
 export const billVoucher = (kind, id) => request.post(`/fin/bill/${kind}/voucher/${ids(id)}`)
 
 /** 收款 / 付款：kind = receipt | payment */

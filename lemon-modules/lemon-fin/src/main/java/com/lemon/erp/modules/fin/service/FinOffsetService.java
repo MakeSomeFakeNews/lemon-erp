@@ -139,7 +139,7 @@ public class FinOffsetService {
                         .set(FinOffset::getReviewTime, LocalDateTime.now()).set(FinOffset::getUpdateTime, LocalDateTime.now()),
                 "fin.error.offsetAlreadyReviewed", o.getOffsetNo());
         // 复核即生成凭证（未审核），与红字单据在同一事务
-        billService.generateVouchers(List.of(bill.getId()));
+        billService.generateVouchers(bill.getKind(), List.of(bill.getId()));
     }
 
     /** 取消复核：删除红字单据和未审核的凭证（已核销、凭证已审核或已记账时不能取消），回到待复核 */

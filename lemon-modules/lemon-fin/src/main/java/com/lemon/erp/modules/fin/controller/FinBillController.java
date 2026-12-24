@@ -27,6 +27,7 @@ import java.util.Locale;
 import com.lemon.erp.modules.fin.dto.AgingRow;
 import com.lemon.erp.modules.fin.dto.BillQuery;
 import com.lemon.erp.modules.fin.dto.BillRequest;
+import com.lemon.erp.modules.fin.dto.BillVoucherPreview;
 import com.lemon.erp.modules.fin.entity.FinBill;
 import com.lemon.erp.modules.fin.service.FinBillService;
 import com.lemon.erp.modules.fin.service.FinPartnerLedgerService;
@@ -129,12 +130,19 @@ public class FinBillController {
         return R.ok();
     }
 
+    /** 只读预览，不占用凭证号。 */
+    @GetMapping("/voucher/preview/{ids}")
+    @PreAuthorize("@ss.hasPerm('fin:' + #kind + ':voucher')")
+    public R<List<BillVoucherPreview>> preview(@PathVariable String kind, @PathVariable List<Long> ids) {
+        return R.ok(billService.previewVouchers(billKind(kind), ids));
+    }
+
     /** 生成凭证，返回生成的凭证数 */
     @PostMapping("/voucher/{ids}")
     @PreAuthorize("@ss.hasPerm('fin:' + #kind + ':voucher')")
     @OperLog(title = "应收应付-生成凭证", type = OperType.INSERT) // i18n-ignore
     public R<Integer> voucher(@PathVariable String kind, @PathVariable List<Long> ids) {
-        return R.ok(billService.generateVouchers(ids));
+        return R.ok(billService.generateVouchers(billKind(kind), ids));
     }
 
     /** 路径中的种类 ar / ap */

@@ -266,8 +266,6 @@ export default {
     dateDue: 'Date / Due Date',
     voucher: 'Voucher',
     generateConfirm: 'Generate vouchers for {n} documents?',
-    generateArTip: 'Dr Accounts Receivable / Cr Main Business Revenue, VAT Payable (Output VAT)',
-    generateApTip: 'Dr Raw Materials / Inventory Goods, VAT Payable (Input VAT) / Cr Accounts Payable',
     generated: '{n} vouchers generated (unapproved)',
     badDebtAmountRequired: 'Please enter the write-off amount',
     badDebtDone: 'Bad debt written off and voucher generated',

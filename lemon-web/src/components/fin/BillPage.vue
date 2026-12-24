@@ -4,7 +4,7 @@
       <a-tabs v-model:active-key="tab">
         <template #rightExtra>
           <a-space v-if="tab === 'bills'">
-            <a-button v-perm="`fin:${kind}:voucher`" :disabled="!selectedKeys.length" @click="generate">
+            <a-button v-perm="`fin:${kind}:voucher`" :disabled="!selectedKeys.length" :loading="previewing" @click="generate">
               <template #icon><FileAddOutlined /></template>{{ $t('fin.billPage.generateN', { n: selectedKeys.length }) }}
             </a-button>
             <a-button v-perm="`fin:${kind}:add`" type="primary" @click="openCreate">
@@ -207,6 +207,36 @@
       </a-form>
     </a-modal>
 
+    <a-modal
+      :open="voucherPreview.length > 0"
+      :title="$t('fin.billPage.generateConfirm', { n: voucherPreview.length })"
+      :width="720"
+      :confirm-loading="generating"
+      @ok="confirmGenerate"
+      @cancel="voucherPreview = []"
+    >
+      <div style="max-height: 60vh; overflow: auto">
+        <section v-for="bill in voucherPreview" :key="bill.billId" class="voucher-preview">
+          <h4>{{ bill.billNo }}</h4>
+          <table>
+            <thead>
+              <tr>
+                <th>{{ $t('fin.voucherDetail.account') }}</th>
+                <th>{{ $t('fin.voucherDetail.debit') }}</th>
+                <th>{{ $t('fin.voucherDetail.credit') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(entry, i) in bill.entries" :key="i">
+                <td>{{ entry.accountCode }} {{ entry.accountName }}</td>
+                <td>{{ moneyOrBlank(entry.debit) }}</td>
+                <td>{{ moneyOrBlank(entry.credit) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </a-modal>
     <VoucherDetail v-model:open="voucherOpen" :voucher-id="voucherId" @changed="load" />
   </div>
 </template>
@@ -215,7 +245,7 @@
 import { baseMoney } from '@/utils/baseCurrency'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import dayjs from 'dayjs'
-import { Modal, message } from 'ant-design-vue'
+import { message } from 'ant-design-vue'
 import { AlertOutlined, FileAddOutlined, PlusOutlined } from '@ant-design/icons-vue'
 import DictTag from '@/components/DictTag.vue'
 import PartnerSelect from '@/components/scm/PartnerSelect.vue'
@@ -225,7 +255,7 @@ import NettingPanel from './NettingPanel.vue'
 import SourceDocLink from '@/components/common/SourceDocLink.vue'
 import TableActions from '@/components/common/TableActions.vue'
 import { actionColumn } from '@/components/common/tableActions'
-import { addBill, badDebt, billAging, billVoucher, deleteBill, pageBill } from '@/api/fin'
+import { addBill, badDebt, billAging, billVoucher, deleteBill, pageBill, previewBillVouchers } from '@/api/fin'
 import { useDict } from '@/composables/useDict'
 import { useTable } from '@/composables/useTable'
 import { toOptions } from '@/utils/dict'
@@ -327,17 +357,35 @@ const pageTotal = computed(() =>
 const remaining = (b) => Math.round((Number(b.amount) - Number(b.settledAmount)) * 100) / 100
 const overdue = (b) => (b.status === BillStatus.SETTLED ? 0 : Math.max(dayjs().startOf('day').diff(dayjs(b.dueDate), 'day'), 0))
 
-function generate() {
-  Modal.confirm({
-    title: t('fin.billPage.generateConfirm', { n: selectedKeys.value.length }),
-    content: props.kind === 'ar' ? t('fin.billPage.generateArTip') : t('fin.billPage.generateApTip'),
-    async onOk() {
-      const count = await billVoucher(props.kind, selectedKeys.value)
-      message.success(t('fin.billPage.generated', { n: count }))
-      selectedKeys.value = []
+const previewing = ref(false)
+const voucherPreview = ref([])
+const generating = ref(false)
+async function generate() {
+  if (previewing.value || !selectedKeys.value.length) return
+  previewing.value = true
+  try {
+    voucherPreview.value = await previewBillVouchers(props.kind, [...selectedKeys.value])
+    if (!voucherPreview.value.length) {
+      message.info(t('fin.billPage.generated', { n: 0 }))
       load()
     }
-  })
+  } finally {
+    previewing.value = false
+  }
+}
+
+async function confirmGenerate() {
+  if (generating.value || !voucherPreview.value.length) return
+  generating.value = true
+  try {
+    const count = await billVoucher(props.kind, voucherPreview.value.map((b) => b.billId))
+    message.success(t('fin.billPage.generated', { n: count }))
+    voucherPreview.value = []
+    selectedKeys.value = []
+    load()
+  } finally {
+    generating.value = false
+  }
 }
 
 // ---------------------------------------------------------------- 手工录入
@@ -418,6 +466,11 @@ function openVoucher(id) {
 </script>
 
 <style scoped>
+.voucher-preview { padding: 8px 0; }
+.voucher-preview table { width: 100%; border-collapse: collapse; }
+.voucher-preview :is(th, td) { padding: 6px 8px; border-bottom: 1px solid var(--app-border); text-align: right; font-variant-numeric: tabular-nums; }
+.voucher-preview :is(th, td):first-child { text-align: left; }
+
 .filters {
   display: flex;
   flex-wrap: wrap;
