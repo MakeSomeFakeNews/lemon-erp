@@ -63,4 +63,4 @@ docker compose -f docker-compose.yml -f docker-compose.postgresql.yml up -d --bu
 - 新增表结构时，在修改公共脚本后重新生成 PostgreSQL 版本并导入空库验证。已有 PostgreSQL 库的变更需单独提供 PostgreSQL 增量 SQL。
 - 优先使用两种数据库共用的 SQL。确有方言区别时，在 MyBatis XML 用 `_databaseId == 'postgresql'` 选择 PostgreSQL 语句。布尔开关沿用 0/1，日期按业务本地时间存储。PostgreSQL 的文本比较默认区分大小写，空值排序也与 MySQL 有差异。
 - 在本机临时空库完成上述初始化后（MySQL 8.4 直接导入 `sql/init.sql`），可用 `./gradlew :lemon-admin:bootJar` 和 `python3 scripts/check_database.py` 检查启动、默认账号登录、租户菜单和分页。仅对一次性测试库执行，检查会写入登录记录并由工作流引擎创建表。运行前需设置上述三个数据库环境变量。
-- CI 还会在两个空库分别运行 `python3 scripts/check_database.py --delivery`。该选项会实际新增物料、客户、承运商和库存，分两批拣货出库并检查现付支出及月结应付。请勿在业务库运行。
+- CI 还会在两个空库分别运行 `python3 scripts/check_database.py --delivery --sales`。该选项会实际新增物料、客户、承运商和库存，分两批拣货出库并检查现付支出及月结应付。`--sales` 会额外创建非库存型销售、项目和服务工单并实际制证，核对税率及预览分录。请勿在业务库运行。

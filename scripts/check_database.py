@@ -66,7 +66,58 @@ def check_delivery(request):
         raise RuntimeError("承运商应付应当仅包含第二批的月结运费")
 
 
-def check(delivery=False):
+def check_sales(request):
+    """仅用于新建的本地测试库，核对非库存型销售、订单立项和服务收费预览。"""
+    today = date.today().isoformat()
+    code = uuid4().hex[:10].upper()
+    request("/scm/customer", {"code": code, "name": code})
+    customer = request("/scm/customer?keyword=" + code)["records"][0]["id"]
+    request("/wms/material", {
+        "code": code, "name": code, "category": "FINISHED", "unit": "次", "productType": "STANDARD", "isVirtual": 1
+    })
+    material = request("/wms/material?keyword=" + code + "&virtual=true")["records"][0]
+    if material.get("isVirtual") != 1 or material.get("productType") != "STANDARD":
+        raise RuntimeError("库存属性与产品类型须独立")
+    order = request("/scm/sales/order", {
+        "partnerId": customer, "warehouseId": 1, "orderDate": today, "invoiceKind": "SPECIAL_9",
+        "items": [{"materialId": material["id"], "qty": 1, "price": 109}]
+    })
+    request(f"/scm/sales/order/{order}/approve", {})
+    project = request("/pm/project", {
+        "code": code, "name": code, "type": "DELIVERY", "salesOrderId": order, "planStart": today, "planEnd": today
+    })
+    detail = request(f"/pm/project/{project}")
+    if detail["contractAmount"] != 109 or detail["taxRate"] != 9:
+        raise RuntimeError("项目未继承订单含税金额和发票类型税率")
+    item = request(f"/scm/sales/order/{order}")["items"][0]["id"]
+    out = request("/scm/salesOut", {
+        "orderId": order, "warehouseId": 1, "bizDate": today, "items": [{"orderItemId": item, "qty": 1}]
+    })
+    if request(f"/scm/salesOut/{out}").get("wmsDocId") is not None:
+        raise RuntimeError("纯非库存型销售不应创建仓库出库单")
+    ticket = request("/crm/ticket", {"customerId": customer, "type": "REPAIR", "priority": "URGENT", "title": code})
+    request(f"/crm/ticket/{ticket}/charge", {"amount": 106, "taxRate": 6, "billDate": today})
+    bills = request(f"/fin/bill/ar?partnerId={customer}")["records"]
+    if {b["sourceType"] for b in bills} != {"TICKET", "SALES_OUT"}:
+        raise RuntimeError("销售或服务收费应收单缺失")
+    ids = ",".join(str(b["id"]) for b in bills)
+    preview = request(f"/fin/bill/ar/voucher/preview/{ids}")
+    if len(preview) != len(bills):
+        raise RuntimeError("预览未按单据拆分")
+    request(f"/fin/bill/ar/voucher/{ids}", {})
+    posted = request(f"/fin/bill/ar?partnerId={customer}")["records"]
+
+    def entries(doc):
+        return [(e["accountCode"], e["accountName"], e["debit"], e["credit"]) for e in doc["entries"]]
+
+    expected = {p["billId"]: entries(p) for p in preview}
+    for bill in posted:
+        actual = request(f"/fin/voucher/{bill['voucherId']}")
+        if entries(actual) != expected[bill["id"]]:
+            raise RuntimeError("科目预览与生成的凭证不一致")
+
+
+def check(delivery=False, sales=False):
     match = re.fullmatch(r"jdbc:(postgresql|mysql)://(?:127[.]0[.]0[.]1|localhost):[0-9]+/[\w-]+(?:[?].*)?", os.environ["DB_URL"])
     if not match:
         raise ValueError("仅对本机 PostgreSQL 或 MySQL 临时测试库运行")
@@ -117,6 +168,9 @@ def check(delivery=False):
             if delivery:
                 check_delivery(lambda path, payload=None: request(path, token, payload))
                 print(f"{engine} 分批拣货出库、现付支出和月结应付检查通过")
+            if sales:
+                check_sales(lambda path, payload=None: request(path, token, payload))
+                print(f"{engine} 非库存型销售、项目税率和制证预览检查通过")
         finally:
             proc.terminate()
             try:
@@ -129,4 +183,6 @@ def check(delivery=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--delivery", action="store_true", help="在一次性测试库新增订单、库存和运费单据，检查拣货出库")
-    check(parser.parse_args().delivery)
+    parser.add_argument("--sales", action="store_true", help="在一次性测试库新增非库存型销售、项目、服务收费并制证")
+    args = parser.parse_args()
+    check(args.delivery, args.sales)
