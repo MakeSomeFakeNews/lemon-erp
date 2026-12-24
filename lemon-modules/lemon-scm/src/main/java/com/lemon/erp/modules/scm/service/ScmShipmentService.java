@@ -98,7 +98,7 @@ public class ScmShipmentService {
             copyFreight(shipment, doc);
         } else {
             applySettlement(shipment, req, doc.getFreightSettle());
-            checkFreight(shipment);
+            prepareFreight(shipment);
         }
         shipment.setStatus(PENDING);
         shipment.setDeptId(user.deptId());
@@ -130,7 +130,7 @@ public class ScmShipmentService {
                         ? "scm.error.freightPayableHasGeneratedFreightCarrier" : "scm.error.freightExpenseLocked");
             }
             if (!billed) {
-                checkFreight(shipment);
+                prepareFreight(shipment);
             }
         }
         if (old.getStatus().isInTransit()) {
@@ -169,10 +169,11 @@ public class ScmShipmentService {
         checkTrackingNo(shipment.getCarrier(), trackingNo);
         boolean onDoc = freightOnDoc(shipment);
         if (shipment.getStatus() == PENDING && !onDoc) {
-            checkFreight(shipment);
+            prepareFreight(shipment);
         }
         LocalDate date = req.date() == null ? LocalDate.now() : req.date();
         transit(shipment, Set.of(PENDING, EXCEPTION), SHIPPED, w -> w
+                .set(shipment.getStatus() == PENDING && !onDoc, ScmShipment::getFreightSettle, shipment.getFreightSettle())
                 .set(ScmShipment::getTrackingNo, trackingNo)
                 .set(ScmShipment::getShipDate, shipment.getStatus() == PENDING ? date : shipment.getShipDate()));
         String content = shipment.getStatus() == PENDING ? "已发货" : "异常已处理，继续运输"; // i18n-ignore
@@ -301,9 +302,13 @@ public class ScmShipmentService {
         }
     }
 
-    private void checkFreight(ScmShipment shipment) {
+    private void prepareFreight(ScmShipment shipment) {
         if (!hasFreight(shipment)) {
             return;
+        }
+        // 旧客户端可能只传运费和结算供应商，按原有挂应付规则明确记录月结。
+        if (shipment.getFreightSettle() == null && shipment.getCarrierSupplierId() != null) {
+            shipment.setFreightSettle(FreightSettle.MONTHLY);
         }
         if (shipment.getFreightBearer() == FreightBearer.SUPPLIER) {
             throw new BizException("scm.error.freightBearerNotAllowed", Messages.get(TradeKind.SALES_OUT.getLabelKey()));
@@ -316,7 +321,7 @@ public class ScmShipmentService {
             if (shipment.getFreightSettle() == FreightSettle.MONTHLY) {
                 throw new BizException("scm.error.freightMonthlySelectCarrier");
             }
-            // 兼容未指定结算方式的历史发运单：有承运商时挂应付，公司自行登记费用时可不填。
+            // 公司另行登记费用时，结算方式和供应商可同时留空。
             if (shipment.getFreightBearer() == FreightBearer.CUSTOMER) {
                 throw new BizException("scm.error.customerFreightRequiresCarrier");
             }

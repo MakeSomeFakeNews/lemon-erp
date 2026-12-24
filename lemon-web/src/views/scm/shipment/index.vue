@@ -147,7 +147,7 @@
           </a-col>
           <a-col v-if="form.freight > 0" :xs="24" :sm="12">
             <a-form-item :label="$t('scm.freight.settle')" name="freightSettle">
-              <a-radio-group v-model:value="form.freightSettle" :options="toOptions(dict.scm_freight_settle)" option-type="button" :disabled="billed" />
+              <a-radio-group v-model:value="settlement" :options="toOptions(dict.scm_freight_settle)" option-type="button" :disabled="billed" />
             </a-form-item>
           </a-col>
           <a-col v-if="form.freight > 0 && form.freightSettle === FreightSettle.CASH" :xs="24" :sm="12">
@@ -379,7 +379,7 @@ const drawer = useFormDrawer({
     carrier,
     trackingNo,
     freight: freight ?? null,
-    freightSettle: freightSettle || null,
+    freightSettle: resolveSettlement(freightSettle, freight, carrierSupplierId) ?? null,
     freightAccountId: freight > 0 && freightSettle === FreightSettle.CASH ? freightAccountId : null,
     freightBearer: freightBearer || FreightBearer.COMPANY,
     carrierSupplierId: carrierSupplierId ?? null,
@@ -391,6 +391,19 @@ const drawer = useFormDrawer({
   onSuccess: load
 })
 const { formRef, form } = drawer
+// 只对本次发运的有偿承运自动带出月结。清空供应商时撤销自动值，保留用户或出库单的明确选择。
+function resolveSettlement(method, freight, supplierId) {
+  return method ?? (freight > 0 && supplierId ? FreightSettle.MONTHLY : undefined)
+}
+const settlement = computed({
+  get() {
+    const f = form.value
+    return f.freightOnDoc ? f.freightSettle : resolveSettlement(f.freightSettle, f.freight, f.carrierSupplierId)
+  },
+  set(value) {
+    form.value.freightSettle = value
+  }
+})
 /** 已生成运费单据后，或运费已在销售出库单登记（issue #72，带出只读），运费、承担方、承运商不能再改 */
 const billed = computed(() => !!(form.value.freightIoId || form.value.freightBillId || form.value.freightArBillId || form.value.freightOnDoc))
 /** 运费承担：本公司承担（销售费用）/ 客户承担（代垫，计入客户应收），供应商代垫只用于采购入库 */
@@ -399,8 +412,8 @@ const bearerOptions = computed(() =>
 )
 const carrierRequired = computed(() => {
   const f = form.value
-  return !billed.value && f.freight > 0 && f.freightSettle !== FreightSettle.CASH &&
-    (f.freightSettle === FreightSettle.MONTHLY || f.freightBearer === FreightBearer.CUSTOMER)
+  return !billed.value && f.freight > 0 && settlement.value !== FreightSettle.CASH &&
+    (settlement.value === FreightSettle.MONTHLY || f.freightBearer === FreightBearer.CUSTOMER)
 })
 watch(carrierRequired, (required) => {
   if (!required) formRef.value?.clearValidate('carrierSupplierId')

@@ -41,6 +41,11 @@ public class ScmShipment extends BaseEntity {
 
     private FreightSettle freightSettle;
 
+    /** 兼容已生成承运商应付单、但没有保存结算方式的历史发运单。 */
+    public FreightSettle getFreightSettle() {
+        return freightSettle == null && freightBillId != null ? FreightSettle.MONTHLY : freightSettle;
+    }
+
     private Long freightAccountId;
 
     /** 发运时生成的现结支出单，出库时已登记的运费仍从出库单联查 */
