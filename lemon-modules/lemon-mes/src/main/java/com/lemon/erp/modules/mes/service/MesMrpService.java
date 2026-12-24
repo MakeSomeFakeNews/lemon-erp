@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.mes.service;
 
+import com.lemon.erp.framework.data.BusinessRowLocks;
 import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.framework.security.SecurityUtils;
 import com.lemon.erp.modules.scm.model.OrderSource;
@@ -239,19 +240,25 @@ public class MesMrpService {
     }
 
     /** 下达前调整建议数量、采购件的供应商和单价；换了供应商且未填单价时取该供应商的供货价格 */
+    @Transactional
     public void updateResult(Long id, MrpResultRequest req) {
         MesMrpResult r = getNew(id);
         BigDecimal price = req.price();
+        if (req.revision() != null && !req.revision().equals(r.getRevision()))
+            throw new BizException("建议已调整，请刷新后再编辑");
         boolean buy = r.getSupplyType().purchased();
         if (buy && req.supplierId() != null && price == null) {
             ScmSupplierPrice p = scmQueryService.supplierPrice(req.supplierId(), r.getMaterialId());
-            price = p == null ? null : p.getPrice();
+            price = scmQueryService.effectivePrice(p, req.suggestQty());
         }
-        resultMapper.update(Wrappers.<MesMrpResult>lambdaUpdate()
+        if (resultMapper.update(Wrappers.<MesMrpResult>lambdaUpdate()
+                .set(MesMrpResult::getRevision, r.getRevision()+1)
                 .set(MesMrpResult::getSuggestQty, req.suggestQty())
                 .set(buy, MesMrpResult::getSupplierId, req.supplierId())
                 .set(buy, MesMrpResult::getPrice, price)
-                .eq(MesMrpResult::getId, id));
+                .eq(MesMrpResult::getStatus, MrpResultStatus.NEW)
+                .eq(MesMrpResult::getId, id)) != 1)
+            throw new BizException("mes.error.suggestionHasAlreadyReleasedRefresh");
     }
 
     /**
@@ -261,7 +268,11 @@ public class MesMrpService {
      */
     @Transactional
     public List<String> release(MrpReleaseRequest req) {
-        List<MesMrpResult> rows = req.resultIds().stream().distinct().map(this::getNew).toList();
+        List<MesMrpResult> rows = req.resultIds().stream().distinct().sorted().map(this::getNew).toList();
+        if (rows.isEmpty() || rows.stream().map(MesMrpResult::getRunId).distinct().count() != 1)
+            throw new BizException("请选择同一次运算的建议");
+        if (req.revisions() != null && rows.stream().anyMatch(r -> !r.getRevision().equals(req.revisions().get(r.getId()))))
+            throw new BizException("建议已调整，请刷新核对后下达");
         if (rows.stream().anyMatch(r -> r.getSuggestQty().signum() <= 0)) {
             throw new BizException("mes.error.linesSuggestedQuantityDoNotNeed");
         }
@@ -296,7 +307,7 @@ public class MesMrpService {
                     .min(Comparator.naturalOrder()).orElse(null);
             List<OrderItemRequest> items = list.stream().map(r -> {
                 ScmSupplierPrice p = scmQueryService.supplierPrice(e.getKey(), r.getMaterialId());
-                BigDecimal price = r.getPrice() != null ? r.getPrice() : p != null ? p.getPrice() : BigDecimal.ZERO;
+                BigDecimal price = r.getPrice() != null ? r.getPrice() : p != null ? scmQueryService.effectivePrice(p, r.getSuggestQty()) : BigDecimal.ZERO;
                 return new OrderItemRequest(r.getMaterialId(), r.getSuggestQty(), price, p == null ? null : p.getTaxRate(),
                         r.getRequiredDate(), null);
             }).toList();
@@ -312,7 +323,7 @@ public class MesMrpService {
     // ---------------------------------------------------------------- 内部
 
     private MesMrpResult getNew(Long id) {
-        MesMrpResult r = resultMapper.selectById(id);
+        MesMrpResult r = BusinessRowLocks.lockRow(resultMapper, id);
         if (r == null) {
             throw new BizException("mes.error.mrpResultDoesNotExist");
         }

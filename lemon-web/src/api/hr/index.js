@@ -135,7 +135,7 @@ export const reopenAppraisal = (id) => request.post(`/hr/perf/appraisal/${id}/re
 
 /** 员工自助 */
 export const selfProfile = () => request.get('/hr/self/profile')
-export const selfClock = () => request.post('/hr/self/clock')
+export const selfClock = (record) => request.post(`/hr/self/clock?checkout=${!!record?.checkIn}&previousCheckout=${encodeURIComponent(record?.checkOut || '')}`)
 export const selfCalendar = (period) => request.get('/hr/self/calendar', { params: { period } })
 export const selfSummary = (period) => request.get('/hr/self/summary', { params: { period } })
 /** 请假估算规则 { dayHours, lunchThreshold, lunchBreak }（当前租户的业务参数） */

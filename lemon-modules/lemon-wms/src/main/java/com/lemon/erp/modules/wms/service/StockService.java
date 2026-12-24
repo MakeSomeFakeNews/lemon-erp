@@ -245,21 +245,31 @@ public class StockService {
         serialMapper.updateSlot(ids, c.warehouseId(), c.locationId(), c.batchNo(), SerialStatus.OUT);
     }
 
-    /** 入库的批次如果还没有登记，登记批次（同一批次以第一行的生产日期、有效期为准） */
+    /** 入库的批次如果还没有登记，登记批次，不允许同批号冲突日期 */
     private void registerBatches(List<StockChange> changes) {
         Map<String, StockChange> incoming = new LinkedHashMap<>();
         changes.stream().filter(c -> c.increase() && !c.batchNo().isEmpty())
-                .forEach(c -> incoming.putIfAbsent(batchKey(c.materialId(), c.batchNo()), c));
+                .forEach(c -> incoming.merge(batchKey(c.materialId(), c.batchNo()), c, (a,b) -> {
+                    if (!java.util.Objects.equals(a.productionDate(), b.productionDate())
+                            || !java.util.Objects.equals(a.expiryDate(), b.expiryDate()))
+                        throw new BizException("同一物料批次的生产日期或有效期不一致：" + a.batchNo());
+                    return a;
+                }));
         if (incoming.isEmpty()) {
             return;
         }
         Set<Long> materialIds = incoming.values().stream().map(StockChange::materialId).collect(Collectors.toSet());
         Set<String> batchNos = incoming.values().stream().map(StockChange::batchNo).collect(Collectors.toSet());
         batchMapper.selectList(Wrappers.<WmsBatch>lambdaQuery()
-                        .select(WmsBatch::getMaterialId, WmsBatch::getBatchNo)
+                        .select(WmsBatch::getMaterialId, WmsBatch::getBatchNo, WmsBatch::getProductionDate, WmsBatch::getExpiryDate)
                         .in(WmsBatch::getMaterialId, materialIds)
-                        .in(WmsBatch::getBatchNo, batchNos))
-                .forEach(b -> incoming.remove(batchKey(b.getMaterialId(), b.getBatchNo())));
+                        .in(WmsBatch::getBatchNo, batchNos).orderByAsc(WmsBatch::getId).last("FOR UPDATE"))
+                .forEach(b -> {
+                    StockChange c = incoming.remove(batchKey(b.getMaterialId(), b.getBatchNo()));
+                    if (c != null && ((c.productionDate() != null && !c.productionDate().equals(b.getProductionDate()))
+                            || (c.expiryDate() != null && !c.expiryDate().equals(b.getExpiryDate()))))
+                        throw new BizException("入库日期信息与已登记批次不一致：" + b.getBatchNo());
+                });
         if (incoming.isEmpty()) {
             return;
         }

@@ -5,7 +5,7 @@ import { get, post } from '@/utils/request'
 /** 本人档案、年假与调休余额、待自评 / 待评分数量；没有关联员工档案时 employee 为空 */
 export const selfProfile = () => get('/hr/self/profile')
 /** 打卡：当天第一次为上班卡，之后为下班卡，返回当天的考勤记录 */
-export const selfClock = () => post('/hr/self/clock')
+export const selfClock = (record) => post(`/hr/self/clock?checkout=${!!record?.checkIn}&previousCheckout=${encodeURIComponent(record?.checkOut || '')}`)
 /** 考勤日历：period 为 yyyyMM */
 export const selfCalendar = (period) => get('/hr/self/calendar', { period })
 export const selfSummary = (period) => get('/hr/self/summary', { period })

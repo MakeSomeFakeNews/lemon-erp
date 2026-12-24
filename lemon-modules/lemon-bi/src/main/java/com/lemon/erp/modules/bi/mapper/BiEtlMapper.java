@@ -14,7 +14,7 @@ public interface BiEtlMapper {
 
     void clearSales();
 
-    List<Map<String, Object>> selectSales();
+    List<Map<String, Object>> selectSales(@Param("afterId") long afterId, @Param("pageSize") int pageSize);
 
     void costSales();
 
@@ -22,7 +22,7 @@ public interface BiEtlMapper {
 
     void clearPurchase();
 
-    List<Map<String, Object>> selectPurchase();
+    List<Map<String, Object>> selectPurchase(@Param("afterId") long afterId, @Param("pageSize") int pageSize);
 
     void clearInventory(@Param("today") LocalDate today);
 

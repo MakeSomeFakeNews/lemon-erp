@@ -175,7 +175,7 @@ const clocking = ref(false)
 async function clock() {
   clocking.value = true
   try {
-    const r = await selfClock()
+    const r = await selfClock(todayRecord.value)
     message.success(t(r.checkOut ? 'hr.self.clockOutSuccess' : 'hr.self.clockInSuccess', { time: timeText(r.checkOut || r.checkIn) }))
     if (period.value !== currentPeriod) period.value = currentPeriod
     loadCalendar()

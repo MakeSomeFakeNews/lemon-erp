@@ -12,5 +12,5 @@ import java.math.BigDecimal;
 public record PayrollAdjustRequest(
         @DecimalMin(value = "0", message = "{hr.valid.otherBonusCannotLess}") @Digits(integer = 16, fraction = 2, message = "{hr.valid.amountAllowsMostDecimalPlaces}") BigDecimal otherBonus,
         @DecimalMin(value = "0", message = "{hr.valid.otherDeductionsCannotLess}") @Digits(integer = 16, fraction = 2, message = "{hr.valid.amountAllowsMostDecimalPlaces}") BigDecimal otherDeduct,
-        @Size(max = 255, message = "{hr.valid.remarkCannotExceedCharacters}") String remark) {
+        @Size(max = 255, message = "{hr.valid.remarkCannotExceedCharacters}") String remark, BigDecimal previousBonus, BigDecimal previousDeduct, String previousRemark) {
 }

@@ -1,0 +1,2 @@
+ALTER TABLE mes_mrp_result ADD COLUMN revision INT NOT NULL DEFAULT 0;
+ALTER TABLE sys_job ADD COLUMN claim_token VARCHAR(36), ADD COLUMN claim_until DATETIME, ADD COLUMN schedule_slot BIGINT;

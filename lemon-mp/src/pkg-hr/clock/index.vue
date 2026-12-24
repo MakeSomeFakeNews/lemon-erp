@@ -88,7 +88,7 @@ async function clock() {
   if (busy.value) return
   busy.value = true
   try {
-    const r = await selfClock()
+    const r = await selfClock(record.value)
     record.value = r
     vibrate(true)
     uni.showToast({ title: t(r.checkOut ? 'hr.clock.clockOutSuccess' : 'hr.clock.clockInSuccess', { time: timeText(r.checkOut || r.checkIn) }), icon: 'none' })
