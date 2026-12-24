@@ -116,7 +116,11 @@
           </a-col>
           <a-col :xs="12" :sm="12">
             <a-form-item :label="$t('pm.common.taxRate')" name="taxRate">
-              <a-input-number v-model:value="form.taxRate" :min="0" :max="100" addon-after="%" class="full" />
+              <a-input-number
+                :value="form.taxRate ?? tax.fallback(form.invoiceKind)"
+                :min="0" :max="100" :precision="2" addon-after="%" class="full"
+                @update:value="form.taxRate = $event ?? undefined"
+              />
             </a-form-item>
           </a-col>
           <a-col v-if="form.salesOrderId" :span="24">
@@ -168,6 +172,8 @@ import { t } from '@/locales'
 import { useAction } from '@/composables/useAction'
 
 import { ProjectStatus } from '@/constants/enums'
+import { useTaxRates } from '@/components/scm/taxRate'
+const tax = useTaxRates()
 const dict = useDict('pm_project_status', 'pm_project_type', 'pm_priority')
 
 const columns = [
@@ -209,7 +215,8 @@ onMounted(() => {
       opportunityId: num(q.opportunityId),
       salesOrderId: num(q.salesOrderId),
       salesOrderNo: q.salesOrderNo || undefined,
-      contractAmount: num(q.contractAmount) ?? 0
+      invoiceKind: q.invoiceKind || undefined,
+      contractAmount: num(q.contractAmount) ?? (q.salesOrderId ? undefined : 0)
     })
     router.replace({ query: {} })
   }
@@ -231,7 +238,7 @@ const FIELDS = ['code', 'name', 'type', 'customerId', 'opportunityId', 'salesOrd
   'contractAmount', 'taxRate', 'description', 'budgetControl']
 const drawer = useFormDrawer({
   emptyForm: () => ({ id: undefined, ...Object.fromEntries(FIELDS.map((f) => [f, undefined])), type: 'DELIVERY', priority: 'MEDIUM',
-    taxRate: 6, contractAmount: 0, budgetControl: 0 }),
+    contractAmount: 0, budgetControl: 0 }),
   fetch: async (record) => {
     const p = await getProject(record.id)
     return { ...p, contractAmount: Number(p.contractAmount), taxRate: Number(p.taxRate) }

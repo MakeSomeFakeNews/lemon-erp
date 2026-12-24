@@ -35,6 +35,7 @@ import com.lemon.erp.modules.pm.model.ProjectStatus;
 import com.lemon.erp.modules.pm.model.TimesheetStatus;
 import com.lemon.erp.modules.scm.service.ScmCustomerService;
 import com.lemon.erp.modules.scm.service.ScmQueryService;
+import com.lemon.erp.modules.scm.service.ScmTaxRates;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
@@ -67,8 +68,6 @@ public class PmProjectService {
 
     /** 默认优先级（业务字典 pm_priority 的内置值） */
     private static final String DEFAULT_PRIORITY = "MEDIUM";
-    /** 默认税率（%） */
-    private static final BigDecimal DEFAULT_TAX_RATE = BigDecimal.valueOf(6);
 
     /** 下拉每页最多返回的条数 */
     public static final int OPTION_LIMIT = 50;
@@ -86,6 +85,7 @@ public class PmProjectService {
     private final ApprovalSupport approvalSupport;
     private final ChangeLogger changeLogger;
     private final ScmQueryService scmQueryService;
+    private final ScmTaxRates taxRates;
     private final DictLookup dictLookup;
 
     /** @param mine 只看我负责（项目经理）的 */
@@ -145,7 +145,7 @@ public class PmProjectService {
             throw new BizException("pm.error.closedProjectsCannotModified");
         }
         PmProject p = new PmProject();
-        fill(p, req, id);
+        fill(p, req, old);
         projectMapper.update(Wrappers.<PmProject>lambdaUpdate()
                 .set(PmProject::getCode, p.getCode())
                 .set(PmProject::getName, p.getName())
@@ -254,7 +254,8 @@ public class PmProjectService {
         return p;
     }
 
-    private void fill(PmProject p, ProjectRequest req, Long selfId) {
+    private void fill(PmProject p, ProjectRequest req, PmProject old) {
+        Long selfId = old == null ? null : old.getId();
         PmProject exist = projectMapper.selectOne(Wrappers.<PmProject>lambdaQuery().eq(PmProject::getCode, req.code()));
         if (exist != null && !Objects.equals(exist.getId(), selfId)) {
             throw new BizException("pm.error.projectCodeAlreadyExists");
@@ -265,16 +266,27 @@ public class PmProjectService {
             throw new BizException("pm.error.plannedEndDateCannotEarlierPlanned");
         }
         Long customerId = req.customerId();
-        if (req.salesOrderId() != null) {
-            Map<String, Object> order = scmQueryService.salesOrder(req.salesOrderId());
+        Long orderId = old == null ? req.salesOrderId() : old.getSalesOrderId();
+        BigDecimal contract = req.contractAmount();
+        BigDecimal rate = req.taxRate();
+        if (old != null) {
+            // 编辑未传值时保留项目原值，避免修改业务参数后重算已立项的合同。
+            contract = contract == null ? old.getContractAmount() : contract;
+            rate = rate == null ? old.getTaxRate() : rate;
+        }
+        String invoiceKind = null;
+        if (orderId != null) {
+            ScmQueryService.ProjectOrder order = scmQueryService.salesOrder(orderId);
             if (order == null) {
                 throw new BizException("pm.error.salesOrderNotFound");
             }
-            if (projectMapper.exists(Wrappers.<PmProject>lambdaQuery().eq(PmProject::getSalesOrderId, req.salesOrderId())
+            if (projectMapper.exists(Wrappers.<PmProject>lambdaQuery().eq(PmProject::getSalesOrderId, orderId)
                     .ne(selfId != null, PmProject::getId, selfId))) {
-                throw new BizException("pm.error.salesOrderAlreadyLinkedProject", order.get("orderNo"));
+                throw new BizException("pm.error.salesOrderAlreadyLinkedProject", order.orderNo());
             }
-            customerId = ((Number) order.get("partnerId")).longValue();
+            customerId = order.partnerId();
+            invoiceKind = order.invoiceKind();
+            contract = contract == null ? order.totalAmount() : contract;
         }
         if (customerId != null) {
             customerService.get(customerId);
@@ -286,15 +298,15 @@ public class PmProjectService {
         p.setType(req.type());
         p.setCustomerId(customerId);
         p.setOpportunityId(req.opportunityId());
-        p.setSalesOrderId(req.salesOrderId());
+        p.setSalesOrderId(orderId);
         p.setBudgetControl(Integer.valueOf(1).equals(req.budgetControl()) ? 1 : 0);
         p.setManagerId(manager.id());
         p.setDeptId(manager.deptId());
         p.setPriority(req.priority() == null || req.priority().isBlank() ? DEFAULT_PRIORITY : req.priority());
         p.setPlanStart(req.planStart());
         p.setPlanEnd(req.planEnd());
-        p.setContractAmount(Decimals.nz(req.contractAmount()));
-        p.setTaxRate(req.taxRate() == null ? DEFAULT_TAX_RATE : req.taxRate());
+        p.setContractAmount(Decimals.nz(contract));
+        p.setTaxRate(taxRates.resolve(rate, invoiceKind));
         p.setDescription(req.description());
     }
 

@@ -5199,7 +5199,7 @@ CREATE TABLE pm_project (
     actual_start    DATE                    DEFAULT NULL COMMENT '实际开始',
     actual_end      DATE                    DEFAULT NULL COMMENT '实际完成',
     contract_amount DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '合同金额（含税）',
-    tax_rate        DECIMAL(5, 2)  NOT NULL DEFAULT 6 COMMENT '税率（%）',
+    tax_rate        DECIMAL(5, 2)  NOT NULL COMMENT '税率（%）',
     budget_amount   DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '成本预算合计（各成本类型预算之和）',
     progress        DECIMAL(5, 2)  NOT NULL DEFAULT 0 COMMENT '完成进度（%），按任务计划工时加权',
     description     VARCHAR(1000)           DEFAULT NULL COMMENT '项目说明',

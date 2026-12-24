@@ -93,20 +93,20 @@ public class ScmQueryService {
         return order == null ? null : order.getOrderNo();
     }
 
-    /** 采购入库单号对应的供应商，单据不存在时返回 null（来料检验带出供应商） */
-    /**
-     * 已审核及以后的销售订单（建项目），不存在或不是销售订单返回 null
-     *
-     * @return {orderNo, partnerId, totalAmount}
-     */
-    public Map<String, Object> salesOrder(Long orderId) {
+    /** 项目立项使用的销售订单信息。 */
+    public record ProjectOrder(String orderNo, Long partnerId, BigDecimal totalAmount, String invoiceKind) {
+    }
+
+    /** 已审核及以后的销售订单，未审核或不存在时返回 null。 */
+    public ProjectOrder salesOrder(Long orderId) {
         ScmOrder o = orderId == null ? null : orderMapper.selectById(orderId);
         if (o == null || o.getKind() != OrderKind.SALES || o.getStatus().isUnaudited()) {
             return null;
         }
-        return Map.of("orderNo", o.getOrderNo(), "partnerId", o.getPartnerId(), "totalAmount", o.getTotalAmount());
+        return new ProjectOrder(o.getOrderNo(), o.getPartnerId(), o.getTotalAmount(), o.getInvoiceKind());
     }
 
+    /** 采购入库单号对应的供应商，单据不存在时返回 null（来料检验带出供应商） */
     public Long purchaseInSupplier(String docNo) {
         ScmTradeDoc doc = tradeDocMapper.selectOne(Wrappers.<ScmTradeDoc>lambdaQuery()
                 .eq(ScmTradeDoc::getDocNo, docNo)
