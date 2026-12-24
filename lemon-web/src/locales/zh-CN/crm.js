@@ -303,6 +303,8 @@ export default {
     yuan: '元',
     chargeDate: '收费日期',
     chargeTip: '生成客户应收单，凭证计入其他业务收入。',
+    chargeTaxHint: '默认取当前账套的税率，确认收费前可修改。零税率请填 0。',
+    chargeTaxRequired: '请填写税率，零税率请填 0',
     col: {
       outbound: '出库单',
       issuer: '领用人',

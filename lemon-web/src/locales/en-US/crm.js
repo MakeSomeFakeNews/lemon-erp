@@ -303,6 +303,8 @@ export default {
     yuan: 'CNY',
     chargeDate: 'Charge Date',
     chargeTip: 'Creates a customer receivable; the voucher is posted to other operating income.',
+    chargeTaxHint: 'Check the default rate for this tenant before confirming. Enter 0 for a zero rate.',
+    chargeTaxRequired: 'Enter the tax rate. Use 0 for a zero rate.',
     col: {
       outbound: 'Outbound',
       issuer: 'Issued By',

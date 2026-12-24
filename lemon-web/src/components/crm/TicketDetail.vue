@@ -45,7 +45,7 @@
           {{ $t('crm.ticketDetail.partsAndFee') }}
           <span class="title-actions">
             <a-button v-if="detail.status !== TicketStatus.CLOSED" v-perm="'crm:ticket:handle'" size="small" @click="openParts">{{ $t('crm.ticketDetail.issueParts') }}</a-button>
-            <a-button v-if="!detail.feeBillId" v-perm="'crm:ticket:handle'" size="small" @click="openCharge">{{ $t('crm.ticketDetail.charge') }}</a-button>
+            <a-button v-if="!detail.feeBillId" v-perm="'crm:ticket:handle'" size="small" :loading="loadingRate" @click="openCharge">{{ $t('crm.ticketDetail.charge') }}</a-button>
           </span>
         </div>
         <div v-if="detail.feeBillId" class="sub-text fee">{{ $t('crm.ticketDetail.charged', { amount: formatMoney(detail.feeAmount) }) }}</div>
@@ -96,8 +96,8 @@
         <a-form-item :label="$t('crm.ticketDetail.chargeAmount')" required>
           <a-input-number v-model:value="chargeForm.amount" :min="0.01" :precision="2" :addon-after="$t('crm.ticketDetail.yuan')" class="full" />
         </a-form-item>
-        <a-form-item :label="$t('crm.common.f.taxRate')">
-          <a-input-number v-model:value="chargeForm.taxRate" :min="0" :max="100" addon-after="%" class="full" />
+        <a-form-item :label="$t('crm.common.f.taxRate')" required :extra="$t('crm.ticketDetail.chargeTaxHint')">
+          <a-input-number v-model:value="chargeForm.taxRate" :min="0" :max="100" :precision="2" addon-after="%" class="full" />
         </a-form-item>
         <a-form-item :label="$t('crm.ticketDetail.chargeDate')" required>
           <a-date-picker v-model:value="chargeForm.billDate" value-format="YYYY-MM-DD" class="full" />
@@ -136,6 +136,8 @@ import StockPicker from '@/components/wms/StockPicker.vue'
 import WarehouseSelect from '@/components/wms/WarehouseSelect.vue'
 import { chargeTicket, getTicket, issueTicketParts, ticketAction, ticketLogs, ticketParts } from '@/api/crm'
 import { formatMoney } from '@/components/scm/scm'
+import { DEFAULT_TAX_RATE_KEY } from '@/components/scm/taxRate'
+import { bizRuleValues } from '@/api/system/customField'
 import { availableQty, today } from '@/components/wms/wms'
 import { useUserStore } from '@/store/user'
 import { overdueText, remaining } from './crm'
@@ -245,13 +247,29 @@ async function submitParts() {
 }
 const chargeOpen = ref(false)
 const chargeForm = ref({})
-function openCharge() {
-  chargeForm.value = { amount: undefined, taxRate: 6, billDate: today(), remark: '' }
-  chargeOpen.value = true
+const loadingRate = ref(false)
+async function openCharge() {
+  if (loadingRate.value) return
+  const ticketId = props.ticketId
+  loadingRate.value = true
+  try {
+    // 每次打开都读取本账套的最新值，读取失败时不代填固定税率。
+    const values = await bizRuleValues([DEFAULT_TAX_RATE_KEY])
+    if (!props.open || props.ticketId !== ticketId) return
+    const rate = values?.[DEFAULT_TAX_RATE_KEY]
+    chargeForm.value = { amount: undefined, taxRate: rate == null || rate === '' ? undefined : Number(rate), billDate: today(), remark: '' }
+    chargeOpen.value = true
+  } finally {
+    loadingRate.value = false
+  }
 }
 async function submitCharge() {
   if (!chargeForm.value.amount) {
     message.warning(t('crm.ticketDetail.amountRequired'))
+    return
+  }
+  if (chargeForm.value.taxRate == null) {
+    message.warning(t('crm.ticketDetail.chargeTaxRequired'))
     return
   }
   saving.value = true

@@ -13,7 +13,7 @@ import java.time.LocalDate;
  * 服务收费：为工单客户生成应收单（其他业务收入）
  *
  * @param amount  含税金额
- * @param taxRate 税率（%），默认 6
+ * @param taxRate 税率（%），省略时使用当前账套的默认税率，0 表示零税率
  */
 public record TicketChargeRequest(
         @NotNull(message = "{crm.valid.enterChargeAmount}") @DecimalMin(value = "0.01", message = "{crm.valid.chargeAmountMustGreater}")

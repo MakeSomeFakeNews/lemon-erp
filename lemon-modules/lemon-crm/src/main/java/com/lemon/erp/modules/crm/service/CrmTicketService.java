@@ -29,6 +29,7 @@ import com.lemon.erp.modules.fin.entity.FinBill;
 import com.lemon.erp.modules.fin.model.BillKind;
 import com.lemon.erp.modules.fin.model.BillSource;
 import com.lemon.erp.modules.fin.service.FinBillService;
+import com.lemon.erp.modules.scm.service.ScmTaxRates;
 import com.lemon.erp.modules.wms.dto.StockDocItemRequest;
 import com.lemon.erp.modules.wms.dto.StockDocRequest;
 import com.lemon.erp.modules.wms.entity.WmsStockDoc;
@@ -66,6 +67,7 @@ public class CrmTicketService {
     private final CrmTicketPartMapper partMapper;
     private final WmsStockDocService stockDocService;
     private final FinBillService billService;
+    private final ScmTaxRates taxRates;
     private final DictLookup dictLookup;
 
     public PageResult<CrmTicket> page(long current, long size, String keyword, String type, String priority, String status,
@@ -301,7 +303,7 @@ public class CrmTicketService {
         if (t.getFeeBillId() != null) {
             throw new BizException("crm.error.ticketHasAlreadyCharged");
         }
-        BigDecimal rate = req.taxRate() == null ? CrmConstants.SERVICE_TAX_RATE : req.taxRate();
+        BigDecimal rate = req.taxRate() == null ? taxRates.defaultRate() : req.taxRate();
         BigDecimal tax = req.amount().multiply(rate).divide(Decimals.HUNDRED.add(rate), 2, RoundingMode.HALF_UP);
         FinBill bill = billService.createFromSource(BillKind.AR, t.getCustomerId(), BillSource.TICKET, id, t.getTicketNo(), req.billDate(),
                 req.amount(), tax, req.remark() == null ? "服务费 " + t.getTitle() : req.remark(), null); // i18n-ignore 存库的单据摘要

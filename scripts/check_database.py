@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import time
 from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from uuid import uuid4
 from urllib.request import Request, urlopen
@@ -111,11 +112,23 @@ def check_sales(request):
     })
     if request(f"/scm/salesOut/{out}").get("wmsDocId") is not None:
         raise RuntimeError("纯非库存型销售不应创建仓库出库单")
-    ticket = request("/crm/ticket", {"customerId": customer, "type": "REPAIR", "priority": "URGENT", "title": code})
-    request(f"/crm/ticket/{ticket}/charge", {"amount": 106, "taxRate": 6, "billDate": today})
+    # 分别验证省略税率、手工填写 0 和手工覆盖账套默认值。
+    rate = Decimal(request("/system/biz-rule/values?keys=scm.defaultTaxRate")["scm.defaultTaxRate"])
+    default_tax = (113 * rate / (100 + rate)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    taxes = {}
+    for amount, override, expected in [(113, None, default_tax), (101, 0, 0), (106, 6, 6)]:
+        ticket = request("/crm/ticket", {"customerId": customer, "type": "REPAIR", "priority": "URGENT", "title": code})
+        charge = {"amount": amount, "billDate": today}
+        if override is not None:
+            charge["taxRate"] = override
+        request(f"/crm/ticket/{ticket}/charge", charge)
+        taxes[ticket] = expected
     bills = request(f"/fin/bill/ar?partnerId={customer}")["records"]
     if {b["sourceType"] for b in bills} != {"TICKET", "SALES_OUT"}:
         raise RuntimeError("销售或服务收费应收单缺失")
+    actual_taxes = {b["sourceId"]: Decimal(str(b["taxAmount"])) for b in bills if b["sourceType"] == "TICKET"}
+    if actual_taxes != taxes:
+        raise RuntimeError("服务工单的默认税率或手工指定税率未正确生效")
     ids = ",".join(str(b["id"]) for b in bills)
     preview = request(f"/fin/bill/ar/voucher/preview/{ids}")
     if len(preview) != len(bills):
