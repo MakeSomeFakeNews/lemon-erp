@@ -316,6 +316,8 @@ docker compose up -d --build
 
 启动完成后访问 http://localhost（端口见 `.env` 中的 `WEB_PORT`）。构建、推送镜像使用 `./docker/build.sh`，详见 [Docker 部署](https://makesomefakenews.github.io/lemon-erp-website/dev/deploy/docker)。
 
+**群晖等机械硬盘 NAS** 建议使用下方预构建镜像。首次启动需要初始化 MySQL 并创建工作流表。可先执行 `docker compose up -d mysql redis`，用 `docker compose ps` 和 `docker compose logs -f mysql` 确认 MySQL 健康后再执行 `docker compose up -d`。开发版通过 TCP 和应用账号检查业务表，给慢盘预留了更长的启动时间。遇到超时请先查看日志，保留数据卷，避免使用 `docker compose down -v`。
+
 不想在服务器上编译时，可以直接使用 [GitHub Packages](https://github.com/MakeSomeFakeNews?tab=packages&repo_name=lemon-erp) 中已构建好的镜像（支持 x86 和 ARM）：从 [Releases](https://github.com/MakeSomeFakeNews/lemon-erp/releases/latest) 下载 `lemon-erp-docker-<版本>.zip`，解压后：
 
 ```bash

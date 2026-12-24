@@ -21,11 +21,17 @@ services:
       # 只在数据卷为空（第一次启动）时执行，导入到 lemon_erp
       - ../sql/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
-      interval: 10s
-      timeout: 5s
-      retries: 30
-      start_period: 30s
+      # 空卷导入时临时实例只开放 socket。等待正式实例通过 TCP 接受应用账号并读到种子数据。
+      test:
+        - CMD-SHELL
+        - >-
+          MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=TCP -h 127.0.0.1 --connect-timeout=5
+          -u "$$MYSQL_USER" -D "$$MYSQL_DATABASE" -Nse 'SELECT 1 FROM sys_user LIMIT 1' | grep -qx 1
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      # 机械盘 NAS 首次初始化可能需要半小时，探测成功即可提前启动后端。
+      start_period: 35m
 
   redis:
     image: redis:7-alpine
@@ -47,6 +53,13 @@ services:
       dockerfile: docker/backend.Dockerfile
     image: ${IMAGE_PREFIX:-lemon-erp}-backend:${IMAGE_TAG:-latest}
     restart: unless-stopped
+    # 覆盖镜像的短启动窗口，为慢盘上首次创建 Flowable 表留出时间。
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "--max-time", "8", "-o", "/dev/null", "http://127.0.0.1:8080/api/auth/config"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 25m
     depends_on:
       mysql:
         condition: service_healthy
