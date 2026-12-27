@@ -271,6 +271,10 @@ public class WmsVariantService {
             m.setSpec(spec.length() > 128 ? spec.substring(0, 128) : spec);
             m.setUnit(template.getUnit());
             m.setCategory(template.getCategory());
+            m.setBrand(template.getBrand());
+            m.setProductType(template.getProductType());
+            m.setWeight(template.getWeight());
+            m.setVolume(template.getVolume());
             m.setBatchEnabled(template.getBatchEnabled());
             m.setSerialEnabled(template.getSerialEnabled());
             m.setIqcRequired(template.getIqcRequired());

@@ -59,6 +59,7 @@
 | `20261223_delivery_freight.sql` | 销售订单默认运费结算方式、物流发运现结账户和支出单关联（#199）。PostgreSQL 请改用 [专用脚本](postgresql/20261223_delivery_freight.sql)。历史单据不重算 |
 | `20261224_project_tax.sql` | 项目税率取消固定的 6% 默认值，已有项目保留原值（#200）。[PostgreSQL 脚本](postgresql/20261224_project_tax.sql) |
 | `20261224_material_stock.sql` | 增加独立库存属性，原有物料保持库存型（#202）。[PostgreSQL 脚本](postgresql/20261224_material_stock.sql) |
+| `20261226_sku_inherit.sql` | 已生成的多规格 SKU 补上款式的品牌、产品类型、单位重量和体积，只填空值（#206）。[PostgreSQL 脚本](postgresql/20261226_sku_inherit.sql) |
 
 之后的变更按 `YYYYMMDD_名称.sql`（变更当天的日期）新增，并在上表中登记。
 
