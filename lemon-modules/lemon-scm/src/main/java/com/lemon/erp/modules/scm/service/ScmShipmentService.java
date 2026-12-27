@@ -129,7 +129,8 @@ public class ScmShipmentService {
                 throw new BizException(old.getFreightIoId() == null
                         ? "scm.error.freightPayableHasGeneratedFreightCarrier" : "scm.error.freightExpenseLocked");
             }
-            if (!billed) {
+            // 运费单据只在首次发货时生成：旧版本中已发货、未选结算方式的发运单仍可修改收货信息等
+            if (!billed && (old.getStatus() == PENDING || shipment.getFreightSettle() != null)) {
                 prepareFreight(shipment);
             }
         }
@@ -173,7 +174,6 @@ public class ScmShipmentService {
         }
         LocalDate date = req.date() == null ? LocalDate.now() : req.date();
         transit(shipment, Set.of(PENDING, EXCEPTION), SHIPPED, w -> w
-                .set(shipment.getStatus() == PENDING && !onDoc, ScmShipment::getFreightSettle, shipment.getFreightSettle())
                 .set(ScmShipment::getTrackingNo, trackingNo)
                 .set(ScmShipment::getShipDate, shipment.getStatus() == PENDING ? date : shipment.getShipDate()));
         String content = shipment.getStatus() == PENDING ? "已发货" : "异常已处理，继续运输"; // i18n-ignore
@@ -184,8 +184,7 @@ public class ScmShipmentService {
         // 首次发货时才结算发运单运费，异常重发不重复记账。
         // 运费已在出库单登记的，出库单审核时已生成运费单据，不再重复生成
         FreightBearer bearer = shipment.getFreightBearer() == null ? FreightBearer.COMPANY : shipment.getFreightBearer();
-        if (shipment.getStatus() == PENDING && !onDoc && hasFreight(shipment)
-                && (shipment.getFreightSettle() == FreightSettle.CASH || shipment.getCarrierSupplierId() != null)) {
+        if (shipment.getStatus() == PENDING && !onDoc && hasFreight(shipment)) {
             eventPublisher.publishEvent(new ShipmentShippedEvent(id, shipment.getShipNo(), shipment.getCarrierSupplierId(),
                     shipment.getFreight(), date, shipment.getDeptId(), shipment.getCustomerId(), bearer,
                     shipment.getFreightSettle(), shipment.getFreightAccountId()));
@@ -302,29 +301,22 @@ public class ScmShipmentService {
         }
     }
 
+    /** 有运费时必须明确现付或月结，不按是否选择供应商推断：现付须有付款账户，月结须有运费结算供应商 */
     private void prepareFreight(ScmShipment shipment) {
         if (!hasFreight(shipment)) {
             return;
         }
-        // 旧客户端可能只传运费和结算供应商，按原有挂应付规则明确记录月结。
-        if (shipment.getFreightSettle() == null && shipment.getCarrierSupplierId() != null) {
-            shipment.setFreightSettle(FreightSettle.MONTHLY);
-        }
         if (shipment.getFreightBearer() == FreightBearer.SUPPLIER) {
             throw new BizException("scm.error.freightBearerNotAllowed", Messages.get(TradeKind.SALES_OUT.getLabelKey()));
         }
-        if (shipment.getFreightSettle() == FreightSettle.CASH) {
-            if (shipment.getFreightAccountId() == null) {
-                throw new BizException("scm.error.freightSelectAccount");
-            }
-        } else if (shipment.getCarrierSupplierId() == null) {
-            if (shipment.getFreightSettle() == FreightSettle.MONTHLY) {
-                throw new BizException("scm.error.freightMonthlySelectCarrier");
-            }
-            // 公司另行登记费用时，结算方式和供应商可同时留空。
-            if (shipment.getFreightBearer() == FreightBearer.CUSTOMER) {
-                throw new BizException("scm.error.customerFreightRequiresCarrier");
-            }
+        if (shipment.getFreightSettle() == null) {
+            throw new BizException("scm.error.freightSelectSettle");
+        }
+        if (shipment.getFreightSettle() == FreightSettle.CASH && shipment.getFreightAccountId() == null) {
+            throw new BizException("scm.error.freightSelectAccount");
+        }
+        if (shipment.getFreightSettle() == FreightSettle.MONTHLY && shipment.getCarrierSupplierId() == null) {
+            throw new BizException("scm.error.freightMonthlySelectCarrier");
         }
         if (shipment.getCarrierSupplierId() != null) {
             supplierService.get(shipment.getCarrierSupplierId());

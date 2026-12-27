@@ -150,7 +150,7 @@
               <a-radio-group v-model:value="settlement" :options="toOptions(dict.scm_freight_settle)" option-type="button" :disabled="billed" />
             </a-form-item>
           </a-col>
-          <a-col v-if="form.freight > 0 && form.freightSettle === FreightSettle.CASH" :xs="24" :sm="12">
+          <a-col v-if="form.freight > 0 && settlement === FreightSettle.CASH" :xs="24" :sm="12">
             <a-form-item :label="$t('scm.freight.account')" name="freightAccountId" :rules="[{ required: true, message: $t('scm.freight.selectAccount') }]">
               <CashAccountSelect v-model:value="form.freightAccountId" :placeholder="$t('scm.freight.selectAccount')" :disabled="billed" />
             </a-form-item>
@@ -159,8 +159,8 @@
             <a-form-item
               :label="$t('scm.shipment.carrierSupplier')"
               name="carrierSupplierId"
-              :required="carrierRequired"
-              :extra="form.freightSettle === FreightSettle.CASH || form.freightOnDoc ? undefined : $t('scm.shipment.carrierSupplierExtra')"
+              :rules="carrierRequired ? [{ required: true, message: $t('scm.freight.selectCarrier') }] : []"
+              :extra="carrierRequired ? $t('scm.shipment.carrierSupplierExtra') : undefined"
             >
               <PartnerSelect
                 v-model:value="form.carrierSupplierId"
@@ -342,13 +342,7 @@ const editRequiresTracking = computed(() => form.value.carrier !== SELF_CARRIER 
   [ShipmentStatus.SHIPPED, ShipmentStatus.EXCEPTION].includes(form.value.status))
 const rules = {
   tradeDocId: [{ required: true, message: t('scm.shipment.selectDoc') }],
-  carrier: [{ required: true, message: t('scm.shipment.selectCarrier') }],
-  carrierSupplierId: [
-    {
-      validator: (_rule, value) =>
-        carrierRequired.value && !value ? Promise.reject(t('scm.freight.selectCarrier')) : Promise.resolve()
-    }
-  ]
+  carrier: [{ required: true, message: t('scm.shipment.selectCarrier') }]
 }
 const drawer = useFormDrawer({
   emptyForm: () => ({
@@ -374,13 +368,13 @@ const drawer = useFormDrawer({
   },
   create: addShipment,
   update: updateShipment,
-  toPayload: ({ tradeDocId, carrier, trackingNo, freight, freightBearer, freightSettle, freightAccountId, carrierSupplierId, receiver, phone, address, remark }) => ({
+  toPayload: ({ tradeDocId, carrier, trackingNo, freight, freightBearer, freightAccountId, carrierSupplierId, receiver, phone, address, remark }) => ({
     tradeDocId,
     carrier,
     trackingNo,
     freight: freight ?? null,
-    freightSettle: resolveSettlement(freightSettle, freight, carrierSupplierId) ?? null,
-    freightAccountId: freight > 0 && freightSettle === FreightSettle.CASH ? freightAccountId : null,
+    freightSettle: settlement.value ?? null,
+    freightAccountId: freight > 0 && settlement.value === FreightSettle.CASH ? freightAccountId : null,
     freightBearer: freightBearer || FreightBearer.COMPANY,
     carrierSupplierId: carrierSupplierId ?? null,
     receiver,
@@ -391,14 +385,13 @@ const drawer = useFormDrawer({
   onSuccess: load
 })
 const { formRef, form } = drawer
-// 只对本次发运的有偿承运自动带出月结。清空供应商时撤销自动值，保留用户或出库单的明确选择。
-function resolveSettlement(method, freight, supplierId) {
-  return method ?? (freight > 0 && supplierId ? FreightSettle.MONTHLY : undefined)
-}
+// 待发运的发运单填写运费后默认现付（与销售出库一致），出库单或订单带出的、用户选择的方式优先；与是否选择供应商无关。
+// 已发货的不再生成运费单据，旧数据没有结算方式时保持为空
 const settlement = computed({
   get() {
     const f = form.value
-    return f.freightOnDoc ? f.freightSettle : resolveSettlement(f.freightSettle, f.freight, f.carrierSupplierId)
+    const pending = !f.status || f.status === ShipmentStatus.PENDING
+    return f.freightSettle ?? (f.freight > 0 && pending && !f.freightOnDoc ? FreightSettle.CASH : undefined)
   },
   set(value) {
     form.value.freightSettle = value
@@ -410,21 +403,19 @@ const billed = computed(() => !!(form.value.freightIoId || form.value.freightBil
 const bearerOptions = computed(() =>
   toOptions(dict.scm_freight_bearer).filter((d) => d.value === FreightBearer.COMPANY || d.value === FreightBearer.CUSTOMER)
 )
-const carrierRequired = computed(() => {
-  const f = form.value
-  return !billed.value && f.freight > 0 && settlement.value !== FreightSettle.CASH &&
-    (settlement.value === FreightSettle.MONTHLY || f.freightBearer === FreightBearer.CUSTOMER)
-})
+const carrierRequired = computed(() => !billed.value && form.value.freight > 0 && settlement.value === FreightSettle.MONTHLY)
 watch(carrierRequired, (required) => {
   if (!required) formRef.value?.clearValidate('carrierSupplierId')
 })
 function freightHint(f) {
   const customer = f.freightBearer === FreightBearer.CUSTOMER
   if (f.freightSettle === FreightSettle.CASH) return t(customer ? 'scm.freight.shipmentAdvance' : 'scm.freight.shipmentCash')
+  // 旧版本未选结算方式就发货的，没有生成运费单据
+  if (f.freight > 0 && !f.freightSettle && f.status && f.status !== ShipmentStatus.PENDING) return t('scm.shipment.unsettledHint')
   if (customer) return t(f.freightArBillId ? 'scm.shipment.customerBilled' : 'scm.shipment.customerHint')
   return t('scm.shipment.companyHint')
 }
-const bearerExtra = computed(() => form.value.freightOnDoc ? undefined : freightHint(form.value))
+const bearerExtra = computed(() => form.value.freightOnDoc ? undefined : freightHint({ ...form.value, freightSettle: settlement.value }))
 
 const docs = ref([])
 const docLoading = ref(false)

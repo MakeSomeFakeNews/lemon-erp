@@ -66,17 +66,18 @@ def check_delivery(request):
             or bills[0]["id"] != monthly.get("freightBillId") or float(bills[0]["amount"]) != 12):
         raise RuntimeError("承运商应付应当仅包含第二批的月结运费")
 
-    # 未设置默认方式的出库单，在发运时只传金额和结算供应商，仍应明确记录月结。
+    # 未设置默认方式的出库单，在发运时补录运费并选择月结。
     out = request("/scm/salesOut", {
         "partnerId": customer, "warehouseId": 1, "bizDate": today,
         "items": [{"materialId": material, "qty": 1, "price": 113}]
     })
     shipment = request("/scm/shipment", {
-        "tradeDocId": out, "carrier": "SELF", "carrierSupplierId": carrier, "freight": 16
+        "tradeDocId": out, "carrier": "SELF", "carrierSupplierId": carrier, "freight": 16,
+        "freightSettle": "MONTHLY"
     })
     path = f"/scm/shipment/{shipment}"
     if request(path).get("freightSettle") != "MONTHLY":
-        raise RuntimeError("发运单未带出默认月结")
+        raise RuntimeError("发运单未保存月结")
     request(path + "/ship", {})
     detail = request(path)
     if detail.get("freightSettle") != "MONTHLY" or not detail.get("freightBillId") or detail.get("freightIoId"):
