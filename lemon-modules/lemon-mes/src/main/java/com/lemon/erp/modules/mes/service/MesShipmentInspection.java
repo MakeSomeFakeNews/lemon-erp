@@ -9,6 +9,7 @@ import com.lemon.erp.modules.mes.entity.MesMaterialPlan;
 import com.lemon.erp.modules.mes.mapper.MesInspectionMapper;
 import com.lemon.erp.modules.mes.model.InspectionStatus;
 import com.lemon.erp.modules.mes.model.QcType;
+import com.lemon.erp.modules.mes.service.OqcCoverageService.Key;
 import com.lemon.erp.modules.wms.entity.WmsMaterial;
 import com.lemon.erp.modules.wms.service.WmsMaterialService;
 import lombok.RequiredArgsConstructor;
@@ -17,7 +18,6 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +26,7 @@ import java.util.stream.Collectors;
 
 /**
  * 出货检验（OQC）：物料计划属性设置了「出货需检验」的，发货通知确认拣货后按物料 + 批次生成检验任务，检验合格才能出库。
- * 合格数量 = 已确认且不是不合格的检验数量 + 不合格品处置中让步接收、挑选合格的数量
+ * 合格数量见 {@link OqcCoverageService}：每件产品只由最新的检验或处置放行一次
  */
 @Component
 @RequiredArgsConstructor
@@ -34,11 +34,9 @@ public class MesShipmentInspection implements ShipmentInspection {
 
     private final MesInspectionMapper inspectionMapper;
     private final MesInspectionTaskService taskService;
+    private final OqcCoverageService oqcService;
     private final MesMaterialService materialPlanService;
     private final WmsMaterialService materialService;
-
-    private record Key(Long materialId, String batchNo) {
-    }
 
     @Override
     public void onPicked(String deliveryNo, Collection<Lot> lots) {
@@ -47,11 +45,11 @@ public class MesShipmentInspection implements ShipmentInspection {
         if (required.isEmpty()) {
             return;
         }
-        Map<Key, BigDecimal> covered = passed(deliveryNo);
+        Map<Key, BigDecimal> covered = oqcService.passed(deliveryNo);
         // 已经录入、还没有确认的检验单继续有效
         inspectionMapper.selectList(Wrappers.<MesInspection>lambdaQuery().eq(MesInspection::getType, QcType.OQC)
                         .eq(MesInspection::getSourceNo, deliveryNo).eq(MesInspection::getStatus, InspectionStatus.DRAFT))
-                .forEach(i -> covered.merge(key(i.getMaterialId(), i.getBatchNo()), i.getInspectQty(), BigDecimal::add));
+                .forEach(i -> covered.merge(Key.of(i.getMaterialId(), i.getBatchNo()), i.getInspectQty(), BigDecimal::add));
         required.forEach((k, qty) -> {
             BigDecimal need = qty.subtract(covered.getOrDefault(k, BigDecimal.ZERO));
             if (need.signum() > 0) {
@@ -71,7 +69,7 @@ public class MesShipmentInspection implements ShipmentInspection {
         if (required.isEmpty()) {
             return;
         }
-        Map<Key, BigDecimal> passed = passed(deliveryNo);
+        Map<Key, BigDecimal> passed = oqcService.passed(deliveryNo);
         List<String> missing = new ArrayList<>();
         required.forEach((k, qty) -> {
             BigDecimal ok = passed.getOrDefault(k, BigDecimal.ZERO);
@@ -114,25 +112,13 @@ public class MesShipmentInspection implements ShipmentInspection {
     private Map<Key, BigDecimal> required(Collection<Lot> lots) {
         Set<Long> materials = requiredMaterials(lots.stream().map(Lot::materialId).collect(Collectors.toSet()));
         Map<Key, BigDecimal> map = new LinkedHashMap<>();
-        lots.stream().filter(l -> materials.contains(l.materialId())).forEach(l -> map.merge(key(l.materialId(), l.batchNo()), l.qty(), BigDecimal::add));
+        lots.stream().filter(l -> materials.contains(l.materialId())).forEach(l -> map.merge(Key.of(l.materialId(), l.batchNo()), l.qty(), BigDecimal::add));
         return map;
     }
 
     private Set<Long> requiredMaterials(Collection<Long> materialIds) {
         return materialPlanService.plans(materialIds).values().stream().filter(p -> Integer.valueOf(1).equals(p.getOqcRequired()))
                 .map(MesMaterialPlan::getMaterialId).collect(Collectors.toSet());
-    }
-
-    private Map<Key, BigDecimal> passed(String deliveryNo) {
-        Map<Key, BigDecimal> map = new HashMap<>();
-        for (Map<String, Object> row : inspectionMapper.selectOqcPassed(deliveryNo)) {
-            map.merge(key(((Number) row.get("materialId")).longValue(), (String) row.get("batchNo")), new BigDecimal(row.get("qty").toString()), BigDecimal::add);
-        }
-        return map;
-    }
-
-    private static Key key(Long materialId, String batchNo) {
-        return new Key(materialId, batchNo == null ? "" : batchNo);
     }
 
     private static String plain(BigDecimal v) {

@@ -36,8 +36,9 @@ class FqcNcrSync {
     private final FlowApi flowApi;
 
     /**
-     * 待处置数量不超过实际还存在的产品：检验单对应的产品 − 已处置并且还在的（让步接收、返工、挑选合格等）。
-     * 判定报废的产品可能已经撤销报工、按报废重新报工，不占用
+     * 待处置数量不超过实际还存在的产品：检验单对应的产品 − 已处置并且还在的（让步接收、挑选合格等）。
+     * 判定报废的产品可能已经撤销报工、按报废重新报工，
+     * 原工单内返工的会重新检验、由新的检验单决定，都不占用
      *
      * @param present 检验单对应的、实际还存在的产品数量
      */
@@ -47,7 +48,8 @@ class FqcNcrSync {
             return;
         }
         BigDecimal settled = Decimals.sum(lines(ncr), QmsNcrLine::settledQty);
-        BigDecimal kept = Decimals.sum(lines(ncr).stream().filter(l -> l.getDisposition() != Disposition.SCRAP).toList(), QmsNcrLine::settledQty);
+        BigDecimal kept = Decimals.sum(lines(ncr).stream().filter(l -> l.getDisposition() != Disposition.SCRAP
+                && !Integer.valueOf(1).equals(l.getReworkInPlace())).toList(), QmsNcrLine::settledQty);
         BigDecimal pending = ncr.getQty().subtract(settled);
         BigDecimal cut = pending.subtract(present.subtract(kept).max(BigDecimal.ZERO));
         if (cut.signum() <= 0) {

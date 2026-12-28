@@ -12,4 +12,7 @@ public interface FinVoucherMapper extends BaseMapper<FinVoucher> {
     IPage<FinVoucher> selectPageList(IPage<FinVoucher> page, @Param("q") VoucherQuery query, @Param("sort") Sort sort);
 
     FinVoucher selectDetail(@Param("id") Long id);
+
+    /** 锁定并读取最新的记录，只含本表字段 */
+    FinVoucher selectForUpdate(@Param("id") Long id);
 }

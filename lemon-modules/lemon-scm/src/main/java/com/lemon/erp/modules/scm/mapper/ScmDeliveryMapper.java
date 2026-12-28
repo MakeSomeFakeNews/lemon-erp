@@ -31,4 +31,9 @@ public interface ScmDeliveryMapper extends BaseMapper<ScmDelivery> {
 
     /** 含该物料、尚未出库（待拣货 / 已拣货）的发货通知单号 */
     List<String> selectOpenNosByMaterial(@Param("materialId") Long materialId);
+
+    /** 锁定发货通知，之后须重新读取 */
+    Long lockById(@Param("id") Long id);
+
+    Long lockByNo(@Param("deliveryNo") String deliveryNo);
 }

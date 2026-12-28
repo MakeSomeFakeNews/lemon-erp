@@ -77,4 +77,12 @@
         ORDER BY d.delivery_no
     </select>
 
+    <select id="lockById" resultType="java.lang.Long" flushCache="true">
+        SELECT id FROM scm_delivery WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <select id="lockByNo" resultType="java.lang.Long" flushCache="true">
+        SELECT id FROM scm_delivery WHERE delivery_no = #{deliveryNo} FOR UPDATE
+    </select>
+
 </mapper>

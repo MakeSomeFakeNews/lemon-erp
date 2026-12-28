@@ -68,17 +68,24 @@
         GROUP BY supplier_id
     </select>
 
-    <select id="selectOqcPassed" resultType="java.util.Map">
-        SELECT i.material_id AS "materialId", COALESCE(i.batch_no, '') AS "batchNo", i.inspect_qty AS "qty"
+    <select id="selectOqcUnits" resultType="com.lemon.erp.modules.mes.dto.OqcUnits" flushCache="true">
+        SELECT i.id, i.material_id, COALESCE(i.batch_no, '') AS batch_no, i.result, i.inspect_qty, i.revoked_qty, i.confirm_time,
+               COALESCE((
+                   SELECT SUM(CASE WHEN l.disposition = 'SORT' THEN COALESCE(l.good_qty, 0) ELSE l.qty END)
+                   FROM qms_ncr n
+                   JOIN qms_ncr_line l ON l.ncr_id = n.id
+                   WHERE n.inspection_id = i.id AND l.executed = 1 AND l.disposition IN ('CONCESSION', 'SORT')
+               ), 0) AS released_qty,
+               COALESCE((
+                   SELECT SUM(l.qty)
+                   FROM qms_ncr n
+                   JOIN qms_ncr_line l ON l.ncr_id = n.id
+                   WHERE n.inspection_id = i.id AND l.executed = 1 AND l.disposition IN ('SCRAP', 'REWORK')
+               ), 0) AS removed_qty
         FROM mes_inspection i
-        WHERE i.type = 'OQC' AND i.status = 'CONFIRMED' AND i.result &lt;&gt; 'FAIL' AND i.source_no = #{deliveryNo}
-        UNION ALL
-        SELECT i.material_id AS "materialId", COALESCE(i.batch_no, '') AS "batchNo",
-               CASE WHEN l.disposition = 'SORT' THEN COALESCE(l.good_qty, 0) ELSE l.qty END AS "qty"
-        FROM mes_inspection i
-        JOIN qms_ncr n ON n.inspection_id = i.id
-        JOIN qms_ncr_line l ON l.ncr_id = n.id
-        WHERE i.type = 'OQC' AND i.source_no = #{deliveryNo} AND l.executed = 1 AND l.disposition IN ('CONCESSION', 'SORT')
+        WHERE i.type = 'OQC' AND i.status = 'CONFIRMED' AND i.source_no = #{deliveryNo}
+        ORDER BY i.confirm_time DESC, i.id DESC
+        FOR UPDATE
     </select>
 
     <select id="selectForUpdate" resultType="com.lemon.erp.modules.mes.entity.MesInspection" flushCache="true">

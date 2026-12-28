@@ -38,7 +38,8 @@ import java.util.Set;
  *         已经合格还没有入库的（复检，以新的检验单为准）报工数量；仍有多余的记为没有对应产品（报工为空），不能放行。
  *         改小数量、改为其他工单、删除草稿时，数量退回原检验单或原工单的待检任务</li>
  *     <li>撤销报工：只影响这次报工实际对应的数量，待检的减少，已经开始检验的记为撤销数量，不合格品处理单同步减少</li>
- *     <li>不使用报工的工单没有数量对应，按检验单的数量放行</li>
+ *     <li>没有报工的工单（不使用报工，或先送检后报工），实际产品不超过工单数量：确认时多填的记为没有对应产品，
+ *         超出的部分是复检，从原检验单转来，以新的检验单为准</li>
  * </ul>
  * 各方法先锁定工单，须在事务中调用
  */
@@ -137,13 +138,66 @@ class FqcCoverageService {
         }
     }
 
-    /** 检验单确认之后：由它重新检验的数量，不再按原来的不合格品处理单处置 */
+    /** 检验单确认之后、生成处理单之前：由它重新检验的数量，不再按原来的不合格品处理单处置 */
     void onConfirmed(MesInspection i) {
+        List<Long> again = settleWithoutReports(i.getWoId(), i.getId());
         Set<Long> sources = load(i.getWoId()).of(i.getId()).stream().map(MesReportInspection::getSourceInspectionId)
                 .filter(Objects::nonNull).collect(Collectors.toCollection(LinkedHashSet::new));
+        sources.addAll(again);
         State s = load(i.getWoId());
         BigDecimal finished = finished(i.getWoId());
         sources.forEach(id -> ncrSync.sync(id, s.present(s.find(id), finished), "已重新检验")); // i18n-ignore
+    }
+
+    /** 工单数量改小之后：没有报工时，已确认的检验单合计不超过新的数量 */
+    void onQtyReduced(Long woId) {
+        List<Long> changed = settleWithoutReports(woId, null);
+        if (changed.isEmpty()) {
+            return;
+        }
+        State s = load(woId);
+        BigDecimal finished = finished(woId);
+        changed.stream().distinct().forEach(id -> ncrSync.sync(id, s.present(s.find(id), finished), "工单已改量")); // i18n-ignore
+    }
+
+    /**
+     * 没有报工时，已确认的检验单合计不超过工单数量：先去掉这张检验单多填的，再从其他检验单转来（不合格且没有放行的优先，新的优先）
+     *
+     * @param inspectionId 刚确认的检验单，为空时为工单改量
+     * @return 数量减少了的其他检验单
+     */
+    private List<Long> settleWithoutReports(Long woId, Long inspectionId) {
+        State s = load(woId);
+        if (!s.reports().isEmpty()) {
+            return List.of();
+        }
+        MesWorkOrder wo = workOrderMapper.selectById(woId);
+        BigDecimal max = wo.getQty().max(Decimals.nz(wo.getFinishedQty()));
+        BigDecimal own = BigDecimal.ZERO;
+        if (inspectionId != null) {
+            own = s.free(s.find(inspectionId));
+            if (own.compareTo(max) > 0) {
+                link(woId, null, inspectionId, null, own.subtract(max));
+                own = max;
+            }
+        }
+        List<MesInspection> others = reversed(s.inspections().stream()
+                .filter(i -> i.getStatus() == InspectionStatus.CONFIRMED && !i.getId().equals(inspectionId)).toList());
+        BigDecimal over = own.add(Decimals.sum(others, s::free)).subtract(max);
+        List<Long> changed = new ArrayList<>();
+        for (boolean released : new boolean[]{false, true}) {
+            for (MesInspection f : others) {
+                State now = load(woId);
+                MesInspection current = now.find(f.getId());
+                BigDecimal part = over.min(released ? now.free(current) : now.free(current).subtract(now.released(current)));
+                if (part.signum() > 0) {
+                    addRevoked(current, part);
+                    changed.add(f.getId());
+                    over = over.subtract(part);
+                }
+            }
+        }
+        return changed;
     }
 
     /** 检验单对应的、实际存在的产品数量：对应到报工的、没有使用报工的，以及复检的已入库产品；多填的送检数量不算 */
@@ -235,7 +289,7 @@ class FqcCoverageService {
 
         /** 实际存在的产品：对应了报工的、没有使用报工的、改由还没有确认的检验单检验的，以及复检的已入库产品 */
         BigDecimal present(MesInspection i, BigDecimal finished) {
-            BigDecimal extra = sum(of(i.getId()).stream().filter(l -> l.getReportId() == null).toList());
+            BigDecimal extra = reports.isEmpty() ? BigDecimal.ZERO : sum(of(i.getId()).stream().filter(l -> l.getReportId() == null).toList());
             BigDecimal rechecking = sum(links.stream().filter(l -> i.getId().equals(l.getSourceInspectionId()))
                     .filter(l -> find(l.getInspectionId()) != null && find(l.getInspectionId()).getStatus() != InspectionStatus.CONFIRMED).toList());
             return real(i).add(free(i)).add(rechecking).add(extra.min(finished));

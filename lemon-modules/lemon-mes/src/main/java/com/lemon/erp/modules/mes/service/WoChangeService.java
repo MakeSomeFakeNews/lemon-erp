@@ -35,6 +35,7 @@ public class WoChangeService {
     private final MesWorkOrderService workOrderService;
     private final MesWorkOrderMapper workOrderMapper;
     private final WoLineService lineService;
+    private final FqcCoverageService fqcService;
     private final WmsMaterialService materialService;
     private final ChangeLogger changeLogger;
 
@@ -57,6 +58,7 @@ public class WoChangeService {
         workOrderMapper.update(Wrappers.<MesWorkOrder>lambdaUpdate().set(MesWorkOrder::getQty, qty)
                 .set(MesWorkOrder::getUpdateTime, LocalDateTime.now()).eq(MesWorkOrder::getId, id));
         lineService.recalcRequired(id, qty);
+        fqcService.onQtyReduced(id);
         changeLogger.log("mes_work_order", id, before, workOrderMapper.selectById(id), CHANGE_FIELDS);
         // 完工 + 报废达到新的数量时完工
         workOrderService.completeIfDone(id);

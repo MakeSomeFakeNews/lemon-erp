@@ -387,7 +387,7 @@ export default {
     resultRequired: '请选择检验结论',
     inspectDateRequired: '请选择检验日期',
     extraIqc: '自动带出供应商，不合格时冻结库存',
-    revokedQty: '，其中 {n} 已撤销报工，不能用于完工入库',
+    revokedQty: '，其中 {n} 已撤销报工或改由其他检验、评审决定，不再计入本单',
     extraOqc: '物料拣货后检验，不合格时冻结拣出的库存',
     deliveryNo: '发货通知单号',
     extraFai: '工序要求首件检验时，合格前只能报工 1 件',

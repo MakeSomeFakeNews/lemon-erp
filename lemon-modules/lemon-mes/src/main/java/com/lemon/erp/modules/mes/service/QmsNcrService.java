@@ -89,6 +89,7 @@ public class QmsNcrService {
     private final MessageSender messageSender;
     private final MesWorkOrderService workOrderService;
     private final MesOpOutsourceService outsourceService;
+    private final OqcCoverageService oqcService;
     private final DictLookup dictLookup;
 
     public PageResult<QmsNcr> page(long current, long size, NcrStatus status, String keyword) {
@@ -161,6 +162,11 @@ public class QmsNcrService {
             if (wo == null) {
                 throw new BizException("mes.error.workOrderDoesNotExist", req.woNo());
             }
+            // 工单产品的不合格数量不超过工单数量
+            BigDecimal max = wo.getQty().max(Decimals.nz(wo.getFinishedQty()));
+            if (wo.getMaterialId().equals(req.materialId()) && req.qty().compareTo(max) > 0) {
+                throw new BizException("mes.error.ncrQtyExceedsWorkOrder", wo.getWoNo(), plain(max));
+            }
             ncr.setWoId(wo.getId());
             ncr.setSourceNo(wo.getWoNo());
         }
@@ -215,6 +221,7 @@ public class QmsNcrService {
         if (goodQty.compareTo(line.getQty()) > 0) {
             throw new BizException("mes.error.sortGoodExceedsQty", plain(line.getQty()));
         }
+        superseded(ncr);
         BigDecimal bad = line.getQty().subtract(goodQty);
         line.setGoodQty(goodQty);
         String note = "挑选：合格 " + plain(goodQty) + "，不合格 " + plain(bad); // i18n-ignore
@@ -275,12 +282,16 @@ public class QmsNcrService {
 
     // ---------------------------------------------------------------- 内部
 
-    /** 先锁定来源工单，再锁定处理单，之后重新读取：评审、挑选、取消、删除、审批结果和撤销报工依次处理 */
+    /** 先锁定来源工单、发货通知，再锁定处理单，之后重新读取：评审、挑选、取消、删除、审批结果和撤销报工依次处理 */
     private void lock(Long id) {
         QmsNcr ncr = id == null ? null : ncrMapper.selectById(id);
         if (ncr != null) {
             if (ncr.getWoId() != null) {
                 workOrderMapper.lock(ncr.getWoId());
+            }
+            // 非检验来源的单号不是发货通知时不会锁定任何记录
+            if (ncr.getInspectionId() != null && ncr.getWoId() == null) {
+                oqcService.lock(List.of(ncr.getSourceNo() == null ? "" : ncr.getSourceNo()));
             }
             ncrMapper.selectForUpdate(id);
         }
@@ -377,6 +388,7 @@ public class QmsNcrService {
     /** 执行评审的各项处置；有挑选时等待录入挑选结果，否则标记已处置 */
     private void execute(QmsNcr ncr, NcrStatus from) {
         List<QmsNcrLine> lines = lineMapper.selectByNcrs(List.of(ncr.getId())).stream().filter(l -> !l.done()).toList();
+        superseded(ncr);
         boolean sorting = false;
         for (QmsNcrLine line : lines) {
             if (line.getDisposition() == Disposition.SORT) {
@@ -386,6 +398,13 @@ public class QmsNcrService {
             }
         }
         changeStatus(ncr, from, sorting ? NcrStatus.SORTING : NcrStatus.DONE);
+    }
+
+    /** 出货检验：处置结果取代之后复检合格的数量，同一批产品不重复放行 */
+    private void superseded(QmsNcr ncr) {
+        if (ncr.getInspType() == QcType.OQC && ncr.getSourceNo() != null) {
+            oqcService.disposed(ncr.getInspectionId(), ncr.getSourceNo());
+        }
     }
 
     /** @return 执行结果说明 */

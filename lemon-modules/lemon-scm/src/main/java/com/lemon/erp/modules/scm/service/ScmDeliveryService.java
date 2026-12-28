@@ -34,6 +34,7 @@ import com.lemon.erp.modules.wms.service.WmsStockQueryService;
 import com.lemon.erp.modules.wms.service.WmsWarehouseService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -139,15 +140,17 @@ public class ScmDeliveryService {
     }
 
     /** 重新生成拣货建议（库存变化后） */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void resuggest(Long id) {
+        deliveryMapper.lockById(id);
         ScmDelivery d = getStatus(id, DeliveryStatus.PENDING);
         suggest(id, d.getWarehouseId());
     }
 
     /** 确认拣货：按实际拣货的库位、批次、序列号保存，每个通知明细的拣货合计须等于通知数量 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void confirmPick(Long id, PickRequest req) {
+        deliveryMapper.lockById(id);
         ScmDelivery d = getStatus(id, DeliveryStatus.PENDING, DeliveryStatus.PICKED);
         Map<Long, ScmDeliveryItem> items = itemMapper.selectList(Wrappers.<ScmDeliveryItem>lambdaQuery().eq(ScmDeliveryItem::getDeliveryId, id))
                 .stream().collect(Collectors.toMap(ScmDeliveryItem::getId, Function.identity()));
@@ -180,8 +183,9 @@ public class ScmDeliveryService {
      *
      * @return 销售出库单 ID
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long ship(Long id, LocalDate bizDate, DeliveryShipRequest req) {
+        deliveryMapper.lockById(id);
         ScmDelivery d = getStatus(id, DeliveryStatus.PICKED);
         Map<Long, ScmDeliveryItem> items = itemMapper.selectList(Wrappers.<ScmDeliveryItem>lambdaQuery().eq(ScmDeliveryItem::getDeliveryId, id))
                 .stream().collect(Collectors.toMap(ScmDeliveryItem::getId, Function.identity()));
@@ -203,8 +207,9 @@ public class ScmDeliveryService {
         return docId;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void cancel(Long id) {
+        deliveryMapper.lockById(id);
         ScmDelivery d = getStatus(id, DeliveryStatus.PENDING, DeliveryStatus.PICKED);
         inspections.ifAvailable(i -> i.onCancelled(d.getDeliveryNo()));
         deliveryMapper.update(Wrappers.<ScmDelivery>lambdaUpdate().set(ScmDelivery::getStatus, DeliveryStatus.CANCELLED)

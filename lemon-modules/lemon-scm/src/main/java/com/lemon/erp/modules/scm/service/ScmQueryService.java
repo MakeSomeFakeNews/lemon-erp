@@ -131,6 +131,11 @@ public class ScmQueryService {
         return Decimals.nz(tradeDocItemMapper.sumQtyByDocNo(docNo, TradeKind.PURCHASE_IN, materialId));
     }
 
+    /** 锁定发货通知（须在事务中）：出货检验的确认、处置与拣货、出库、取消依次处理。单据不存在时不锁定 */
+    public void lockDelivery(String deliveryNo) {
+        deliveryMapper.lockByNo(deliveryNo);
+    }
+
     /** 已拣货、还没有出库的发货通知的拣货明细（出货检验），单据不存在或不是已拣货时为空 */
     public List<HoldLine> pickedLines(String deliveryNo) {
         ScmDelivery d = deliveryMapper.selectOne(Wrappers.<ScmDelivery>lambdaQuery()

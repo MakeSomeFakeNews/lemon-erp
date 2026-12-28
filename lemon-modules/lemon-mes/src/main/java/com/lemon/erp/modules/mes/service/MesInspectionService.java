@@ -3,7 +3,6 @@ package com.lemon.erp.modules.mes.service;
 import java.util.TreeMap;
 import java.util.Collection;
 import org.springframework.transaction.annotation.Isolation;
-import com.lemon.erp.modules.wms.model.HoldLine;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
@@ -96,6 +95,7 @@ public class MesInspectionService {
     private final MessageSender messageSender;
     private final MesInspectionTaskService taskService;
     private final FqcCoverageService fqcService;
+    private final OqcCoverageService oqcService;
     private final MesOpOutsourceService outsourceService;
 
     public PageResult<MesInspection> page(long current, long size, InspectionQuery query) {
@@ -197,18 +197,25 @@ public class MesInspectionService {
     }
 
     /**
-     * 先按 ID 顺序锁定涉及的工单（修改前、修改后），再锁定检验单，之后重新读取。全部检验类型的编辑、确认、删除依次处理，
-     * 并与报工、撤销、委外收发、完工入库串行
+     * 先按顺序锁定涉及的工单、发货通知（修改前、修改后），再锁定检验单，之后重新读取。全部检验类型的编辑、确认、删除依次处理，
+     * 并与报工、撤销、委外收发、完工入库，以及拣货、出库串行
      */
     private void lock(Collection<Long> ids, InspectionRequest req) {
-        Map<Long, Long> before = new TreeMap<>();
+        Map<Long, MesInspection> before = new TreeMap<>();
         Set<Long> woIds = new HashSet<>();
+        Set<String> deliveryNos = new HashSet<>();
         for (Long id : ids) {
-            Long woId = get(id).getWoId();
-            before.put(id, woId);
-            if (woId != null) {
-                woIds.add(woId);
+            MesInspection i = get(id);
+            before.put(id, i);
+            if (i.getWoId() != null) {
+                woIds.add(i.getWoId());
             }
+            if (i.getType() == QcType.OQC) {
+                deliveryNos.add(i.getSourceNo());
+            }
+        }
+        if (req != null && req.type() == QcType.OQC && StringUtils.hasText(req.sourceNo())) {
+            deliveryNos.add(req.sourceNo().trim());
         }
         if (req != null && req.type() != QcType.IQC && req.type() != QcType.OQC && StringUtils.hasText(req.sourceNo())) {
             MesWorkOrder wo = workOrderMapper.selectOne(Wrappers.<MesWorkOrder>lambdaQuery().select(MesWorkOrder::getId)
@@ -218,12 +225,13 @@ public class MesInspectionService {
             }
         }
         fqcService.lock(woIds);
-        before.forEach((id, woId) -> {
+        oqcService.lock(deliveryNos);
+        before.forEach((id, old) -> {
             MesInspection now = inspectionMapper.selectForUpdate(id);
             if (now == null) {
                 throw new BizException("mes.error.inspectionDoesNotExist");
             }
-            if (!Objects.equals(now.getWoId(), woId)) {
+            if (!Objects.equals(now.getWoId(), old.getWoId()) || now.getType() != old.getType() || !Objects.equals(now.getSourceNo(), old.getSourceNo())) {
                 throw new BizException("mes.error.inspectionChanged", now.getInspNo());
             }
         });
@@ -241,10 +249,8 @@ public class MesInspectionService {
             throw new BizException("mes.error.enterInspectionResultFirst", i.getInspNo());
         }
         checkMeasured(i);
-        if (i.getType() == QcType.OQC && i.getSourceNo() != null) {
-            checkOqcPassed(i.getSourceNo(), i.getMaterialId(), i.getBatchNo(),
-                    Decimals.sum(pickedLines(i.getSourceNo(), i.getMaterialId(), i.getBatchNo()), HoldLine::qty), i.getInspectQty(), i.getResult());
-        }
+        boolean shipment = i.getType() == QcType.OQC && i.getSourceNo() != null;
+        BigDecimal shipmentQty = shipment ? oqcService.confirm(i) : BigDecimal.ZERO;
         if (!StatusTransitions.tryChange(inspectionMapper, MesInspection::getId, id, MesInspection::getStatus, InspectionStatus.DRAFT,
                 InspectionStatus.CONFIRMED,
                 w -> w.set(MesInspection::getConfirmBy, SecurityUtils.getUserId()).set(MesInspection::getConfirmTime, LocalDateTime.now()))) {
@@ -261,20 +267,20 @@ public class MesInspectionService {
                         "/qms/ncr"));
             }
         }
-        if (!pass && i.getType() == QcType.OQC && i.getSourceNo() != null) {
-            holdService.holdRejected(i.getSourceNo(), i.getInspNo(), pickedLines(i.getSourceNo(), i.getMaterialId(), i.getBatchNo()), i.getInspectQty());
+        if (!pass && shipment) {
+            holdService.holdRejected(i.getSourceNo(), i.getInspNo(), oqcService.picked(i.getSourceNo(), i.getMaterialId(), i.getBatchNo()), shipmentQty);
+        }
+        if (FqcCoverageService.woOf(i) != null) {
+            fqcService.onConfirmed(i);
         }
         if (!pass) {
-            BigDecimal qty = ncrQty(i);
-            // 送检后全部撤销报工的成品检验单，没有需要处置的产品
+            BigDecimal qty = shipment ? shipmentQty : ncrQty(i);
+            // 送检后全部撤销报工的成品检验单、已经在其他处理单中处置的出货检验，没有需要处置的产品
             if (qty.signum() > 0) {
                 ncrService.createFromInspection(i, qty);
             }
         } else if (i.getOutsourceLogId() != null) {
             outsourceService.acceptChecked(i.getOutsourceLogId(), i.getInspectQty(), i.getInspectDate());
-        }
-        if (FqcCoverageService.woOf(i) != null) {
-            fqcService.onConfirmed(i);
         }
     }
 
@@ -344,7 +350,7 @@ public class MesInspectionService {
             if (req.type() == QcType.IQC) {
                 fillIqcSource(i, sourceNo, req);
             } else if (req.type() == QcType.OQC) {
-                checkOqcSource(sourceNo, req);
+                oqcService.check(sourceNo, req.materialId(), req.batchNo(), req.inspectQty(), req.result());
             } else {
                 fillWoSource(i, sourceNo, req);
             }
@@ -413,40 +419,6 @@ public class MesInspectionService {
             throw new BizException("mes.error.lotQuantityCannotExceedReceivedQuantity", received.stripTrailingZeros().toPlainString());
         }
         i.setSupplierId(supplierId);
-    }
-
-    /** 出货检验：发货通知已拣货，送检数量不超过该物料（批次）的拣货数量 */
-    private void checkOqcSource(String deliveryNo, InspectionRequest req) {
-        BigDecimal picked = Decimals.sum(pickedLines(deliveryNo, req.materialId(), req.batchNo()), HoldLine::qty);
-        if (picked.signum() == 0) {
-            throw new BizException("mes.error.deliveryNotPicked", deliveryNo);
-        }
-        if (req.inspectQty().compareTo(picked) > 0) {
-            throw new BizException("mes.error.lotQuantityExceedsPicked", picked.stripTrailingZeros().toPlainString());
-        }
-        checkOqcPassed(deliveryNo, req.materialId(), req.batchNo(), picked, req.inspectQty(), req.result());
-    }
-
-    /** 出货检验合格的数量合计不超过拣货数量，重复检验不能多放行；不合格的不限制（复检发现问题） */
-    private void checkOqcPassed(String deliveryNo, Long materialId, String batchNo, BigDecimal picked, BigDecimal qty, QcResult result) {
-        if (result == null || result == QcResult.FAIL) {
-            return;
-        }
-        BigDecimal passed = BigDecimal.ZERO;
-        for (Map<String, Object> row : inspectionMapper.selectOqcPassed(deliveryNo)) {
-            if (((Number) row.get("materialId")).longValue() == materialId
-                    && (!StringUtils.hasText(batchNo) || batchNo.trim().equals(row.get("batchNo")))) {
-                passed = passed.add(new BigDecimal(row.get("qty").toString()));
-            }
-        }
-        if (passed.add(qty).compareTo(picked) > 0) {
-            throw new BizException("mes.error.oqcPassExceedsPicked", picked.stripTrailingZeros().toPlainString(), passed.stripTrailingZeros().toPlainString());
-        }
-    }
-
-    private List<HoldLine> pickedLines(String deliveryNo, Long materialId, String batchNo) {
-        return scmQueryService.pickedLines(deliveryNo).stream().filter(l -> l.materialId().equals(materialId))
-                .filter(l -> !StringUtils.hasText(batchNo) || batchNo.trim().equals(l.batchNo())).toList();
     }
 
     private void fillWoSource(MesInspection i, String sourceNo, InspectionRequest req) {
