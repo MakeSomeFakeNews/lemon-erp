@@ -47,7 +47,7 @@ public class MesShipmentInspection implements ShipmentInspection {
 
     /**
      * 按现在的拣货重新核算检验任务：拣货数量 − 已有检验结论的 − 已经录入、还没有确认的检验单（录入后拣货变化的无效）。
-     * 拣货、新建、修改、删除检验单后调用，每个物料、批次一张。发货通知已经出库、取消的不处理
+     * 拣货，新建、修改、删除、确认检验单，处置、取消处理单后调用，每个物料、批次一张。发货通知已经出库、取消的不处理
      */
     void refreshTasks(String deliveryNo) {
         Map<Key, BigDecimal> need = oqcService.uninspected(deliveryNo);

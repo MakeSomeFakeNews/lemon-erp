@@ -90,6 +90,7 @@ public class QmsNcrService {
     private final MesWorkOrderService workOrderService;
     private final MesOpOutsourceService outsourceService;
     private final OqcCoverageService oqcService;
+    private final MesShipmentInspection shipmentInspection;
     private final DictLookup dictLookup;
 
     public PageResult<QmsNcr> page(long current, long size, NcrStatus status, String keyword) {
@@ -235,6 +236,7 @@ public class QmsNcrService {
         }
         finishLine(line, note);
         changeStatus(ncr, NcrStatus.SORTING, bad.signum() > 0 ? NcrStatus.OPEN : NcrStatus.DONE);
+        refreshShipmentTasks(ncr);
     }
 
     /** 审批结束：通过 → 执行处置；拒绝、撤回 → 退回待评审 */
@@ -270,6 +272,7 @@ public class QmsNcrService {
             releaseHolds(ncr, ncr.getPendingQty(), false, "取消 " + ncr.getNcrNo()); // i18n-ignore
         }
         transit(id, NcrStatus.OPEN, NcrStatus.CANCELLED);
+        refreshShipmentTasks(ncr);
     }
 
     /** 删除：只有手工登记、待评审或已取消的 */
@@ -406,6 +409,14 @@ public class QmsNcrService {
             }
         }
         changeStatus(ncr, from, sorting ? NcrStatus.SORTING : NcrStatus.DONE);
+        refreshShipmentTasks(ncr);
+    }
+
+    /** 出货检验：处置、取消后台账变化，重新核算发货通知的检验任务 */
+    private void refreshShipmentTasks(QmsNcr ncr) {
+        if (ncr.getInspType() == QcType.OQC && ncr.getSourceNo() != null) {
+            shipmentInspection.refreshTasks(ncr.getSourceNo());
+        }
     }
 
     /** 出货检验：处置结果取代之后复检合格的数量，同一批产品不重复放行 */

@@ -32,6 +32,9 @@ public class MesOqcLot extends BaseEntity {
     /** 批次号，未启用批次管理为空串 */
     private String batchNo;
 
+    /** 序列号，序列号管理的每件一行；未启用为空串 */
+    private String serialNo;
+
     /** 放行的检验单 */
     private Long inspectionId;
 

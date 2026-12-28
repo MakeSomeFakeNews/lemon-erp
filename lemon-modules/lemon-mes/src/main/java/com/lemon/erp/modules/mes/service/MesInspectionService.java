@@ -291,6 +291,7 @@ public class MesInspectionService {
         } else if (i.getOutsourceLogId() != null) {
             outsourceService.acceptChecked(i.getOutsourceLogId(), i.getInspectQty(), i.getInspectDate());
         }
+        refreshShipmentTasks(List.of(i));
     }
 
     /**

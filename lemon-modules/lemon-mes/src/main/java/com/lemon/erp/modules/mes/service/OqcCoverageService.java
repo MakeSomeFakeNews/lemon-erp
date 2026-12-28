@@ -20,13 +20,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -42,7 +42,8 @@ import java.util.stream.Collectors;
  * </ul>
  * 检验单只填写批次，录入时记录各库位的拣货数量（{@link MesInspection#getPickSnapshot()}）。确认前重新拣货、库位或数量变化的，检验单失效：
  * 合格的须重新录入；不合格的只登记，原库位已经放行的失效，不冻结现在拣出的产品。
- * 序列号管理的物料还记录序列号，已确认的结论也只在序列号与检验时完全相同时有效（拣回原来的序列号时恢复），更换的须重新检验。
+ * 序列号管理的物料按序列号逐件记录。检验单、处理单只有数量，没有记录是哪几件，因此送检数量须为全部拣出的或全部还没有检验结论的；
+ * 处置了一部分的，不能确定是哪几件，都移出台账，须重新检验。
  * 各方法须在事务中、锁定发货通知（{@link #lock}）之后调用，与拣货、出库、取消依次处理
  */
 @Service
@@ -61,15 +62,24 @@ class OqcCoverageService {
         }
     }
 
-    /** 库存位置 */
-    private record Slot(Long warehouseId, Long locationId, Key key) {
+    /** 库存位置；序列号管理的为其中一件，其他的序列号为空串 */
+    private record Slot(Long warehouseId, Long locationId, Key key, String serialNo) {
 
         static Slot of(HoldLine l) {
-            return new Slot(l.warehouseId(), l.locationId(), Key.of(l.materialId(), l.batchNo()));
+            return new Slot(l.warehouseId(), l.locationId(), Key.of(l.materialId(), l.batchNo()), "");
+        }
+
+        Slot serial(String no) {
+            return new Slot(warehouseId, locationId, key, no);
+        }
+
+        /** 所在的库存位置，不区分序列号 */
+        Slot stock() {
+            return serial("");
         }
 
         static Slot of(MesOqcLot l) {
-            return new Slot(l.getWarehouseId(), l.getLocationId(), Key.of(l.getMaterialId(), l.getBatchNo()));
+            return new Slot(l.getWarehouseId(), l.getLocationId(), Key.of(l.getMaterialId(), l.getBatchNo()), l.getSerialNo());
         }
 
         HoldLine line(BigDecimal qty) {
@@ -85,13 +95,13 @@ class OqcCoverageService {
     /** 当前拣货中可以出库的数量，按物料、批次合计 */
     Map<Key, BigDecimal> passed(String deliveryNo) {
         Pick pick = new Pick(deliveryNo);
-        return passed(pick.slots, new Lots(deliveryNo, pick));
+        return passed(pick.slots, new Lots(deliveryNo));
     }
 
     /** 当前拣货中还没有检验结论（合格、不合格待处置）的数量，按物料、批次合计 */
     Map<Key, BigDecimal> uninspected(String deliveryNo) {
         Pick pick = new Pick(deliveryNo);
-        Lots lots = new Lots(deliveryNo, pick);
+        Lots lots = new Lots(deliveryNo);
         Map<Key, BigDecimal> map = new LinkedHashMap<>();
         pick.slots.forEach((slot, qty) -> map.merge(slot.key(), qty.subtract(lots.total(slot)).max(BigDecimal.ZERO), BigDecimal::add));
         return map;
@@ -118,7 +128,7 @@ class OqcCoverageService {
     /** 录入检验单：校验数量，记录各库位的拣货数量、序列号 */
     void prepare(MesInspection i, String deliveryNo, Key key, BigDecimal qty, QcResult result) {
         Pick pick = new Pick(deliveryNo);
-        check(deliveryNo, pick.of(key), new Lots(deliveryNo, pick), qty, result);
+        check(deliveryNo, pick.of(key), new Lots(deliveryNo), qty, result);
         i.setPickSnapshot(pick.snapshot(key));
     }
 
@@ -141,7 +151,7 @@ class OqcCoverageService {
         }
         Key key = Key.of(i.getMaterialId(), i.getBatchNo());
         Pick pick = new Pick(i.getSourceNo());
-        Lots lots = new Lots(i.getSourceNo(), pick);
+        Lots lots = new Lots(i.getSourceNo());
         Map<Slot, BigDecimal> picked = pick.of(key);
         boolean changed = !pick.snapshot(key).equals(i.getPickSnapshot());
         if (i.getResult() != QcResult.FAIL) {
@@ -157,15 +167,14 @@ class OqcCoverageService {
         if (!pick.slots.isEmpty()) {
             if (changed) {
                 // 不能确定不合格的是否还在拣货中：检验过的产品原来放行的失效，须重新检验；仍待处置的由原处理单继续处置
-                handled = i.getInspectQty().min(revokeInspected(i, key, false));
+                List<Slot> slots = lots.slots().stream().filter(s -> s.key().equals(key) && inspected(i).test(s)).toList();
+                slots.forEach(s -> revoke(lots, s, lots.passed(s)));
+                handled = i.getInspectQty().min(Decimals.sum(slots, lots::total));
             } else {
                 check(i.getSourceNo(), picked, lots, i.getInspectQty(), i.getResult());
-                // 序列号管理：这些序列号以前在其他拣货中检验过的，放行的失效，仍待处置的不重复冻结
-                handled = pick.serial(key) ? i.getInspectQty().min(revokeInspected(i, key, true)) : BigDecimal.ZERO;
                 Map<Slot, BigDecimal> rejected = new LinkedHashMap<>();
-                handled = handled.add(reject(i.getInspectQty().subtract(handled), picked, lots, rejected));
-                frozen = holdService.holdRejected(i.getSourceNo(), i.getInspNo(), rejected.entrySet().stream().map(e -> e.getKey().line(e.getValue())).toList());
-                frozen.forEach(l -> lots.add(Slot.of(l), null, i.getId(), l.qty()));
+                handled = reject(i.getInspectQty(), picked, lots, rejected);
+                frozen = hold(i, lots, rejected);
             }
         }
         BigDecimal own = Decimals.sum(frozen, HoldLine::qty);
@@ -193,14 +202,18 @@ class OqcCoverageService {
     void disposed(Long inspectionId, String deliveryNo, List<HoldLine> released, boolean pass) {
         Lots lots = new Lots(deliveryNo);
         for (HoldLine line : released) {
+            List<MesOqcLot> rows = lots.of(x -> Slot.of(x).stock().equals(Slot.of(line)) && inspectionId.equals(x.getNcrInspectionId()));
+            boolean whole = line.qty().compareTo(Decimals.sum(rows, MesOqcLot::getQty)) == 0;
             BigDecimal left = line.qty();
-            for (MesOqcLot l : lots.of(x -> Slot.of(x).equals(Slot.of(line)) && inspectionId.equals(x.getNcrInspectionId()))) {
+            for (MesOqcLot l : rows) {
+                if (!l.getSerialNo().isEmpty() && !whole) {
+                    // 不能确定处置的是哪几件，都须重新检验
+                    lots.remove(l, l.getQty());
+                    continue;
+                }
                 BigDecimal part = left.min(l.getQty());
-                lots.remove(l, part);
+                lots.move(l, part, pass ? inspectionId : null, null);
                 left = left.subtract(part);
-            }
-            if (pass) {
-                lots.add(Slot.of(line), inspectionId, null, line.qty());
             }
         }
     }
@@ -263,34 +276,20 @@ class OqcCoverageService {
         return handled.add(left);
     }
 
-    /**
-     * 撤回检验单检验过的产品原来放行的数量：序列号管理的，为有相同序列号的检验单放行的；其他的，为相同库位的
-     *
-     * @param othersOnly 只处理拣货与这张检验单不同时检验的
-     * @return 其中仍待处置的数量
-     */
-    private BigDecimal revokeInspected(MesInspection i, Key key, boolean othersOnly) {
-        Lots lots = new Lots(i.getSourceNo());
-        Set<String> serials = serials(i.getPickSnapshot());
-        BigDecimal pending = BigDecimal.ZERO;
-        for (MesOqcLot l : lots.of(x -> Slot.of(x).key().equals(key))) {
-            String snapshot = lots.snapshot(l);
-            BigDecimal most = l.getQty();
-            if (!serials.isEmpty()) {
-                most = most.min(BigDecimal.valueOf(serials(snapshot).stream().filter(serials::contains).count()));
-            }
-            if (most.signum() == 0 || othersOnly && Objects.equals(snapshot, i.getPickSnapshot()) || !inspected(i).test(Slot.of(l))) {
-                continue;
-            }
-            if (l.getNcrInspectionId() != null) {
-                pending = pending.add(most);
-            }
-            if (l.getInspectionId() != null) {
-                addRevoked(l.getInspectionId(), l.getQty());
-                lots.move(l, l.getQty(), null, l.getNcrInspectionId());
-            }
-        }
-        return pending;
+    /** 冻结不合格的库存（冻结记录按库存位置，不区分序列号），记入台账；返回实际冻结的 */
+    private List<HoldLine> hold(MesInspection i, Lots lots, Map<Slot, BigDecimal> rejected) {
+        Map<Slot, BigDecimal> stocks = new LinkedHashMap<>();
+        rejected.forEach((slot, qty) -> stocks.merge(slot.stock(), qty, BigDecimal::add));
+        List<HoldLine> frozen = holdService.holdRejected(i.getSourceNo(), i.getInspNo(),
+                stocks.entrySet().stream().map(e -> e.getKey().line(e.getValue())).toList());
+        Map<Slot, BigDecimal> left = new HashMap<>();
+        frozen.forEach(l -> left.put(Slot.of(l), l.qty()));
+        rejected.forEach((slot, qty) -> {
+            BigDecimal part = qty.min(left.getOrDefault(slot.stock(), BigDecimal.ZERO));
+            lots.add(slot, null, i.getId(), part);
+            left.merge(slot.stock(), part.negate(), BigDecimal::add);
+        });
+        return frozen;
     }
 
     /** 撤回某库位放行的数量 */
@@ -337,6 +336,14 @@ class OqcCoverageService {
         if (result != null && result != QcResult.FAIL && passed.add(qty).compareTo(total) > 0) {
             throw new BizException("mes.error.oqcPassExceedsPicked", plain(total), plain(passed));
         }
+        if (picked.keySet().stream().anyMatch(s -> !s.serialNo().isEmpty())) {
+            // 序列号管理：数量须能确定是哪几件
+            BigDecimal fresh = Decimals.sum(picked.keySet().stream().filter(s -> lots.total(s).signum() == 0).toList(), picked::get);
+            BigDecimal whole = result == QcResult.FAIL ? total : total.subtract(passed);
+            if (qty.compareTo(whole) != 0 && qty.compareTo(fresh) != 0) {
+                throw new BizException("mes.error.oqcSerialPartial", plain(whole), plain(fresh));
+            }
+        }
     }
 
     private static Map<Key, BigDecimal> passed(Map<Slot, BigDecimal> picked, Lots lots) {
@@ -345,13 +352,14 @@ class OqcCoverageService {
         return map;
     }
 
-    /** 检验单录入时的拣货库位；没有记录的（以前的检验单）为该批次的全部库位 */
+    /** 检验单录入时的拣货库位、序列号；没有记录的（以前的检验单）为该批次的全部库位 */
     private static Predicate<Slot> inspected(MesInspection i) {
         if (!StringUtils.hasText(i.getPickSnapshot())) {
             return s -> true;
         }
         Set<Long> ids = Arrays.stream(i.getPickSnapshot().split("\n", 2)[0].split(",")).filter(StringUtils::hasText).map(x -> Long.valueOf(x.substring(0, x.indexOf(':')))).collect(Collectors.toSet());
-        return s -> ids.contains(s.locationId());
+        Set<String> serials = serials(i.getPickSnapshot());
+        return s -> ids.contains(s.locationId()) && (s.serialNo().isEmpty() || serials.contains(s.serialNo()));
     }
 
     /** 拣货快照中的序列号 */
@@ -360,24 +368,20 @@ class OqcCoverageService {
         return Arrays.stream(lines).skip(1).collect(Collectors.toSet());
     }
 
-    /** 发货通知现在的拣货：各库存位置的数量，以及各物料、批次的序列号 */
+    /** 发货通知现在的拣货：各库存位置的数量，序列号管理的每件一个位置 */
     private class Pick {
 
         private final Map<Slot, BigDecimal> slots = new LinkedHashMap<>();
-        private final Map<Key, Set<String>> serials = new HashMap<>();
 
         Pick(String deliveryNo) {
             scmQueryService.pickedLines(deliveryNo).forEach(l -> {
                 Slot slot = Slot.of(l.stock());
-                slots.merge(slot, l.stock().qty(), BigDecimal::add);
-                if (!l.serials().isEmpty()) {
-                    serials.computeIfAbsent(slot.key(), k -> new TreeSet<>()).addAll(l.serials());
+                if (l.serials().isEmpty()) {
+                    slots.merge(slot, l.stock().qty(), BigDecimal::add);
+                } else {
+                    l.serials().forEach(no -> slots.put(slot.serial(no), BigDecimal.ONE));
                 }
             });
-        }
-
-        boolean serial(Key key) {
-            return serials.containsKey(key);
         }
 
         Map<Slot, BigDecimal> of(Key key) {
@@ -388,9 +392,15 @@ class OqcCoverageService {
 
         /** 第一行为各库位的数量（库位:数量，逗号分隔），之后每行一个序列号 */
         String snapshot(Key key) {
-            String first = of(key).entrySet().stream().sorted(Comparator.comparing(e -> e.getKey().locationId()))
-                    .map(e -> e.getKey().locationId() + ":" + plain(e.getValue())).collect(Collectors.joining(","));
-            return serial(key) ? first + "\n" + String.join("\n", serials.get(key)) : first;
+            Map<Long, BigDecimal> locations = new TreeMap<>();
+            Set<String> lines = new TreeSet<>();
+            of(key).forEach((slot, qty) -> {
+                locations.merge(slot.locationId(), qty, BigDecimal::add);
+                if (!slot.serialNo().isEmpty()) {
+                    lines.add("\n" + slot.serialNo());
+                }
+            });
+            return locations.entrySet().stream().map(e -> e.getKey() + ":" + plain(e.getValue())).collect(Collectors.joining(",")) + String.join("", lines);
         }
     }
 
@@ -412,31 +422,10 @@ class OqcCoverageService {
 
         private final String deliveryNo;
         private final List<MesOqcLot> rows;
-        /** 各检验单录入时的拣货 */
-        private final Map<Long, String> snapshots = new HashMap<>();
 
-        /** 全部记录 */
         Lots(String deliveryNo) {
             this.deliveryNo = deliveryNo;
             this.rows = new ArrayList<>(lotMapper.selectByDelivery(deliveryNo));
-            Set<Long> ids = rows.stream().map(Lots::decidedBy).collect(Collectors.toSet());
-            if (!ids.isEmpty()) {
-                inspectionMapper.selectByIds(ids).forEach(i -> snapshots.put(i.getId(), i.getPickSnapshot()));
-            }
-        }
-
-        /** 对现在的拣货有效的记录：序列号管理的，只包括拣货与检验时相同的 */
-        Lots(String deliveryNo, Pick pick) {
-            this(deliveryNo);
-            rows.removeIf(l -> pick.serial(Slot.of(l).key()) && !pick.snapshot(Slot.of(l).key()).equals(snapshot(l)));
-        }
-
-        private static Long decidedBy(MesOqcLot l) {
-            return l.getInspectionId() != null ? l.getInspectionId() : l.getNcrInspectionId();
-        }
-
-        String snapshot(MesOqcLot l) {
-            return snapshots.get(decidedBy(l));
         }
 
         /** 符合条件的行，新的在前 */
@@ -444,6 +433,10 @@ class OqcCoverageService {
             List<MesOqcLot> list = new ArrayList<>(rows.stream().filter(filter).toList());
             Collections.reverse(list);
             return list;
+        }
+
+        Set<Slot> slots() {
+            return rows.stream().map(Slot::of).collect(Collectors.toSet());
         }
 
         BigDecimal total(Slot slot) {
@@ -470,6 +463,7 @@ class OqcCoverageService {
             l.setLocationId(slot.locationId());
             l.setMaterialId(slot.key().materialId());
             l.setBatchNo(slot.key().batchNo());
+            l.setSerialNo(slot.serialNo());
             l.setInspectionId(inspectionId);
             l.setNcrInspectionId(ncrInspectionId);
             l.setQty(qty);

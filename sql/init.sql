@@ -2733,6 +2733,7 @@ CREATE TABLE mes_oqc_lot (
     location_id       BIGINT         NOT NULL DEFAULT 0 COMMENT '库位，0 为未指定',
     material_id       BIGINT         NOT NULL COMMENT '物料',
     batch_no          VARCHAR(64)    NOT NULL DEFAULT '' COMMENT '批次号',
+    serial_no         VARCHAR(64)    NOT NULL DEFAULT '' COMMENT '序列号，序列号管理的物料每件一行，未启用为空串',
     inspection_id     BIGINT                  DEFAULT NULL COMMENT '放行的检验单（合格，或处理单让步接收、挑选合格），为空不能出库',
     ncr_inspection_id BIGINT                  DEFAULT NULL COMMENT '待处置的处理单来源的检验单，库存由它冻结',
     qty               DECIMAL(18, 4) NOT NULL COMMENT '数量',
