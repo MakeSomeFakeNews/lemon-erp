@@ -4,7 +4,7 @@
 
 `sql/init.sql` 始终是最新版本的完整建表与初始数据脚本，**全新安装只执行 init.sql**，不需要执行这里的脚本。
 
-已经在使用的数据库升级到新版本时，按文件名（日期）顺序执行**部署之后**新增的脚本。所有脚本都可以重复执行，已经执行过的部分会自动跳过，不确定是否执行过时直接再执行一次即可。
+已经在使用的数据库升级到新版本时，按下表**从上到下**执行上次部署后新增的脚本。同日脚本可能有依赖，不能按文件名字典序执行。所有脚本都可以重复执行，已经执行过的部分会自动跳过，不确定是否执行过时直接再执行一次即可。
 
 | 脚本 | 说明 |
 | --- | --- |
@@ -29,7 +29,7 @@
 | `20261111_quick_lookup.sql` | 商品速查（issue #97）：菜单「供应链 → 销售 → 商品速查」（`scm:quickLookup:list`，Web 与小程序共用），包含「商品价格」页面的套餐随之加入，各租户的普通用户、总经理、采购员、销售员、仓库管理员、销售经理按角色编码授权（非平台租户以套餐为上限），已有商品价格页面的租户管理员同时授权。价格按已有权限过滤（进货类看采购订单 / 采购入库查看权限，库存均价看「查看成本金额」，售价类看报价 / 销售订单 / 销售出库查看权限），不新增按钮；用户选择显示的价格保存在个人设置 `quickLookup`（`sys_user_setting`）。只插入菜单和授权，与其他 20261111 脚本没有依赖 |
 | `20261111_scm_partner_merge.sql` | 往来单位合并与关联（issue #95）：供应商的关联客户（`scm_supplier.customer_id`，一对一，唯一约束 `uk_supplier_customer`）、已合并标记（`scm_supplier.merged_to` / `scm_customer.merged_to`），已有数据为空；应收应付对冲（新表 `fin_netting` / `fin_netting_item`）；按钮「客户合并」「供应商合并」（`scm:customer:merge` / `scm:supplier:merge`）、「应收应付对冲」「删除对冲单」（`fin:netting:add` / `fin:netting:remove`），包含对应页面的套餐加入，有客户 / 供应商删除权限的角色（销售员除外）授权合并，有应收单删除权限的角色和能查看应收管理的会计授权对冲；系统字典「凭证来源」增加「应收应付对冲」`NETTING`。`customer_id` 加在 `routes`（由 `20261111_purchase_discount_freight.sql` 新增）之后，文件名排在它之后。升级后清空「用户权限」「字典数据」缓存 |
 | `20261111_search_key.sql` | 下拉列表远程搜索与模糊检索（issue #86）：物料、客户、供应商增加检索列 `search_key`（`wms_material` / `scm_customer` / `scm_supplier`，编码、名称、规格、条码 / 联系人、电话去掉分隔符的小写串、数字串、拼音首字母）。拼音无法在 SQL 中计算，脚本只加列，已有数据由新版后端启动后自动回填（只处理为空的行、按主键分批、可重复执行；回填完成前仍可按编码、名称检索）。只给早已存在的三张表加列，与其他 20261111 脚本没有依赖 |
-| `20261111_supplier_routes.sql` | 供应商营运路线加长（issue #81）：物流公司的营运路线（`scm_supplier.routes`）由 255 加长到 1000 个字符，可写完整的途经站点，已有数据不变；须在 `20261111_purchase_discount_freight.sql`（新增该列）之后执行，按文件名顺序即可 |
+| `20261111_supplier_routes.sql` | 供应商营运路线加长（issue #81）：物流公司的营运路线（`scm_supplier.routes`）由 255 加长到 1000 个字符，可写完整的途经站点，已有数据不变；须在 `20261111_purchase_discount_freight.sql`（新增该列）之后执行 |
 | `20261111_trade_draft.sql` | 进销存单据草稿与审核（issue #68）：新表 `scm_trade_draft` / `scm_trade_draft_item`（采购入库 / 退货、销售出库 / 退货的草稿，审核后生成出入库单并删除）；出入库单的审核人、审核时间（`scm_trade_doc.post_by`、`post_time`，已有单据取制单人、创建时间）；菜单「采购入库审核」等 4 个审核按钮（`scm:{purchaseIn,purchaseReturn,salesOut,salesReturn}:post`），包含对应页面的套餐加入，有新增按钮的角色和能查看页面的会计角色同时授权。是否启用由业务参数「进销存单据先存草稿」（`scm.tradeDoc.draft`，默认关闭）控制 |
 | `20261111_trade_freight.sql` | 销售出库、销售退货、采购退货的运费（issue #72、#73）：出入库单和草稿的付给承运商方式、现付付款账户（`scm_trade_doc` / `scm_trade_draft` 的 `freight_settle`、`freight_account_id`），出入库单生成的往来单位代垫运费单据、费用支出单（`scm_trade_doc.freight_partner_bill_id`、`freight_io_id`），已有单据为空；其他收支单的来源单据（`fin_io_doc.source_type` / `source_id` / `source_no`，索引 `idx_io_doc_source`）；收支类别的内置标识（`fin_io_category.code`，唯一键 `uk_io_category_code`），平台和已有租户各增加内置类别「销售运费」「代垫运费」（科目取该租户凭证科目设置中的销售运费 / 代垫运费，没有设置按编码 6601 / 1221；已有同名支出类别时直接标记为内置）；应收应付单、供应商对账单明细的来源字段加长到 32（`fin_bill.source_type`、`fin_supplier_statement_line.source_type`）；系统字典「运费结算方式」`scm_freight_settle`，应收应付来源增加「销售运费」`SALES_FREIGHT`、「销售退货运费」`SALES_RETURN_FREIGHT`、「采购退货运费」`PURCHASE_RETURN_FREIGHT` |
 | `20261111_trade_tax_rate.sql` | 税率（issue #82）：字典数据的扩展值（`sys_dict_data.ext_value`，业务模块为个别字典声明扩展值时使用）；业务字典「发票类型」`scm_invoice_kind`（开票类型，扩展值为税率：专票 13% / 9% / 6%、普票 13% / 3% / 1%、不开票 0%，平台和已有租户各一份，租户可自行增加）；采购 / 销售订单、销售报价单、出入库草稿的发票类型（`scm_order` / `scm_quotation` / `scm_trade_draft` 的 `invoice_kind`，已有单据为空）。修改了草稿表，文件名排在 `20261111_trade_draft.sql` 之后。业务参数「默认税率」（`scm.defaultTaxRate`，默认 13%，与原来一致）不需要改库 |
@@ -60,23 +60,7 @@
 | `20261224_project_tax.sql` | 项目税率取消固定的 6% 默认值，已有项目保留原值（#200）。[PostgreSQL 脚本](postgresql/20261224_project_tax.sql) |
 | `20261224_material_stock.sql` | 增加独立库存属性，原有物料保持库存型（#202）。[PostgreSQL 脚本](postgresql/20261224_material_stock.sql) |
 | `20261226_sku_inherit.sql` | 已生成的多规格 SKU 补上款式的品牌、产品类型、单位重量和体积，只填空值（#206）。[PostgreSQL 脚本](postgresql/20261226_sku_inherit.sql) |
-| `20261227_mes_qms_fix.sql` | 不合格品处置明细（新表 `qms_ncr_line`）：按数量拆成多种处置、录入挑选结果、原工单内返工，已有处理单按原处置补明细，状态字典增加「待挑选」；升级时正在审批的返工处置没有保存入库仓库，须拒绝或撤回后重新评审。新增按钮「撤销报工」（`mes:wo:reportRevoke`，菜单 1628），包含「报工」的套餐加入，车间主管和租户管理员授权。[PostgreSQL 脚本](postgresql/20261227_mes_qms_fix.sql) |
-| `20261227_qms_defect_ticket.sql` | 检验单不良明细（新表 `qms_inspection_defect`，已有检验单没有明细，统计时按主要不良类型和不良数量）；不合格品处理单、纠正预防单增加来源服务工单（`ticket_id`、`ticket_no`）。在 `20261227_mes_qms_fix.sql` 之后执行。[PostgreSQL 脚本](postgresql/20261227_qms_defect_ticket.sql) |
-| `20261227_qms_task_trace.sql` | 检验单增加「待检」状态（采购入库、报工后自动生成检验任务，`mes_inspection.result` 可空，工单、来源单号索引），已有检验单不变；菜单「质量 → 批次追溯」（480，`qms:trace:list`），包含 SPC 控制图的套餐加入，质量工程师、总经理、普通用户和租户管理员授权。[PostgreSQL 脚本](postgresql/20261227_qms_task_trace.sql) |
-| `20261227_wo_op_outsource.sql` | 工序委外：工艺路线、工单工序增加委外设置（`mes_bom_op`、`mes_wo_op` 的 `outsource*`），新表 `mes_op_outsource`、`mes_op_outsource_item`、`mes_op_outsource_log`，报工和检验单关联收回记录；加工费计入报工、完工入库、工单成本和标准成本（`outsource_cost`，已有数据为 0），应付来源字典增加「工序委外」；菜单「生产制造 → 车间执行 → 工序委外」（481，`mes:opOutsource:list/add/move`），包含生产工单的套餐加入，生产计划员、车间主管、总经理、普通用户和租户管理员按职责授权。已有工艺路线不受影响。[PostgreSQL 脚本](postgresql/20261227_wo_op_outsource.sql) |
-| `20261227_mrp_bucket.sql` | MRP 分时段计算：`mes_mrp_run.bucket`（已有运算为合并计算），`mes_mrp_result` 增加晚于需求到货、需要催交的在途（`late_qty`、`late_date`、`late_docs`） |
-| `20261227_wo_backflush.sql` | 倒冲领料：`mes_material_plan` 增加 `backflush`、`backflush_warehouse_id`（已有物料不倒冲），`mes_wo_doc.backflush_doc_id` 记录自动领料来源的完工入库单 |
-| `20261227_mes_dispatch.sql` | 派工：新表 `mes_dispatch`，`mes_report.dispatch_id` 关联派工（已有报工为空）；菜单「生产制造 → 车间执行 → 派工」（482，`mes:dispatch:list / edit`）、「我的任务」（483，`mes:dispatch:mine`），授权给能查看生产工单的内置角色，工人使用的自定义角色须勾选「我的任务」 |
-| `20261227_qms_oqc.sql` | 出货检验：`mes_material_plan.oqc_required`（已有物料不需要），检验类型字典增加「出货检验」（OQC） |
-| `20261227_mes_equipment_check.sql` | 设备点检：新表 `mes_check_item`、`mes_equipment_check`、`mes_equipment_check_item`；菜单「生产制造 → 工艺与设备 → 设备点检」（484，`mes:eqCheck:list / add / setup`），点检和设置授权给车间主管，工人使用的自定义角色须勾选「点检录入」 |
-| `20261227_mes_shift.sql` | 生产分班次：新表 `mes_shift`，`mes_work_center.shift_ids`、`mes_dispatch.shift_id`、`mes_report.shift_id`（已有数据为空，不分班次） |
-| `20261227_mes_report_fqc.sql` | 检验单记录对应的报工已撤销的数量（`mes_inspection.revoked_qty`，已有检验单为 0），撤销的数量不再用于完工入库 |
-| `20261227_mes_report_inspection.sql` | 报工与成品检验单按数量对应（新表 `mes_report_inspection`），撤销报工只影响实际检验过的数量。已有报工没有对应关系；执行过早期开发版 `20261227_mes_report_fqc.sql` 的库，把 `mes_report.fqc_inspection_id` 换算后删除。在 `20261227_mes_report_fqc.sql` 之后执行 |
-| `20261227_mes_fqc_return.sql` | 报工与检验单的数量对应增加“重复送检、没有对应产品”（`mes_report_inspection.report_id` 可空）；完工入库单记录之后退料已冲减的材料成本（`mes_wo_doc.returned_cost`，已有冲减回填到退料前最近的一张完工入库单），连续退料不再重复冲减。在 `20261227_mes_report_inspection.sql` 之后执行 |
-| `20261228_mes_oqc_unfrozen.sql` | 出货检验不合格、但没有冻结的数量（`mes_inspection.unfrozen_qty`，已有检验单为 0），在检验单中提示核对库存并重新拣货。在 `20261227_mes_report_fqc.sql` 之后执行。[PostgreSQL 脚本](postgresql/20261228_mes_oqc_unfrozen.sql) |
-| `20261228_mes_oqc_lot.sql` | 出货检验的实物台账（新表 `mes_oqc_lot`）：按库位记录拣出的产品由哪张检验单放行、在哪张处理单中待处置。仍在处置的不合格品按冻结库存补记；执行过早期开发版 `20261228_mes_oqc_recheck.sql` 的库删除 `mes_oqc_recheck`，已拣货、还没有出库的发货通知原来检验合格的须重新检验。在 `20261228_mes_oqc_unfrozen.sql` 之后执行。[PostgreSQL 脚本](postgresql/20261228_mes_oqc_lot.sql) |
-| `20261228_mes_oqc_snapshot.sql` | 检验单记录录入时该批次各库位的拣货数量（`mes_inspection.pick_snapshot`），确认前重新拣货的检验单失效。已有的出货检验草稿没有记录，须重新保存后再确认；执行过早期开发版 `20261228_mes_oqc_lot.sql` 的库删除 `pick_location_ids`。在 `20261228_mes_oqc_lot.sql` 之后执行。[PostgreSQL 脚本](postgresql/20261228_mes_oqc_snapshot.sql) |
-| `20261228_mes_oqc_serial.sql` | 出货检验的实物台账按序列号逐件记录（`mes_oqc_lot.serial_no`）。执行过早期开发版的库，序列号管理的物料已拣货、还没有出库的发货通知须重新检验。在 `20261228_mes_oqc_lot.sql` 之后执行。[PostgreSQL 脚本](postgresql/20261228_mes_oqc_serial.sql) |
+| `20261228_production_quality.sql` | 生产与质量，一个脚本包含以下全部变更，新功能默认不启用。**生产**：工序委外（新表 `mes_op_outsource*`，工艺路线和工单工序的委外设置，加工费计入工单、完工入库和标准成本，内置审批流程未发布）、派工（`mes_dispatch`）、班次（`mes_shift`）、倒冲领料、MRP 分时段、设备点检（`mes_check_item`、`mes_equipment_check*`）。**质量**：不合格品处置明细（`qms_ncr_line`，已有处理单按原处置补一条）、检验单不良明细（`qms_inspection_defect`）、待检任务、报工与成品检验的数量对应（`mes_report_inspection`）、出货检验（`mes_oqc_lot`）、服务工单转质量处理。完工入库单按已有退料回填已冲减的材料成本（`mes_wo_doc.returned_cost`）。**菜单**：工序委外、派工、我的任务、设备点检、批次追溯和「撤销报工」按钮，按职责授权给内置角色，套餐中有相应原有页面的自动加入；工人使用的自定义角色须勾选「我的任务」「点检录入」。升级时正在审批的返工处置没有保存入库仓库，须拒绝或撤回后重新评审。升级后清空用户权限、字典数据缓存。[PostgreSQL 脚本](postgresql/20261228_production_quality.sql) |
 
 之后的变更按 `YYYYMMDD_名称.sql`（变更当天的日期）新增，并在上表中登记。
 
@@ -86,7 +70,7 @@
 # 1. 备份数据库
 mysqldump -uroot -p lemon_erp > lemon_erp_backup.sql
 
-# 2. 按日期顺序执行新增的升级脚本
+# 2. 按上表顺序逐个执行新增的升级脚本，出错时停止并核对前置脚本
 mysql -uroot -p lemon_erp < sql/upgrade/20261106_v1.0.0.sql
 
 # Docker 部署时
@@ -100,6 +84,7 @@ Flowable 的 `ACT_*` 表不需要处理，后端启动时自动升级。
 
 ## 编写约定
 
+- 一个 PR 只新增一个升级脚本（MySQL、PostgreSQL 各一份同名文件），直接从上个版本升级到最终结构；开发过程中的中间结构不保留，合并前整理好
 - 可重复执行：建表用 `CREATE TABLE IF NOT EXISTS`；加列、加索引前查询 `information_schema` 判断是否已存在；插入数据用 `INSERT ... SELECT ... WHERE NOT EXISTS`；数据换算要能判断是否已经换算过
 - 不依赖自增 ID：按编码、路由地址、权限标识、角色编码关联
 - 多租户：业务字典等租户数据写平台租户（`tenant_id` = 1），并给已有租户各复制一份
