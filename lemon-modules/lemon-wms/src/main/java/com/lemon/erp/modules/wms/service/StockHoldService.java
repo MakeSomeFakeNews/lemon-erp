@@ -26,6 +26,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -106,39 +107,85 @@ public class StockHoldService {
         return holds.size();
     }
 
+    /** 库存位置：仓库、库位、物料、批次 */
+    private record Slot(Long warehouseId, Long locationId, Long materialId, String batchNo) {
+    }
+
     /**
-     * 出货检验不合格：冻结拣出的库存，等待不合格品处置。每个库存位置最多冻结可用的数量
+     * 出货检验不合格：冻结拣出的库存，等待不合格品处置。按库存位置分配，每个位置最多冻结可用的数量：
+     * <ol>
+     *     <li>每个位置的拣货数量减去本发货通知已经冻结的，先分配还没有处置过的，再分配曾经放行（让步接收、挑选合格）的</li>
+     *     <li>减少拣货后，原来冻结的可能多于现在的拣货（有一部分已经移出拣货）。上面各位置都分配完仍不够的数量，再按各位置的拣货数量分配</li>
+     * </ol>
      *
      * @param sourceNo 发货通知单号
+     * @param lines    同一物料、批次的拣货明细
      * @param qty      最多冻结的数量（检验数量）
      * @return 实际冻结的数量，库存已被其他单据占用时小于 qty
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public BigDecimal holdRejected(String sourceNo, String inspNo, List<HoldLine> lines, BigDecimal qty) {
-        BigDecimal remaining = qty;
-        for (HoldLine l : lines) {
-            if (remaining.signum() <= 0) {
-                break;
-            }
-            // 该位置已有一部分冻结时，冻结其余可用的数量
-            BigDecimal take = freeze(l, remaining.min(l.qty()));
-            if (take.signum() <= 0) {
-                continue;
-            }
+        if (lines.isEmpty() || qty.signum() <= 0) {
+            return BigDecimal.ZERO;
+        }
+        Map<Slot, BigDecimal> picked = new LinkedHashMap<>();
+        lines.forEach(l -> picked.merge(new Slot(l.warehouseId(), l.locationId(), l.materialId(), l.batchNo()), l.qty(), BigDecimal::add));
+        Map<Slot, BigDecimal> held = new HashMap<>();
+        Map<Slot, BigDecimal> released = new HashMap<>();
+        holdMapper.selectList(Wrappers.<WmsStockHold>lambdaQuery().eq(WmsStockHold::getSourceNo, sourceNo)
+                .eq(WmsStockHold::getMaterialId, lines.get(0).materialId())).forEach(h -> {
+            Slot slot = new Slot(h.getWarehouseId(), h.getLocationId(), h.getMaterialId(), h.getBatchNo());
+            BigDecimal holding = h.getStatus().isHolding() ? h.getQty() : BigDecimal.ZERO;
+            held.merge(slot, holding, BigDecimal::add);
+            released.merge(slot, h.getHoldQty().subtract(holding), BigDecimal::add);
+        });
+        // 各位置还可以冻结的拣货数量，其中还没有处置过的
+        Map<Slot, BigDecimal> open = new LinkedHashMap<>();
+        Map<Slot, BigDecimal> untouched = new LinkedHashMap<>();
+        picked.forEach((slot, n) -> {
+            BigDecimal rest = n.subtract(held.getOrDefault(slot, BigDecimal.ZERO)).max(BigDecimal.ZERO);
+            open.put(slot, rest);
+            untouched.put(slot, rest.subtract(released.getOrDefault(slot, BigDecimal.ZERO)).max(BigDecimal.ZERO));
+        });
+        BigDecimal outside = qty.subtract(open.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add)).max(BigDecimal.ZERO);
+
+        Map<Slot, BigDecimal> taken = new LinkedHashMap<>();
+        BigDecimal remaining = qty.subtract(outside);
+        remaining = remaining.subtract(allocate(untouched, taken, remaining));
+        remaining = remaining.subtract(allocate(open, taken, remaining));
+        BigDecimal total = qty.subtract(outside).subtract(remaining);
+        total = total.add(allocate(picked, taken, outside));
+        taken.forEach((slot, n) -> {
             WmsStockHold h = new WmsStockHold();
             h.setStatus(HoldStatus.REJECTED);
-            h.setWarehouseId(l.warehouseId());
-            h.setLocationId(l.locationId());
-            h.setMaterialId(l.materialId());
-            h.setBatchNo(l.batchNo());
-            h.setHoldQty(take);
-            h.setQty(take);
+            h.setWarehouseId(slot.warehouseId());
+            h.setLocationId(slot.locationId());
+            h.setMaterialId(slot.materialId());
+            h.setBatchNo(slot.batchNo());
+            h.setHoldQty(n);
+            h.setQty(n);
             h.setSourceNo(sourceNo);
             h.setInspNo(inspNo);
             holdMapper.insert(h);
-            remaining = remaining.subtract(take);
+        });
+        return total;
+    }
+
+    /** 按顺序冻结各位置，累计不超过 limits；返回本次冻结的数量 */
+    private BigDecimal allocate(Map<Slot, BigDecimal> limits, Map<Slot, BigDecimal> taken, BigDecimal qty) {
+        BigDecimal left = qty;
+        for (Map.Entry<Slot, BigDecimal> e : limits.entrySet()) {
+            Slot slot = e.getKey();
+            BigDecimal max = left.min(e.getValue().subtract(taken.getOrDefault(slot, BigDecimal.ZERO)));
+            if (max.signum() > 0) {
+                BigDecimal n = freeze(new HoldLine(slot.warehouseId(), slot.locationId(), slot.materialId(), slot.batchNo(), max), max);
+                if (n.signum() > 0) {
+                    taken.merge(slot, n, BigDecimal::add);
+                    left = left.subtract(n);
+                }
+            }
         }
-        return qty.subtract(remaining);
+        return qty.subtract(left);
     }
 
     /** 冻结不超过 max 的可用数量，返回实际冻结的数量；期间库存被其他单据占用时按最新的数量重试 */

@@ -2901,6 +2901,7 @@ CREATE TABLE mes_inspection (
     batch_no      VARCHAR(64)             DEFAULT NULL COMMENT '批次号',
     inspect_qty   DECIMAL(18, 4) NOT NULL COMMENT '送检数量',
     revoked_qty   DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '成品检验对应的报工已撤销的数量，不再用于完工入库',
+    unfrozen_qty  DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '出货检验不合格、但没有冻结的数量（库存已被占用，或已不在拣货中）',
     sample_qty    DECIMAL(18, 4) NOT NULL COMMENT '抽检数量',
     defect_qty    DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '不良数量',
     result        VARCHAR(16)             DEFAULT NULL COMMENT '检验结论(字典 mes_qc_result) PASS合格 FAIL不合格 CONCESSION让步接收，待检为空',

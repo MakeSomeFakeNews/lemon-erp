@@ -122,6 +122,9 @@ public class QmsNcrService {
         ncr.setSourceNo(i.getSourceNo());
         ncr.setDefectType(i.getDefectType());
         ncr.setDescription(StringUtils.hasText(i.getDefectDesc()) ? i.getDefectDesc() : "检验单 " + i.getInspNo() + " 判定不合格"); // i18n-ignore
+        if (Decimals.positive(i.getUnfrozenQty())) {
+            ncr.setDescription(ncr.getDescription() + "；另有 " + plain(i.getUnfrozenQty()) + " 没有冻结，请核对库存并重新拣货"); // i18n-ignore
+        }
         ncrMapper.insert(ncr);
         messageSender.sendToPermission("qms:ncr:edit", MessageSender.Message.of(MessageCategory.ALERT, "待评审的不合格品：" + ncr.getNcrNo(), // i18n-ignore
                 "检验单 " + i.getInspNo() + " 不合格，请评审处置", "/qms/ncr")); // i18n-ignore

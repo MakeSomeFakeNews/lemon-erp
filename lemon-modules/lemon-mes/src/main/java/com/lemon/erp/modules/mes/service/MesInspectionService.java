@@ -6,6 +6,7 @@ import org.springframework.transaction.annotation.Isolation;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
+import com.lemon.erp.common.i18n.Messages;
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.framework.data.DetailLines;
@@ -118,6 +119,10 @@ public class MesInspectionService {
         inspection.setItems(itemMapper.selectList(Wrappers.<QmsInspectionItem>lambdaQuery()
                 .eq(QmsInspectionItem::getInspectionId, id).orderByAsc(QmsInspectionItem::getSeq)));
         inspection.setDefects(defects(inspection));
+        if (Decimals.positive(inspection.getUnfrozenQty())) {
+            String note = Messages.get("mes.text.oqcUnfrozen", inspection.getUnfrozenQty().stripTrailingZeros().toPlainString());
+            inspection.setDefectDesc(StringUtils.hasText(inspection.getDefectDesc()) ? inspection.getDefectDesc() + "；" + note : note); // i18n-ignore
+        }
         return inspection;
     }
 
@@ -270,9 +275,8 @@ public class MesInspectionService {
         if (!pass && shipment) {
             BigDecimal frozen = holdService.holdRejected(i.getSourceNo(), i.getInspNo(), oqcService.picked(i.getSourceNo(), i.getMaterialId(), i.getBatchNo()), shipmentQty);
             if (frozen.compareTo(shipmentQty) < 0) {
-                // 拣出的库存已被其他单据占用：只处置实际冻结的，其余须重新拣货、检验
-                i.setDefectDesc((StringUtils.hasText(i.getDefectDesc()) ? i.getDefectDesc() : "检验单 " + i.getInspNo() + " 判定不合格") // i18n-ignore
-                        + "；库存不足，另有 " + shipmentQty.subtract(frozen).stripTrailingZeros().toPlainString() + " 没有冻结，请核对库存并重新拣货"); // i18n-ignore
+                // 拣出的库存已被其他单据占用，或已不在拣货中：只处置实际冻结的，其余须重新拣货、检验
+                i.setUnfrozenQty(shipmentQty.subtract(frozen));
             }
             shipmentQty = frozen;
             oqcService.rejected(i, frozen);

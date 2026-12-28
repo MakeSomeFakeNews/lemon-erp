@@ -119,11 +119,14 @@ class OqcCoverageService {
     BigDecimal confirm(MesInspection i) {
         fillBatch(i);
         BigDecimal picked = Decimals.sum(picked(i.getSourceNo(), i.getMaterialId(), i.getBatchNo()), HoldLine::qty);
-        if (picked.signum() == 0 && i.getResult() == QcResult.FAIL) {
-            // 已经出库或取消的只登记检验结果，没有拣出的产品需要处置
-            return BigDecimal.ZERO;
+        // 不合格的批次已经不在拣货中：只登记检验结果，不冻结。发货通知还没有出库的，原来的合格数量同时失效，拣回来时须重新检验
+        boolean away = picked.signum() == 0 && i.getResult() == QcResult.FAIL;
+        if (away && scmQueryService.pickedLines(i.getSourceNo()).isEmpty()) {
+            return i.getInspectQty();
         }
-        check(i.getSourceNo(), i.getMaterialId(), i.getBatchNo(), i.getInspectQty(), i.getResult());
+        if (!away) {
+            check(i.getSourceNo(), i.getMaterialId(), i.getBatchNo(), i.getInspectQty(), i.getResult());
+        }
         List<OqcUnits> units = units(i.getSourceNo(), i.getMaterialId(), i.getBatchNo());
         if (i.getResult() == QcResult.FAIL) {
             align(i.getSourceNo(), units, picked);
@@ -205,10 +208,14 @@ class OqcCoverageService {
     /**
      * 不合格的检验单冻结库存之后：只负责实际冻结的数量，处理单按此生成
      *
-     * @param frozen 实际冻结的数量
+     * @param frozen 实际冻结的数量，其余的记为没有冻结（{@link MesInspection#getUnfrozenQty()}）
      */
     void rejected(MesInspection i, BigDecimal frozen) {
         revoke(i.getId(), BigDecimal.ZERO, i.getInspectQty().subtract(frozen));
+        if (Decimals.positive(i.getUnfrozenQty())) {
+            inspectionMapper.update(Wrappers.<MesInspection>lambdaUpdate().set(MesInspection::getUnfrozenQty, i.getUnfrozenQty())
+                    .eq(MesInspection::getId, i.getId()));
+        }
     }
 
     /** 处理单执行处置、录入挑选结果：待处置的数量以处理结果为准，撤回其中复检合格的数量 */

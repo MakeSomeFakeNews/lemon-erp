@@ -63,6 +63,10 @@ public class MesInspection extends BaseEntity {
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private BigDecimal revokedQty;
 
+    /** 出货检验不合格、但没有冻结的数量：库存已被其他单据占用，或确认时已不在拣货中，须核对库存并重新拣货 */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private BigDecimal unfrozenQty;
+
     private BigDecimal sampleQty;
 
     private BigDecimal defectQty;
