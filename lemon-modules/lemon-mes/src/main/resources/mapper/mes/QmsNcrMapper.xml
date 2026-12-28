@@ -20,11 +20,18 @@
             <if test="status != null">n.status = #{status}</if>
             <if test="keyword != null and keyword != ''">
                 AND (n.ncr_no LIKE CONCAT('%', #{keyword}, '%') OR n.source_no LIKE CONCAT('%', #{keyword}, '%')
+                     OR n.ticket_no LIKE CONCAT('%', #{keyword}, '%')
                      OR m.code LIKE CONCAT('%', #{keyword}, '%') OR m.name LIKE CONCAT('%', #{keyword}, '%')
                      OR s.name LIKE CONCAT('%', #{keyword}, '%'))
             </if>
         </where>
         ORDER BY n.id DESC
+    </select>
+
+    <select id="selectByTicket" resultType="com.lemon.erp.modules.mes.entity.QmsNcr">
+        <include refid="viewSelect"/>
+        WHERE n.ticket_id = #{ticketId}
+        ORDER BY n.id
     </select>
 
     <select id="selectDetail" resultType="com.lemon.erp.modules.mes.entity.QmsNcr">

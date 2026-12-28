@@ -7,6 +7,7 @@ import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.framework.data.DetailLines;
 import com.lemon.erp.framework.data.StatusTransitions;
+import com.lemon.erp.framework.dict.DictLookup;
 import com.lemon.erp.framework.message.MessageCategory;
 import com.lemon.erp.framework.message.MessageSender;
 import com.lemon.erp.framework.security.SecurityUtils;
@@ -19,6 +20,7 @@ import com.lemon.erp.modules.mes.entity.MesInspection;
 import com.lemon.erp.modules.mes.entity.MesWoMaterial;
 import com.lemon.erp.modules.mes.entity.MesWoOp;
 import com.lemon.erp.modules.mes.entity.MesWorkOrder;
+import com.lemon.erp.modules.mes.entity.QmsInspectionDefect;
 import com.lemon.erp.modules.mes.entity.QmsInspectionItem;
 import com.lemon.erp.modules.mes.entity.QmsInspectionPlan;
 import com.lemon.erp.modules.mes.entity.QmsInspectionPlanItem;
@@ -26,6 +28,7 @@ import com.lemon.erp.modules.mes.mapper.MesInspectionMapper;
 import com.lemon.erp.modules.mes.mapper.MesWoMaterialMapper;
 import com.lemon.erp.modules.mes.mapper.MesWoOpMapper;
 import com.lemon.erp.modules.mes.mapper.MesWorkOrderMapper;
+import com.lemon.erp.modules.mes.mapper.QmsInspectionDefectMapper;
 import com.lemon.erp.modules.mes.mapper.QmsInspectionItemMapper;
 import com.lemon.erp.modules.mes.mapper.QmsInspectionPlanMapper;
 import com.lemon.erp.modules.mes.model.InspectionStatus;
@@ -72,6 +75,8 @@ public class MesInspectionService {
 
     private final MesInspectionMapper inspectionMapper;
     private final QmsInspectionItemMapper itemMapper;
+    private final QmsInspectionDefectMapper defectMapper;
+    private final DictLookup dictLookup;
     private final QmsInspectionPlanMapper planMapper;
     private final QmsPlanService planService;
     private final QmsNcrService ncrService;
@@ -104,6 +109,7 @@ public class MesInspectionService {
         MesInspection inspection = get(id);
         inspection.setItems(itemMapper.selectList(Wrappers.<QmsInspectionItem>lambdaQuery()
                 .eq(QmsInspectionItem::getInspectionId, id).orderByAsc(QmsInspectionItem::getSeq)));
+        inspection.setDefects(defects(inspection));
         return inspection;
     }
 
@@ -116,6 +122,7 @@ public class MesInspectionService {
         inspection.setCreateBy(SecurityUtils.getUserId());
         inspectionMapper.insert(inspection);
         saveItems(inspection.getId(), p.items());
+        saveDefects(inspection.getId(), p.defects());
         taskService.replacedBy(inspection);
         return inspection.getId();
     }
@@ -151,6 +158,8 @@ public class MesInspectionService {
                 .eq(MesInspection::getId, id));
         DetailLines.replace(itemMapper, QmsInspectionItem::getInspectionId, id, p.items(), QmsInspectionItem::setInspectionId,
                 itemMapper::insertBatch);
+        DetailLines.replace(defectMapper, QmsInspectionDefect::getInspectionId, id, p.defects(), QmsInspectionDefect::setInspectionId,
+                defectMapper::insertBatch);
     }
 
     @Transactional
@@ -158,6 +167,7 @@ public class MesInspectionService {
         ids.forEach(this::getDraft);
         inspectionMapper.deleteByIds(ids);
         itemMapper.delete(Wrappers.<QmsInspectionItem>lambdaQuery().in(QmsInspectionItem::getInspectionId, ids));
+        defectMapper.delete(Wrappers.<QmsInspectionDefect>lambdaQuery().in(QmsInspectionDefect::getInspectionId, ids));
     }
 
     /**
@@ -199,7 +209,7 @@ public class MesInspectionService {
 
     // ---------------------------------------------------------------- 内部
 
-    private record Prepared(MesInspection inspection, List<QmsInspectionItem> items) {
+    private record Prepared(MesInspection inspection, List<QmsInspectionItem> items, List<QmsInspectionDefect> defects) {
     }
 
     private MesInspection getDraft(Long id) {
@@ -247,11 +257,52 @@ public class MesInspectionService {
         i.setMaterialId(req.materialId());
         i.setBatchNo(StringUtils.hasText(req.batchNo()) ? req.batchNo().trim() : null);
         i.setInspectQty(req.inspectQty());
-        i.setDefectType(StringUtils.hasText(req.defectType()) ? req.defectType() : null);
+        List<QmsInspectionDefect> defects = toDefects(i, req);
+        // 主要不良类型：数量最多的一种（数量相同取先填的）
+        i.setDefectType(defects.stream().reduce((a, b) -> b.getQty().compareTo(a.getQty()) > 0 ? b : a).map(QmsInspectionDefect::getDefectType)
+                .orElse(StringUtils.hasText(req.defectType()) ? req.defectType() : null));
         i.setDefectDesc(req.defectDesc());
         i.setInspectDate(req.inspectDate());
         i.setRemark(req.remark());
-        return new Prepared(i, items);
+        return new Prepared(i, items, defects);
+    }
+
+    /** 每种不良一行，数量不超过抽检数量（同一件可能有多种不良，合计可以大于不良数量） */
+    private List<QmsInspectionDefect> toDefects(MesInspection i, InspectionRequest req) {
+        List<InspectionRequest.Defect> reqs = req.defects() == null ? List.of() : req.defects();
+        if (reqs.stream().map(InspectionRequest.Defect::defectType).distinct().count() < reqs.size()) {
+            throw new BizException("mes.error.defectTypeDuplicated");
+        }
+        return reqs.stream().map(r -> {
+            dictLookup.check("mes_defect_type", r.defectType(), "mes.label.defectType");
+            if (r.qty().compareTo(i.getSampleQty()) > 0) {
+                throw new BizException("mes.error.defectQuantityCannotExceedSampleQuantity");
+            }
+            QmsInspectionDefect d = new QmsInspectionDefect();
+            d.setDefectType(r.defectType());
+            d.setQty(r.qty());
+            return d;
+        }).toList();
+    }
+
+    /** 不良明细；没有明细的（只选了主要不良类型的历史检验单）按主要不良类型和不良数量返回一行 */
+    private List<QmsInspectionDefect> defects(MesInspection i) {
+        List<QmsInspectionDefect> list = defectMapper.selectList(Wrappers.<QmsInspectionDefect>lambdaQuery()
+                .eq(QmsInspectionDefect::getInspectionId, i.getId()).orderByAsc(QmsInspectionDefect::getId));
+        if (list.isEmpty() && i.getDefectType() != null && i.getDefectQty().signum() > 0) {
+            QmsInspectionDefect d = new QmsInspectionDefect();
+            d.setDefectType(i.getDefectType());
+            d.setQty(i.getDefectQty());
+            return List.of(d);
+        }
+        return list;
+    }
+
+    private void saveDefects(Long inspectionId, List<QmsInspectionDefect> defects) {
+        if (!defects.isEmpty()) {
+            defects.forEach(d -> d.setInspectionId(inspectionId));
+            defectMapper.insertBatch(defects);
+        }
     }
 
     private void fillIqcSource(MesInspection i, String sourceNo, InspectionRequest req) {

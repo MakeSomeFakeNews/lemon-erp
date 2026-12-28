@@ -79,6 +79,8 @@ export default {
     scrapped: 'Equipment scrapped'
   },
   inspection: {
+    addDefect: 'Add defect',
+    defectQtyRequired: 'Please enter the quantity of each defect',
     draftOnly: 'Drafts only',
     pending: 'To Inspect',
     pendingOnly: 'To inspect only',
@@ -164,5 +166,11 @@ export default {
     createTime: 'Reported at',
     created: 'Submitted',
     reviewOnPc: 'Review and enter sorting results on the web: Quality - Nonconformances'
+  },
+  photo: {
+    title: 'Photos ({n})',
+    take: 'Take photo',
+    uploading: 'Uploading {i}/{n}',
+    failed: '{n} photos failed to upload; please try again'
   }
 }

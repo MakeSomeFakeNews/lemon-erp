@@ -319,6 +319,11 @@ export default {
     required: '请填写物料、月份和数量'
   },
   inspection: {
+    defects: '不良明细',
+    defectsExtra: '每种不良一行，同一件可能有多种不良；数量最多的为主要不良类型',
+    defectTypePh: '不良类型',
+    addDefect: '添加不良',
+    defectQtyRequired: '请填写各种不良的数量',
     type: '检验类型',
     result: '检验结论',
     keywordPh: '单号、来源单号、物料',
@@ -341,7 +346,6 @@ export default {
     woFirst: '先填写工单号',
     inspectQty: '送检数量',
     inspectDate: '检验日期',
-    defectType: '主要不良类型',
     defectDesc: '不良描述',
     planHead: '检验方案「{name}」：{sampling}',
     sampleCodePart: '，样本量字码 {code}',

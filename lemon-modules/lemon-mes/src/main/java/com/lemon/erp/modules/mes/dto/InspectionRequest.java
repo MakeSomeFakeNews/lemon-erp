@@ -5,6 +5,7 @@ import com.lemon.erp.modules.mes.model.QcType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
@@ -20,7 +21,8 @@ import java.util.List;
  * @param planId     检验方案：有方案时按方案计算抽样数量、Ac / Re，按逐项结果自动判定（忽略 sampleQty、defectQty、result）
  * @param items      逐项检验结果（有方案时按方案项目）
  * @param result     无方案时手工判定的检验结论
- * @param defectType 主要不良类型，字典 mes_defect_type
+ * @param defectType 主要不良类型，字典 mes_defect_type；填写了不良明细时取数量最多的一种
+ * @param defects    不良明细，每种不良一行
  */
 public record InspectionRequest(
         @NotNull(message = "{mes.valid.selectInspectionType}") QcType type,
@@ -38,5 +40,13 @@ public record InspectionRequest(
         @Size(max = 32) String defectType,
         @Size(max = 255, message = "{mes.valid.defectDescriptionCannotExceedCharacters}") String defectDesc,
         @NotNull(message = "{mes.valid.selectInspectionDate}") LocalDate inspectDate,
-        @Size(max = 255, message = "{mes.valid.remarkCannotExceedCharacters}") String remark) {
+        @Size(max = 255, message = "{mes.valid.remarkCannotExceedCharacters}") String remark,
+        @Size(max = 20) List<@Valid @NotNull Defect> defects) {
+
+    /** 一种不良的数量 */
+    public record Defect(
+            @NotBlank(message = "{mes.valid.selectDefectType}") @Size(max = 32) String defectType,
+            @NotNull(message = "{mes.valid.enterDefectQty}") @DecimalMin(value = "0", inclusive = false, message = "{mes.valid.enterDefectQty}")
+            @Digits(integer = 14, fraction = 4) BigDecimal qty) {
+    }
 }

@@ -16,6 +16,7 @@ import com.lemon.erp.framework.workflow.ApprovalFlow;
 import com.lemon.erp.framework.workflow.ApprovalSupport;
 import com.lemon.erp.framework.workflow.FlowFinishedEvent;
 import com.lemon.erp.modules.mes.dto.QmsRequests;
+import com.lemon.erp.modules.mes.dto.ServiceTicketRef;
 import com.lemon.erp.modules.mes.dto.WorkOrderRequest;
 import com.lemon.erp.modules.mes.entity.MesInspection;
 import com.lemon.erp.modules.mes.entity.MesWorkOrder;
@@ -73,7 +74,7 @@ public class QmsNcrService {
     public static final String DOC_NO = "NC";
     /** 不合格品处置审批的流程标识 */
     public static final String PROCESS_KEY = "qms_ncr";
-    private static final ApprovalFlow FLOW = new ApprovalFlow(PROCESS_KEY, PROCESS_KEY + ":");
+    static final ApprovalFlow FLOW = new ApprovalFlow(PROCESS_KEY, PROCESS_KEY + ":");
 
     private final QmsNcrMapper ncrMapper;
     private final QmsNcrLineMapper lineMapper;
@@ -124,6 +125,25 @@ public class QmsNcrService {
     /** 手工登记 */
     @Transactional
     public Long create(QmsRequests.Ncr req) {
+        return create(req, null);
+    }
+
+    /** 服务工单（客户投诉）转入，通知质量人员评审 */
+    @Transactional
+    public Long createFromTicket(ServiceTicketRef ticket, QmsRequests.Ncr req) {
+        Long id = create(req, ticket);
+        QmsNcr ncr = ncrMapper.selectById(id);
+        messageSender.sendToPermission("qms:ncr:edit", MessageSender.Message.of(MessageCategory.ALERT, "客户投诉待评审：" + ncr.getNcrNo(), // i18n-ignore
+                "服务工单 " + ticket.ticketNo() + "：" + ncr.getDescription(), "/qms/ncr")); // i18n-ignore
+        return id;
+    }
+
+    /** 服务工单转入的处理单 */
+    public List<QmsNcr> byTicket(Long ticketId) {
+        return ncrMapper.selectByTicket(ticketId);
+    }
+
+    private Long create(QmsRequests.Ncr req, ServiceTicketRef ticket) {
         // 检验来源的处理单只由检验不合格自动生成（且不能删除，误判只能取消），不能手工登记
         if (req.source() == NcrSource.INSPECTION) {
             throw new BizException("mes.error.ncrInspectionSourceNotManual");
@@ -141,6 +161,10 @@ public class QmsNcrService {
         }
         ncr.setDefectType(req.defectType());
         ncr.setDescription(req.description());
+        if (ticket != null) {
+            ncr.setTicketId(ticket.id());
+            ncr.setTicketNo(ticket.ticketNo());
+        }
         ncrMapper.insert(ncr);
         return ncr.getId();
     }

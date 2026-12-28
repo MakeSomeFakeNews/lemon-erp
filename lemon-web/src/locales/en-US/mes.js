@@ -319,6 +319,11 @@ export default {
     required: 'Please fill in material, month and quantity'
   },
   inspection: {
+    defects: 'Defects',
+    defectsExtra: 'One line per defect type; one item may have several defects. The largest is the main defect type',
+    defectTypePh: 'Defect type',
+    addDefect: 'Add Defect',
+    defectQtyRequired: 'Please enter the quantity of each defect',
     type: 'Inspection Type',
     result: 'Conclusion',
     keywordPh: 'No., source No., material',
@@ -341,7 +346,6 @@ export default {
     woFirst: 'Enter the work order No. first',
     inspectQty: 'Lot Qty',
     inspectDate: 'Inspection Date',
-    defectType: 'Main Defect Type',
     defectDesc: 'Defect Description',
     planHead: 'Inspection plan "{name}": {sampling}',
     sampleCodePart: ', sample size code {code}',

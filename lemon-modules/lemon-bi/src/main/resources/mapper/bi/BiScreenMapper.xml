@@ -366,12 +366,16 @@
 
     <select id="defectTypes" resultType="com.lemon.erp.modules.bi.dto.BiScreen$DefectType">
         <bind name="dictTenant" value="@com.lemon.erp.framework.tenant.TenantContext@currentOrPlatform()"/>
-        SELECT COALESCE(dd.dict_label, i.defect_type) AS "label", COUNT(*) AS "times", SUM(i.defect_qty) AS "qty", i.defect_type AS "value"
-        FROM mes_inspection i
-        LEFT JOIN sys_dict_data dd ON dd.dict_type = 'mes_defect_type' AND dd.dict_value = i.defect_type AND dd.tenant_id = #{dictTenant}
-        WHERE i.status = 'CONFIRMED' AND i.result &lt;&gt; 'PASS' AND i.defect_type IS NOT NULL
-          AND i.inspect_date &gt;= #{begin} AND i.inspect_date &lt;= #{end}
-        GROUP BY i.defect_type, dd.dict_label
+        SELECT COALESCE(dd.dict_label, x.defect_type) AS "label", COUNT(*) AS "times", SUM(x.qty) AS "qty", x.defect_type AS "value"
+        FROM (
+            SELECT COALESCE(d.defect_type, i.defect_type) AS defect_type, COALESCE(d.qty, i.defect_qty) AS qty
+            FROM mes_inspection i
+            LEFT JOIN qms_inspection_defect d ON d.inspection_id = i.id
+            WHERE i.status = 'CONFIRMED' AND i.result &lt;&gt; 'PASS' AND i.inspect_date &gt;= #{begin} AND i.inspect_date &lt;= #{end}
+        ) x
+        LEFT JOIN sys_dict_data dd ON dd.dict_type = 'mes_defect_type' AND dd.dict_value = x.defect_type AND dd.tenant_id = #{dictTenant}
+        WHERE x.defect_type IS NOT NULL
+        GROUP BY x.defect_type, dd.dict_label
         ORDER BY 2 DESC
         LIMIT #{limit}
     </select>

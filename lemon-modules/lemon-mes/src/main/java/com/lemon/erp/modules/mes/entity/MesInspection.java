@@ -106,4 +106,8 @@ public class MesInspection extends BaseEntity {
     /** 逐项检验结果（详情） */
     @TableField(exist = false)
     private List<QmsInspectionItem> items;
+
+    /** 不良明细（详情） */
+    @TableField(exist = false)
+    private List<QmsInspectionDefect> defects;
 }

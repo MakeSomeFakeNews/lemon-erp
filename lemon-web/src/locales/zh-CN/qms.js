@@ -112,6 +112,8 @@ export default {
     aql: 'AQL {aql} · 检验水平 {level}'
   },
   ncr: {
+    ticket: '服务工单',
+    inspectionPhotos: '检验单附件',
     inspectionSourceHint: '{label}（由检验单自动生成）',
     keywordPh: '单号、来源单号、物料、供应商',
     add: '登记不合格',

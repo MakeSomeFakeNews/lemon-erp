@@ -114,15 +114,21 @@
 
     <l-card>
       <l-field :label="t('mes.inspection.defectType')">
-        <picker v-if="!readonly" :range="defectTypes" range-key="label" @change="(e) => (form.defectType = defectTypes[e.detail.value].value)">
-          <view class="l-input" :class="{ 'l-placeholder': !form.defectType }">{{ dictText(dict.mes_defect_type, form.defectType) || t('mes.common.optional') }}</view>
+        <view v-for="(d, i) in form.defects" :key="d.defectType" class="ie__defect">
+          <text class="ie__defect-name">{{ dictText(dict.mes_defect_type, d.defectType) }}</text>
+          <input v-model="d.qty" class="ie__step-input ie__defect-qty" type="digit" :disabled="readonly" :placeholder="t('mes.common.qty')" placeholder-class="l-placeholder" />
+          <text v-if="!readonly" class="ie__link" @click="form.defects.splice(i, 1)">{{ t('common.delete') }}</text>
+        </view>
+        <picker v-if="!readonly && defectTypes.length" :range="defectTypes" range-key="label" @change="addDefect">
+          <view class="l-input ie__add-defect">+ {{ t('mes.inspection.addDefect') }}</view>
         </picker>
-        <view v-else class="l-input">{{ dictText(dict.mes_defect_type, form.defectType) || '-' }}</view>
+        <view v-else-if="readonly && !form.defects.length" class="l-input">-</view>
       </l-field>
       <l-field :label="t('mes.inspection.defectDesc')">
         <textarea v-model="form.defectDesc" class="l-textarea" maxlength="255" :disabled="readonly" :placeholder="readonly ? '' : t('mes.common.optional')" placeholder-class="l-placeholder" />
       </l-field>
     </l-card>
+    <PhotoPanel ref="photoRef" biz-type="mes_inspection" :biz-id="id" :editable="hasPerm('mes:qc:add') || hasPerm('mes:qc:edit')" />
 
     <template v-if="!readonly">
       <view class="l-footer-space" />
@@ -145,6 +151,7 @@ import { dictColor, dictText, useDict } from '@/store/dict'
 import { hasPerm } from '@/store/user'
 import { qty, today } from '@/utils/format'
 import MaterialPicker from '../components/MaterialPicker.vue'
+import PhotoPanel from '../components/PhotoPanel.vue'
 import { findWorkOrder, outOfSpec, parseMeasured, specText } from '../mes'
 
 /**
@@ -170,7 +177,7 @@ const form = reactive({
   sampleQty: '',
   defectQty: '0',
   result: QcResult.PASS,
-  defectType: null,
+  defects: [],
   defectDesc: '',
   remark: '',
   items: []
@@ -178,7 +185,12 @@ const form = reactive({
 
 const readonly = computed(() => saved.value?.status === InspectionStatus.CONFIRMED || (id.value ? !hasPerm('mes:qc:edit') : !hasPerm('mes:qc:add')))
 const canConfirm = computed(() => hasPerm('mes:qc:edit'))
-const defectTypes = computed(() => dict.mes_defect_type)
+/** 还可以添加的不良类型，每种一行 */
+const defectTypes = computed(() => dict.mes_defect_type.filter((o) => !form.defects.some((d) => d.defectType === o.value)))
+const photoRef = ref(null)
+function addDefect(e) {
+  form.defects.push({ defectType: defectTypes.value[e.detail.value].value, qty: '' })
+}
 const sourcePh = computed(() =>
   form.type === QcType.IQC ? t('mes.inspection.receiptNoPh') : form.type === QcType.FAI ? t('mes.inspection.woNoPh') : t('mes.inspection.woNoOptional')
 )
@@ -217,7 +229,7 @@ async function load() {
     sampleQty: d.sampleQty != null ? String(Number(d.sampleQty)) : '',
     defectQty: d.defectQty != null ? String(Number(d.defectQty)) : '0',
     result: d.result,
-    defectType: d.defectType,
+    defects: (d.defects || []).map((x) => ({ defectType: x.defectType, qty: String(Number(x.qty)) })),
     defectDesc: d.defectDesc || '',
     remark: d.remark || ''
   })
@@ -344,6 +356,7 @@ function validate() {
   if (!form.material?.id) return t('common.selectRequired', { name: t('mes.common.material') })
   if (!(Number(form.inspectQty) > 0)) return t('common.required', { name: t('mes.inspection.inspectQty') })
   if (!usePlan.value && !(Number(form.sampleQty) > 0)) return t('common.required', { name: t('mes.inspection.sampleQty') })
+  if (form.defects.some((d) => !(Number(d.qty) > 0))) return t('mes.inspection.defectQtyRequired')
   if (!usePlan.value && !form.result) return t('common.selectRequired', { name: t('mes.inspection.result') })
   return null
 }
@@ -356,7 +369,7 @@ function payload() {
     materialId: form.material.id,
     batchNo: form.batchNo.trim() || null,
     inspectQty: Number(form.inspectQty),
-    defectType: form.defectType || null,
+    defects: form.defects.map((d) => ({ defectType: d.defectType, qty: Number(d.qty) })),
     defectDesc: form.defectDesc.trim() || null,
     inspectDate: form.inspectDate,
     remark: form.remark || null
@@ -396,7 +409,12 @@ async function save(andConfirm) {
     await runAction(
       async () => {
         if (id.value) await updateInspection(id.value, payload())
-        else id.value = await addInspection(payload())
+        else {
+          const created = await addInspection(payload())
+          // 先上传照片再显示为已保存的检验单（页面随单据 ID 重新加载照片）
+          await photoRef.value?.flush(created)
+          id.value = created
+        }
         if (andConfirm) await confirmInspection(id.value)
       },
       { success: andConfirm ? t('mes.inspection.confirmedMsg') : t('mes.inspection.saved'), then: load }
@@ -481,6 +499,23 @@ async function save(andConfirm) {
   }
   &__danger {
     color: $l-danger;
+  }
+  &__defect {
+    display: flex;
+    align-items: center;
+    gap: 16rpx;
+    padding: 8rpx 0;
+    font-size: 28rpx;
+  }
+  &__defect-name {
+    flex: 1;
+  }
+  &__defect-qty {
+    background: $l-bg;
+    border-radius: 12rpx;
+  }
+  &__add-defect {
+    color: $l-primary;
   }
   &__count {
     display: flex;

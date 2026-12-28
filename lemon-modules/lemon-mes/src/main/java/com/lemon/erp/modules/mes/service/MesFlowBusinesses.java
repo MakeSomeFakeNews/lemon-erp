@@ -40,6 +40,7 @@ public class MesFlowBusinesses {
                 number("scrapQty", "mes.label.dispositionScrapQty"),
                 number("concessionQty", "mes.label.dispositionConcessionQty"),
                 dict("responsibility", "mes.label.responsibility", "qms_responsibility"),
-                text("ncrNo", "mes.label.ncrNo"));
+                text("ncrNo", "mes.label.ncrNo"))
+                .withRecord(MesRecordTypes.NCR, QmsNcrService.FLOW);
     }
 }

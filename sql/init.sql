@@ -113,6 +113,7 @@ DROP TABLE IF EXISTS qms_capa_step;
 DROP TABLE IF EXISTS qms_capa;
 DROP TABLE IF EXISTS qms_ncr_line;
 DROP TABLE IF EXISTS qms_ncr;
+DROP TABLE IF EXISTS qms_inspection_defect;
 DROP TABLE IF EXISTS qms_inspection_item;
 DROP TABLE IF EXISTS qms_inspection_plan_item;
 DROP TABLE IF EXISTS qms_inspection_plan;
@@ -3407,6 +3408,18 @@ CREATE TABLE qms_inspection_item (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '检验项目结果';
 
 -- 不合格品处理单（MRB）：检验不合格自动生成，也可手工登记（生产、客诉）；评审处置后联动库存与工单
+CREATE TABLE qms_inspection_defect (
+    id            BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id     BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
+    inspection_id BIGINT         NOT NULL COMMENT '检验单',
+    defect_type   VARCHAR(32)    NOT NULL COMMENT '不良类型(字典 mes_defect_type)',
+    qty           DECIMAL(18, 4) NOT NULL COMMENT '数量，同一件可能有多种不良，合计可以大于检验单的不良数量',
+    create_time   DATETIME                DEFAULT NULL COMMENT '创建时间',
+    update_time   DATETIME                DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_inspection_defect (inspection_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '检验单不良明细';
+
 CREATE TABLE qms_ncr (
     id               BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
     tenant_id        BIGINT         NOT NULL DEFAULT 1 COMMENT '租户ID',
@@ -3429,13 +3442,16 @@ CREATE TABLE qms_ncr (
     result_note      VARCHAR(255)            DEFAULT NULL COMMENT '处置执行结果（如返工工单号、报废出库单号）',
     rework_wo_id     BIGINT                  DEFAULT NULL COMMENT '返工工单',
     done_time        DATETIME                DEFAULT NULL COMMENT '处置完成时间',
+    ticket_id        BIGINT                  DEFAULT NULL COMMENT '来源服务工单（客户投诉）',
+    ticket_no        VARCHAR(32)             DEFAULT NULL COMMENT '来源服务工单号',
     create_by        BIGINT                  DEFAULT NULL COMMENT '登记人',
     create_time      DATETIME                DEFAULT NULL COMMENT '创建时间',
     update_time      DATETIME                DEFAULT NULL COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_ncr_no (ncr_no, tenant_id),
     KEY idx_ncr_status (status),
-    KEY idx_ncr_inspection (inspection_id)
+    KEY idx_ncr_inspection (inspection_id),
+    KEY idx_ncr_ticket (ticket_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '不合格品处理单';
 
 CREATE TABLE qms_ncr_line (
@@ -3471,12 +3487,15 @@ CREATE TABLE qms_capa (
     verify_result VARCHAR(500)           DEFAULT NULL COMMENT '效果验证结论',
     verified_by   BIGINT                 DEFAULT NULL COMMENT '验证人',
     verify_time   DATETIME               DEFAULT NULL COMMENT '验证时间',
+    ticket_id        BIGINT                  DEFAULT NULL COMMENT '来源服务工单（客户投诉）',
+    ticket_no        VARCHAR(32)             DEFAULT NULL COMMENT '来源服务工单号',
     create_by     BIGINT                 DEFAULT NULL COMMENT '发起人',
     create_time   DATETIME               DEFAULT NULL COMMENT '创建时间',
     update_time   DATETIME               DEFAULT NULL COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_capa_no (capa_no, tenant_id),
-    KEY idx_capa_status (status, due_date)
+    KEY idx_capa_status (status, due_date),
+    KEY idx_capa_ticket (ticket_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '纠正预防措施';
 
 CREATE TABLE qms_capa_step (

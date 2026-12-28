@@ -98,11 +98,6 @@
               <a-date-picker v-model:value="form.inspectDate" value-format="YYYY-MM-DD" class="full" />
             </a-form-item>
           </a-col>
-          <a-col :xs="12" :sm="6">
-            <a-form-item :label="$t('mes.inspection.defectType')" name="defectType">
-              <a-select v-model:value="form.defectType" allow-clear :options="toOptions(dict.mes_defect_type)" />
-            </a-form-item>
-          </a-col>
           <a-col :xs="24" :sm="12">
             <a-form-item :label="$t('mes.inspection.defectDesc')" name="defectDesc">
               <a-input v-model:value="form.defectDesc" :maxlength="255" />
@@ -176,6 +171,18 @@
             </a-col>
           </a-row>
         </template>
+
+        <a-form-item :label="$t('mes.inspection.defects')" :extra="$t('mes.inspection.defectsExtra')" class="defects">
+          <div v-for="(d, i) in form.defects" :key="i" class="defect-row">
+            <a-select v-model:value="d.defectType" :placeholder="$t('mes.inspection.defectTypePh')" :options="defectOptions(d)" class="defect-type" />
+            <a-input-number v-model:value="d.qty" :min="0" :placeholder="$t('mes.inspection.defectQty')" class="defect-qty" />
+            <a-button type="text" danger :aria-label="$t('common.action.delete')" @click="form.defects.splice(i, 1)"><template #icon><DeleteOutlined /></template></a-button>
+          </div>
+          <a-button type="dashed" size="small" @click="form.defects.push({ defectType: undefined, qty: undefined })"><template #icon><PlusOutlined /></template>{{ $t('mes.inspection.addDefect') }}</a-button>
+        </a-form-item>
+        <a-form-item :label="$t('mes.wo.tab.attachment')">
+          <AttachmentPanel ref="attachRef" biz-type="mes_inspection" :biz-id="form.id" editable deferred thumbnails />
+        </a-form-item>
       </a-form>
     </FormDrawer>
 
@@ -197,8 +204,11 @@
             <span v-if="detail.rejectQty != null" class="sub-text">{{ detail.sampleCode ? $t('mes.inspection.codePrefix', { code: detail.sampleCode }) : '' }}Ac {{ detail.acceptQty }} / Re {{ detail.rejectQty }}</span>
           </a-descriptions-item>
           <a-descriptions-item :label="$t('mes.inspection.inspectDate')">{{ detail.inspectDate }} {{ detail.createByName }}</a-descriptions-item>
-          <a-descriptions-item v-if="detail.defectType || detail.defectDesc" :label="$t('mes.inspection.defect')" :span="3">
-            <DictTag v-if="detail.defectType" type="mes_defect_type" :value="detail.defectType" /> {{ detail.defectDesc }}
+          <a-descriptions-item v-if="detail.defects?.length || detail.defectType || detail.defectDesc" :label="$t('mes.inspection.defect')" :span="3">
+            <template v-if="detail.defects?.length">
+              <span v-for="d in detail.defects" :key="d.defectType" class="defect-tag"><DictTag type="mes_defect_type" :value="d.defectType" />{{ formatQty(d.qty) }}</span>
+            </template>
+            <DictTag v-else-if="detail.defectType" type="mes_defect_type" :value="detail.defectType" /> {{ detail.defectDesc }}
           </a-descriptions-item>
         </a-descriptions>
         <a-table v-if="detail.items?.length" row-key="id" size="small" :columns="itemViewColumns" :data-source="detail.items" :pagination="false" :scroll="{ x: 800 }">
@@ -223,6 +233,8 @@
             </template>
           </template>
         </a-table>
+        <div class="section-title">{{ $t('mes.wo.tab.attachment') }}</div>
+        <AttachmentPanel biz-type="mes_inspection" :biz-id="detail.id" :editable="userStore.hasPerm(['mes:qc:add', 'mes:qc:edit'])" thumbnails />
       </template>
     </SubPage>
   </div>
@@ -231,8 +243,10 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { PlusOutlined } from '@ant-design/icons-vue'
+import { message } from 'ant-design-vue'
+import { DeleteOutlined, PlusOutlined } from '@ant-design/icons-vue'
 import { useI18n } from 'vue-i18n'
+import AttachmentPanel from '@/components/AttachmentPanel.vue'
 import DictTag from '@/components/DictTag.vue'
 import FormDrawer from '@/components/FormDrawer.vue'
 import SubPage from '@/components/SubPage.vue'
@@ -251,11 +265,14 @@ import { useTable } from '@/composables/useTable'
 import { toOptions } from '@/utils/dict'
 import { formatQty, today } from '@/components/wms/wms'
 import { useAction } from '@/composables/useAction'
+import { useUserStore } from '@/store/user'
 
 import { InspectionStatus, ItemMethod, QcResult, QcType } from '@/constants/enums'
 /** 质量检验：来料、过程、成品、首件；有检验方案时按方案抽样并逐项录入，自动判定 */
 const dict = useDict('mes_qc_type', 'mes_qc_result', 'mes_defect_type')
 const { t } = useI18n()
+const userStore = useUserStore()
+const attachRef = ref()
 
 const columns = [
   { title: t('mes.inspection.noType'), key: 'inspNo', width: 190 },
@@ -310,12 +327,12 @@ const rules = computed(() => ({
   result: [{ required: true, message: t('mes.inspection.resultRequired') }],
   inspectDate: [{ required: true, message: t('mes.inspection.inspectDateRequired') }]
 }))
-const BASE_FIELDS = ['type', 'sourceNo', 'woOpId', 'materialId', 'batchNo', 'inspectQty', 'defectType', 'defectDesc', 'inspectDate', 'remark']
+const BASE_FIELDS = ['type', 'sourceNo', 'woOpId', 'materialId', 'batchNo', 'inspectQty', 'defectDesc', 'inspectDate', 'remark']
 const blank = (v) => (v === '' || v === undefined ? null : v)
 const drawer = useFormDrawer({
   emptyForm: () => ({
     id: undefined, type: QcType.IQC, sourceNo: '', woOpId: undefined, materialId: undefined, batchNo: '', inspectQty: undefined,
-    sampleQty: undefined, defectQty: 0, result: 'PASS', defectType: undefined, defectDesc: '', inspectDate: today(), remark: '',
+    sampleQty: undefined, defectQty: 0, result: 'PASS', defects: [], defectDesc: '', inspectDate: today(), remark: '',
     manual: false, items: []
   }),
   fetch: async (record) => {
@@ -325,6 +342,7 @@ const drawer = useFormDrawer({
     return {
       ...r,
       materialLabel: `${record.materialCode} ${record.materialName}`,
+      defects: (r.defects || []).map((d) => ({ defectType: d.defectType, qty: Number(d.qty) })),
       inspectQty: Number(r.inspectQty),
       sampleQty: Number(r.sampleQty),
       defectQty: Number(r.defectQty),
@@ -335,11 +353,19 @@ const drawer = useFormDrawer({
       items: []
     }
   },
+  // 选了不良类型的要填数量，空行忽略
+  beforeSubmit: () => {
+    if (form.value.defects.every((d) => !d.defectType || Number(d.qty) > 0)) return true
+    message.warning(t('mes.inspection.defectQtyRequired'))
+    return false
+  },
+  afterSave: (id) => attachRef.value?.flush(id),
   create: addInspection,
   update: updateInspection,
   toPayload: (f) => {
     const payload = Object.fromEntries(BASE_FIELDS.map((k) => [k, blank(f[k])]))
     if (f.type !== QcType.FAI) payload.woOpId = null
+    payload.defects = f.defects.filter((d) => d.defectType)
     if (usePlan.value) {
       return {
         ...payload,
@@ -356,6 +382,9 @@ const drawer = useFormDrawer({
   onSuccess: load
 })
 const { formRef, form } = drawer
+/** 每种不良一行，已选的不能重复选 */
+const defectOptions = (row) =>
+  toOptions(dict.mes_defect_type).map((o) => ({ ...o, disabled: form.value.defects.some((d) => d !== row && d.defectType === o.value) }))
 
 const sourceExtra = computed(() =>
   form.value.type === QcType.IQC ? t('mes.inspection.extraIqc') : form.value.type === QcType.FAI ? t('mes.inspection.extraFai') : t('mes.inspection.extraWo')
@@ -462,14 +491,35 @@ const remove = useAction(deleteInspection, { successKey: 'common.msg.deleteSucce
 const detailOpen = ref(false)
 const detail = ref()
 async function openDetail(record) {
-  // 列表行已有关联的名称，详情只取逐项结果
+  // 列表行已有关联的名称，详情只取逐项结果和不良明细
   const d = await getInspection(record.id)
-  detail.value = { ...record, items: d.items }
+  detail.value = { ...record, items: d.items, defects: d.defects }
   detailOpen.value = true
 }
 </script>
 
 <style scoped>
+.defects {
+  margin-top: 16px;
+}
+.defect-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.defect-type {
+  width: 220px;
+}
+.defect-qty {
+  width: 130px;
+}
+.defect-tag {
+  margin-right: 12px;
+}
+.section-title {
+  margin: 16px 0 8px;
+  font-weight: 600;
+}
 .filter {
   width: 140px;
 }

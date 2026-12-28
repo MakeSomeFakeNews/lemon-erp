@@ -66,6 +66,11 @@ public class QmsNcr extends BaseEntity {
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime doneTime;
 
+    /** 来源服务工单（客户投诉） */
+    private Long ticketId;
+
+    private String ticketNo;
+
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Long createBy;
 

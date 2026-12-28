@@ -79,6 +79,8 @@ export default {
     scrapped: '设备已报废'
   },
   inspection: {
+    addDefect: '添加不良',
+    defectQtyRequired: '请填写各种不良的数量',
     draftOnly: '只看待确认',
     pending: '待检',
     pendingOnly: '只看待检',
@@ -164,5 +166,11 @@ export default {
     createTime: '登记时间',
     created: '已登记',
     reviewOnPc: '评审处置、录入挑选结果请在电脑端「质量 - 不合格品处理」中进行'
+  },
+  photo: {
+    title: '现场照片（{n}）',
+    take: '拍照',
+    uploading: '上传照片 {i}/{n}',
+    failed: '{n} 张照片上传失败，可重新上传'
   }
 }

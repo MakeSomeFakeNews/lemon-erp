@@ -27,7 +27,7 @@
             <div class="sub-text"><DictTag type="qms_ncr_source" :value="record.source" /></div>
           </template>
           <template v-else-if="column.key === 'source'">
-            <div>{{ record.sourceNo || '-' }}</div>
+            <div>{{ record.sourceNo || record.ticketNo || '-' }}</div>
             <div class="sub-text">{{ record.supplierName || (record.woNo ? $t('mes.wo.detailTitle', { no: record.woNo }) : '') }}</div>
           </template>
           <template v-else-if="column.key === 'material'">
@@ -100,6 +100,9 @@
         <a-form-item :label="$t('qms.ncr.description')" name="description">
           <a-textarea v-model:value="form.description" :rows="3" :maxlength="500" show-count />
         </a-form-item>
+        <a-form-item :label="$t('mes.wo.tab.attachment')">
+          <AttachmentPanel ref="attachRef" biz-type="qms_ncr" editable deferred thumbnails />
+        </a-form-item>
       </a-form>
     </FormDrawer>
 
@@ -139,6 +142,7 @@
           <a-descriptions-item :label="$t('common.field.quantity')">{{ formatQty(detail.qty) }} {{ detail.unit }}{{ detail.batchNo ? ' · ' + $t('mes.inspection.batchNo', { no: detail.batchNo }) : '' }}</a-descriptions-item>
           <a-descriptions-item :label="$t('qms.ncr.sourceDoc')">{{ detail.sourceNo || '-' }}</a-descriptions-item>
           <a-descriptions-item :label="$t('qms.ncr.supplierWo')">{{ detail.supplierName || detail.woNo || '-' }}</a-descriptions-item>
+          <a-descriptions-item v-if="detail.ticketNo" :label="$t('qms.ncr.ticket')" :span="2">{{ detail.ticketNo }}</a-descriptions-item>
           <a-descriptions-item :label="$t('qms.ncr.description')" :span="2">
             <DictTag v-if="detail.defectType" type="mes_defect_type" :value="detail.defectType" /> {{ detail.description }}
           </a-descriptions-item>
@@ -164,6 +168,12 @@
             </template>
           </a-table>
         </template>
+        <template v-if="detail.inspectionId">
+          <div class="section-title">{{ $t('qms.ncr.inspectionPhotos') }}</div>
+          <AttachmentPanel biz-type="mes_inspection" :biz-id="detail.inspectionId" thumbnails silent />
+        </template>
+        <div class="section-title">{{ $t('mes.wo.tab.attachment') }}</div>
+        <AttachmentPanel biz-type="qms_ncr" :biz-id="detail.id" :editable="userStore.hasPerm(['qms:ncr:add', 'qms:ncr:edit'])" thumbnails />
       </template>
     </SubPage>
 
@@ -172,11 +182,12 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import { PlusOutlined } from '@ant-design/icons-vue'
+import AttachmentPanel from '@/components/AttachmentPanel.vue'
 import DictTag from '@/components/DictTag.vue'
 import FormDrawer from '@/components/FormDrawer.vue'
 import SubPage from '@/components/SubPage.vue'
@@ -194,6 +205,7 @@ import { actionColumn, subTextWidth } from '@/components/common/tableActions'
 import { useDict } from '@/composables/useDict'
 import { useFormDrawer } from '@/composables/useFormDrawer'
 import { useTable } from '@/composables/useTable'
+import { useUserStore } from '@/store/user'
 import { toOptions } from '@/utils/dict'
 
 import { NcrSource, NcrStatus } from '@/constants/enums'
@@ -201,6 +213,9 @@ import { NcrSource, NcrStatus } from '@/constants/enums'
 const dict = useDict('qms_ncr_source', 'qms_ncr_status', 'qms_disposition', 'qms_responsibility', 'mes_defect_type')
 const { t } = useI18n()
 const router = useRouter()
+const route = useRoute()
+const userStore = useUserStore()
+const attachRef = ref()
 
 const columns = [
   { title: t('qms.ncr.no'), key: 'ncrNo', width: 170 },
@@ -229,6 +244,7 @@ const rules = {
 }
 const drawer = useFormDrawer({
   emptyForm: () => ({ source: 'PRODUCTION', materialId: undefined, qty: undefined, woNo: '', batchNo: '', supplierId: undefined, defectType: undefined, description: '' }),
+  afterSave: (id) => attachRef.value?.flush(id),
   create: addNcr,
   update: () => Promise.resolve(),
   toPayload: (f) => ({ ...f, woNo: f.woNo || null, batchNo: f.batchNo || null }),
@@ -264,6 +280,9 @@ async function openDetail(id) {
   detail.value = await getNcr(id)
   detailOpen.value = true
 }
+// 从服务工单等页面带 ?id= 打开详情（页面保持在多标签页中，切到其他页面时不处理）
+const path = route.path
+watch(() => route.query.id, (id) => id && route.path === path && openDetail(Number(id)), { immediate: true })
 async function refreshDetail() {
   if (detail.value) detail.value = await getNcr(detail.value.id)
 }
