@@ -8,11 +8,12 @@ import lombok.EqualsAndHashCode;
 import java.math.BigDecimal;
 
 /**
- * 出货检验的实物台账：某个库存位置的一部分拣出产品的检验状态，每件产品只在一行中，没有记录的是还没有检验的。
+ * 出货检验的实物台账：某个库存位置的一部分拣出产品的检验状态，逐件结论与无法逐件区分的冻结数量分开记录。
  * <ul>
  *     <li>只有 inspectionId：由这张检验单（合格，或处理单让步接收、挑选合格）放行</li>
  *     <li>只有 ncrInspectionId：在这张检验单的处理单中待处置，库存冻结</li>
- *     <li>两者都有：待处置的产品复检合格，可以出库，库存仍由原处理单冻结</li>
+ *     <li>两者都有：待处置的产品复检合格，库存仍由原处理单冻结。序列号实物仍冻结时不能出库</li>
+ *     <li>两者都为空：候选组中经复检明确判退的单件，冻结由组行负责，不能再次抵扣</li>
  * </ul>
  */
 @Data
@@ -34,6 +35,9 @@ public class MesOqcLot extends BaseEntity {
 
     /** 序列号，序列号管理的每件一行；未启用为空串 */
     private String serialNo;
+
+    /** 部分处置后无法确定哪几件仍冻结。按原处理单保留剩余数量，候选序列号每行一个，此时 serialNo 为空 */
+    private String candidateSerials;
 
     /** 放行的检验单 */
     private Long inspectionId;

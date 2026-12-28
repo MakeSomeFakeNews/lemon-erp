@@ -172,6 +172,7 @@ public class MesInspectionService {
                 .set(MesInspection::getMaterialId, inspection.getMaterialId())
                 .set(MesInspection::getBatchNo, inspection.getBatchNo())
                 .set(MesInspection::getPickSnapshot, inspection.getPickSnapshot())
+                .set(MesInspection::getInspectSerials, inspection.getInspectSerials())
                 .set(MesInspection::getInspectQty, inspection.getInspectQty())
                 .set(MesInspection::getSampleQty, inspection.getSampleQty())
                 .set(MesInspection::getDefectQty, inspection.getDefectQty())
@@ -352,7 +353,7 @@ public class MesInspectionService {
     }
 
     private Prepared prepare(InspectionRequest req) {
-        materialService.get(req.materialId());
+        WmsMaterial material = materialService.get(req.materialId());
         MesInspection i = new MesInspection();
         i.setType(req.type());
         String sourceNo = StringUtils.hasText(req.sourceNo()) ? req.sourceNo().trim() : null;
@@ -367,7 +368,7 @@ public class MesInspectionService {
                 fillIqcSource(i, sourceNo, req);
             } else if (req.type() == QcType.OQC) {
                 i.setBatchNo(oqcService.batchOf(sourceNo, req.materialId(), req.batchNo()));
-                oqcService.prepare(i, sourceNo, OqcCoverageService.Key.of(req.materialId(), i.getBatchNo()), req.inspectQty(), req.result());
+                oqcService.prepare(i, OqcCoverageService.Key.of(req.materialId(), i.getBatchNo()), req.inspectQty(), material.isSerialManaged());
             } else {
                 fillWoSource(i, sourceNo, req);
             }

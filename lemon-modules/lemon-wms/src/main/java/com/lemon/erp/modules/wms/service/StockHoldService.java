@@ -166,6 +166,16 @@ public class StockHoldService {
      */
     @Transactional
     public List<HoldLine> releaseBySource(String sourceNo, Long materialId, String batchNo, String inspNo, BigDecimal qty, String remark) {
+        return releaseBySource(sourceNo, materialId, batchNo, inspNo, qty, remark, List.of());
+    }
+
+    /** 指定实物挑选时，只解冻这些实物所在的库存位置。空列表沿用按冻结顺序释放的规则 */
+    @Transactional
+    public List<HoldLine> releaseBySource(String sourceNo, Long materialId, String batchNo, String inspNo, BigDecimal qty, String remark,
+                                          List<HoldLine> positions) {
+        record Position(Long warehouse, Long location, Long material, String batch) {}
+        Map<Position, BigDecimal> limits = new HashMap<>();
+        positions.forEach(p -> limits.merge(new Position(p.warehouseId(), p.locationId(), p.materialId(), p.batchNo()), p.qty(), BigDecimal::add));
         List<WmsStockHold> holds = holdMapper.selectList(Wrappers.<WmsStockHold>lambdaQuery()
                 .eq(WmsStockHold::getSourceNo, sourceNo)
                 .eq(WmsStockHold::getMaterialId, materialId)
@@ -179,6 +189,15 @@ public class StockHoldService {
             BigDecimal take = remaining == null ? h.getQty() : remaining.min(h.getQty());
             if (take.signum() <= 0) {
                 break;
+            }
+            if (!limits.isEmpty()) {
+                Position key = new Position(h.getWarehouseId(), h.getLocationId(), h.getMaterialId(), h.getBatchNo());
+                BigDecimal limit = limits.getOrDefault(key, BigDecimal.ZERO);
+                take = take.min(limit);
+                if (take.signum() <= 0) {
+                    continue;
+                }
+                limits.put(key, limit.subtract(take));
             }
             if (take.compareTo(h.getQty()) == 0) {
                 release(h, null, remark);

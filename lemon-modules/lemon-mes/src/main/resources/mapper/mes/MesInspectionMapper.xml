@@ -68,6 +68,20 @@
         GROUP BY supplier_id
     </select>
 
+    <select id="selectOpenOqc" resultType="com.lemon.erp.modules.mes.entity.MesInspection" flushCache="true">
+        SELECT * FROM mes_inspection
+        WHERE type = 'OQC' AND source_no = #{deliveryNo} AND status IN ('PENDING', 'DRAFT')
+        ORDER BY id FOR UPDATE
+    </select>
+
+    <select id="selectOqcPassDrafts" resultType="com.lemon.erp.modules.mes.entity.MesInspection" flushCache="true">
+        SELECT id, source_no, inspect_serials FROM mes_inspection
+        WHERE type = 'OQC' AND status = 'DRAFT' AND result &lt;&gt; 'FAIL'
+          AND material_id = #{materialId} AND inspect_serials IS NOT NULL AND pick_snapshot IS NOT NULL
+          AND source_no IN <foreach collection="deliveries" item="no" open="(" separator="," close=")">#{no}</foreach>
+        ORDER BY source_no, id FOR UPDATE
+    </select>
+
     <select id="selectForUpdate" resultType="com.lemon.erp.modules.mes.entity.MesInspection" flushCache="true">
         SELECT * FROM mes_inspection WHERE id = #{id} FOR UPDATE
     </select>

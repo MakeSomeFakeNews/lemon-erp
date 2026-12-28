@@ -146,6 +146,8 @@ export default {
     sortTitle: '录入挑选结果 - {no}',
     sortTip: '合格的放行（来料解冻，成品计入可完工入库数量），不合格的退回待评审，按剩余数量继续处置',
     sortGood: '合格数量',
+    sortSerials: '挑选合格的序列号',
+    sortSerialsTip: '选中后自动计算合格数量。同库位只挑选部分合格品时，留空会让涉及的实物重新待检。',
     sortExtra: '挑选数量 {qty}，不合格 {bad}',
     sortGoodRequired: '请填写合格数量',
     sorted: '挑选结果已保存',

@@ -146,6 +146,8 @@ export default {
     sortTitle: 'Sorting Result - {no}',
     sortTip: 'Good items are released (incoming stock is unfrozen; finished goods count toward completion receipt). Bad items return to review for the remaining quantity',
     sortGood: 'Good Qty',
+    sortSerials: 'Accepted serial numbers',
+    sortSerialsTip: 'Selecting serial numbers sets the accepted quantity. If you accept only some units at a location and leave this blank, the affected units will need reinspection.',
     sortExtra: 'Sorting qty {qty}, bad {bad}',
     sortGoodRequired: 'Please enter the good quantity',
     sorted: 'Sorting result saved',

@@ -9,6 +9,7 @@ import com.lemon.erp.modules.scm.model.DeliveryStatus;
 import org.apache.ibatis.annotations.Param;
 
 import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -26,6 +27,9 @@ public interface ScmDeliveryMapper extends BaseMapper<ScmDelivery> {
 
     List<ScmDeliveryPick> selectPicks(@Param("deliveryId") Long deliveryId);
 
+    /** 出货检验核算时使用最新拣货，不依赖审批事务开始时的快照 */
+    List<ScmDeliveryPick> selectPickedForUpdate(@Param("deliveryId") Long deliveryId);
+
     /** 订单明细在未完成（待拣货、已拣货）的发货通知中的数量：[{orderItemId, qty}] */
     List<Map<String, Object>> selectNoticedQty(@Param("orderId") Long orderId);
 
@@ -35,5 +39,6 @@ public interface ScmDeliveryMapper extends BaseMapper<ScmDelivery> {
     /** 锁定发货通知，之后须重新读取 */
     Long lockById(@Param("id") Long id);
 
-    Long lockByNo(@Param("deliveryNo") String deliveryNo);
+    /** 仅解析不可变单号对应的主键。所有业务锁均通过 lockById 取得 */
+    List<Long> selectIdsByNos(@Param("nos") Collection<String> nos);
 }

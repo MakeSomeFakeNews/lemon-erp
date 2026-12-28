@@ -3,7 +3,23 @@
 <mapper namespace="com.lemon.erp.modules.mes.mapper.MesOqcLotMapper">
 
     <select id="selectByDelivery" resultType="com.lemon.erp.modules.mes.entity.MesOqcLot" flushCache="true">
-        SELECT * FROM mes_oqc_lot WHERE delivery_no = #{deliveryNo} ORDER BY id FOR UPDATE
+        SELECT * FROM mes_oqc_lot WHERE delivery_no = #{deliveryNo} ORDER BY id
+        <if test="lock">FOR UPDATE</if>
+    </select>
+
+    <select id="selectReleased" resultType="com.lemon.erp.modules.mes.entity.MesOqcLot" flushCache="true">
+        SELECT * FROM mes_oqc_lot
+        WHERE material_id = #{materialId} AND inspection_id IS NOT NULL
+          AND delivery_no IN <foreach collection="deliveries" item="no" open="(" separator="," close=")">#{no}</foreach>
+          AND serial_no IN <foreach collection="serials" item="sn" open="(" separator="," close=")">#{sn}</foreach>
+        ORDER BY delivery_no, id FOR UPDATE
+    </select>
+
+    <select id="selectHolds" resultType="com.lemon.erp.modules.mes.entity.MesOqcLot" flushCache="true">
+        SELECT delivery_no, warehouse_id, location_id, material_id, batch_no, serial_no, candidate_serials
+        FROM mes_oqc_lot
+        WHERE material_id = #{materialId} AND ncr_inspection_id IS NOT NULL AND qty &gt; 0
+        <if test="lock">FOR UPDATE</if>
     </select>
 
 </mapper>

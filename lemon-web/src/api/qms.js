@@ -18,7 +18,7 @@ export const addNcr = (data) => request.post('/qms/ncr', data)
 /** 评审处置，返回是否进入审批 */
 export const reviewNcr = (id, data) => request.post(`/qms/ncr/${id}/review`, data)
 /** 录入挑选结果：合格数量，其余退回待评审 */
-export const sortNcr = (id, goodQty) => request.post(`/qms/ncr/${id}/sort-result`, { goodQty })
+export const sortNcr = (id, goodQty, goodSerialNos) => request.post(`/qms/ncr/${id}/sort-result`, { goodQty, goodSerialNos })
 export const cancelNcr = (id) => request.post(`/qms/ncr/${id}/cancel`)
 export const deleteNcr = (id) => request.delete(`/qms/ncr/${id}`)
 

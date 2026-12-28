@@ -27,6 +27,7 @@ import com.lemon.erp.modules.wms.model.SerialStatus;
 import com.lemon.erp.modules.wms.model.StockBizType;
 import com.lemon.erp.modules.wms.model.StockChange;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -79,6 +80,7 @@ public class StockService {
     private final WmsCheckMapper checkMapper;
     private final WmsWarehouseMapper warehouseMapper;
     private final StockCostService costService;
+    private final ObjectProvider<StockHoldGuard> holdGuards;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void apply(StockBizType bizType, Long docId, String docNo, List<StockChange> changes) {
@@ -110,6 +112,11 @@ public class StockService {
         LocalDateTime now = LocalDateTime.now();
         List<StockFlow> flows = new ArrayList<>(sorted.size());
         List<SerialLog> serialLogs = new ArrayList<>();
+        // 按单据一次校验，先锁定涉及的实物，再锁定成本、库存。库位可用数量不能代替序列号校验。
+        List<StockChange> outgoing = sorted.stream().filter(c -> !c.increase() && !c.serialNos().isEmpty()).toList();
+        if (!outgoing.isEmpty()) {
+            holdGuards.forEach(g -> g.checkSerialOutbound(outgoing));
+        }
         // 先计价（按物料 ID 顺序锁定成本记录，初始化取变动前的库存），再更新库存
         List<StockCostService.Priced> prices = costService.price(bizType, sorted, materials);
 

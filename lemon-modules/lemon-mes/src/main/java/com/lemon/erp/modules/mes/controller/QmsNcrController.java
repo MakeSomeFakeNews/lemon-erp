@@ -65,7 +65,7 @@ public class QmsNcrController {
     @PreAuthorize("@ss.hasPerm('qms:ncr:edit')")
     @OperLog(title = "不合格品处理-挑选结果", type = OperType.UPDATE) // i18n-ignore
     public R<Void> sortResult(@PathVariable Long id, @Valid @RequestBody QmsRequests.NcrSortResult req) {
-        ncrService.sortResult(id, req.goodQty());
+        ncrService.sortResult(id, req.goodQty(), req.goodSerialNos());
         return R.ok();
     }
 

@@ -1,8 +1,6 @@
 package com.lemon.erp.modules.scm.service;
 
-import com.lemon.erp.modules.scm.model.DeliveryStatus;
 import com.lemon.erp.modules.scm.mapper.ScmDeliveryMapper;
-import com.lemon.erp.modules.scm.entity.ScmDelivery;
 import com.lemon.erp.modules.wms.model.HoldLine;
 import com.lemon.erp.modules.wms.model.WmsConstants;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -132,17 +130,26 @@ public class ScmQueryService {
         return Decimals.nz(tradeDocItemMapper.sumQtyByDocNo(docNo, TradeKind.PURCHASE_IN, materialId));
     }
 
-    /** 锁定发货通知（须在事务中）：出货检验的确认、处置与拣货、出库、取消依次处理。单据不存在时不锁定 */
-    public void lockDelivery(String deliveryNo) {
-        deliveryMapper.lockByNo(deliveryNo);
+    /** 按通知明细查找，不限于当前拣货的实物。改拣出去的序列号也可能留有检验结论 */
+    public List<String> openDeliveries(Long materialId) {
+        return deliveryMapper.selectOpenNosByMaterial(materialId);
+    }
+
+    /**
+     * 通知单号不可变，先普通读取主键，再按主键升序逐张锁定，与拣货、出库、取消的锁入口一致。
+     * 不直接按单号加锁，避免 InnoDB 在单号唯一索引和主键之间交叉等待。
+     */
+    public void lockDeliveries(Collection<String> deliveryNos) {
+        if (!deliveryNos.isEmpty()) {
+            deliveryMapper.selectIdsByNos(deliveryNos).forEach(deliveryMapper::lockById);
+        }
     }
 
     /** 已拣货、还没有出库的发货通知的拣货明细（出货检验），单据不存在或不是已拣货时为空 */
     public List<PickedLine> pickedLines(String deliveryNo) {
-        ScmDelivery d = deliveryMapper.selectOne(Wrappers.<ScmDelivery>lambdaQuery()
-                .eq(ScmDelivery::getDeliveryNo, deliveryNo).eq(ScmDelivery::getStatus, DeliveryStatus.PICKED));
-        return d == null ? List.of() : deliveryMapper.selectPicks(d.getId()).stream()
-                .map(p -> new PickedLine(new HoldLine(d.getWarehouseId(), p.getLocationId(), p.getMaterialId(), p.getBatchNo(), p.getQty()),
+        List<Long> ids = deliveryMapper.selectIdsByNos(List.of(deliveryNo));
+        return ids.isEmpty() ? List.of() : deliveryMapper.selectPickedForUpdate(ids.get(0)).stream()
+                .map(p -> new PickedLine(new HoldLine(p.getWarehouseId(), p.getLocationId(), p.getMaterialId(), p.getBatchNo(), p.getQty()),
                         WmsConstants.splitSerials(p.getSerialNos()))).toList();
     }
 

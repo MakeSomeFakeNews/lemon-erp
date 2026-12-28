@@ -9,6 +9,7 @@ import com.lemon.erp.modules.mes.mapper.QmsNcrMapper;
 import com.lemon.erp.modules.mes.model.NcrStatus;
 import com.lemon.erp.modules.mes.model.QcType;
 import com.lemon.erp.modules.wms.entity.WmsStockHold;
+import com.lemon.erp.modules.wms.model.StockChange;
 import com.lemon.erp.modules.wms.service.StockHoldGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -22,6 +23,12 @@ class MesStockHoldGuard implements StockHoldGuard {
 
     private final MesInspectionMapper inspectionMapper;
     private final QmsNcrMapper ncrMapper;
+    private final OqcSerialHolds serialHolds;
+
+    @Override
+    public void checkSerialOutbound(List<StockChange> outgoing) {
+        serialHolds.checkOutbound(outgoing);
+    }
 
     @Override
     public void checkManualRelease(WmsStockHold hold) {

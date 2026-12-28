@@ -50,19 +50,16 @@ public class MesShipmentInspection implements ShipmentInspection {
      * 拣货，新建、修改、删除、确认检验单，处置、取消处理单后调用，每个物料、批次一张。发货通知已经出库、取消的不处理
      */
     void refreshTasks(String deliveryNo) {
-        Map<Key, BigDecimal> need = oqcService.uninspected(deliveryNo);
+        List<MesInspection> open = inspectionMapper.selectOpenOqc(deliveryNo);
+        Map<Key, BigDecimal> need = oqcService.uninspected(deliveryNo, open);
         if (need.isEmpty()) {
             return;
         }
         need.keySet().removeIf(k -> requiredMaterials(Set.of(k.materialId())).isEmpty());
         Map<Key, MesInspection> tasks = new HashMap<>();
-        for (MesInspection i : inspectionMapper.selectList(Wrappers.<MesInspection>lambdaQuery().eq(MesInspection::getType, QcType.OQC)
-                .eq(MesInspection::getSourceNo, deliveryNo).in(MesInspection::getStatus, InspectionStatus.PENDING, InspectionStatus.DRAFT))) {
-            Key key = Key.of(i.getMaterialId(), i.getBatchNo());
+        for (MesInspection i : open) {
             if (i.getStatus() == InspectionStatus.PENDING) {
-                tasks.put(key, i);
-            } else if (oqcService.matchesPick(i)) {
-                need.computeIfPresent(key, (k, qty) -> qty.subtract(i.getInspectQty()));
+                tasks.put(Key.of(i.getMaterialId(), i.getBatchNo()), i);
             }
         }
         need.forEach((k, qty) -> {

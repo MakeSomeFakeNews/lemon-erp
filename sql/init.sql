@@ -2734,13 +2734,15 @@ CREATE TABLE mes_oqc_lot (
     material_id       BIGINT         NOT NULL COMMENT '物料',
     batch_no          VARCHAR(64)    NOT NULL DEFAULT '' COMMENT '批次号',
     serial_no         VARCHAR(64)    NOT NULL DEFAULT '' COMMENT '序列号，序列号管理的物料每件一行，未启用为空串',
+    candidate_serials MEDIUMTEXT              DEFAULT NULL COMMENT '部分处置未指定实物时，剩余冻结数量可能涉及的序列号',
     inspection_id     BIGINT                  DEFAULT NULL COMMENT '放行的检验单（合格，或处理单让步接收、挑选合格），为空不能出库',
     ncr_inspection_id BIGINT                  DEFAULT NULL COMMENT '待处置的处理单来源的检验单，库存由它冻结',
     qty               DECIMAL(18, 4) NOT NULL COMMENT '数量',
     create_time       DATETIME                DEFAULT NULL COMMENT '创建时间',
     update_time       DATETIME                DEFAULT NULL COMMENT '更新时间',
     PRIMARY KEY (id),
-    KEY idx_oqc_lot_delivery (delivery_no)
+    KEY idx_oqc_lot_delivery (delivery_no),
+    KEY idx_oqc_lot_hold (material_id, ncr_inspection_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '出货检验的实物台账';
 
 -- 派工：把工序任务派给人员、班组或设备
@@ -2905,6 +2907,7 @@ CREATE TABLE mes_inspection (
     material_id   BIGINT         NOT NULL COMMENT '物料',
     batch_no      VARCHAR(64)             DEFAULT NULL COMMENT '批次号',
     pick_snapshot TEXT                    DEFAULT NULL COMMENT '出货检验录入时该批次各库位的拣货数量（库位:数量，逗号分隔），与现在的拣货不一致时检验单失效',
+    inspect_serials MEDIUMTEXT            DEFAULT NULL COMMENT '出货检验实际送检的序列号',
     inspect_qty   DECIMAL(18, 4) NOT NULL COMMENT '送检数量',
     revoked_qty   DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '成品检验对应的报工已撤销的数量，不再用于完工入库',
     unfrozen_qty  DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '出货检验不合格、但没有冻结的数量（库存已被占用，或已不在拣货中）',

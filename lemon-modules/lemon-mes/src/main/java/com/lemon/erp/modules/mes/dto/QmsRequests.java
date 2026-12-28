@@ -108,10 +108,11 @@ public final class QmsRequests {
             Long reworkWarehouseId) {
     }
 
-    /** 挑选结果：合格数量，其余为不合格，重新评审 */
+    /** 挑选结果：合格数量，其余为不合格，重新评审。出货检验可用 goodSerialNos 指明合格序列号 */
     public record NcrSortResult(
             @NotNull(message = "{mes.valid.enterGoodQuantity}") @DecimalMin(value = "0", message = "{mes.valid.goodQuantityCannotLess}")
-            @Digits(integer = 14, fraction = 4) BigDecimal goodQty) {
+            @Digits(integer = 14, fraction = 4) BigDecimal goodQty,
+            String goodSerialNos) {
     }
 
     public record Capa(

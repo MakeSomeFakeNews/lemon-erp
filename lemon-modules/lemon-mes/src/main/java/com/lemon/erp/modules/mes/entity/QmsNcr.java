@@ -98,6 +98,9 @@ public class QmsNcr extends BaseEntity {
     /** 来源检验单为工序委外收回检验时的收回记录 */
     @TableField(exist = false)
     private Long outsourceLogId;
+    /** 出货检验待挑选时可逐件指定的序列号 */
+    @TableField(exist = false)
+    private List<String> sortSerials;
     /** 处置明细 */
     @TableField(exist = false)
     private List<QmsNcrLine> lines;
