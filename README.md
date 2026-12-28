@@ -38,7 +38,7 @@
 
 柠檬ERP（Lemon ERP）是一套面向中小制造、商贸企业的**真正 100% 开源、无功能限制的全功能 ERP 系统**，前后端分离，开箱即用；既可以直接作为企业的 ERP 软件使用，也适合作为 Java 企业级项目二次开发的基础。
 
-- **业务全覆盖**：14 大模块、171 个功能页面，从请购到收款、从 BOM 到完工入库、从凭证到报表，一套系统闭环
+- **业务全覆盖**：14 大模块、190 多个功能页面，从请购到收款、从 BOM 到完工入库、从凭证到报表，一套系统闭环
 - **单据自动联动**：出入库自动更新库存、生成应收应付，业务单据一键生成会计凭证，账实一致
 - **多端使用**：电脑浏览器、微信小程序、手机 / PDA 扫码作业、数据大屏投屏，支持中英文界面
 - **技术栈新**：Spring Boot 4 + Vue 3 + Ant Design Vue 4，Gradle 多模块、单向依赖，代码结构清晰
@@ -98,8 +98,8 @@
   <tr><td><b>供应链</b></td><td>请购、询价比价、招标、采购合同、采购订单、送货通知、采购入库 / 退货；销售报价、价目表与商品多价格、客户价格等级与执行价（Excel 导入导出）、促销、返利、销售提成、销售订单、发货拣货、销售出库 / 退货、物流发运；入库出库可直接开单；订单、直接开单、报价可整单优惠 / 抹零；供应商 / 经销商门户</td></tr>
   <tr><td><b>进销存报表</b></td><td>销售报表、进货报表（多维汇总，汇总 → 明细 → 单据穿透）、经营状况、资产状况（可选截至日期）、商品分析（畅销、滞销、积压、缺货、周转）、客户 RFM 分群</td></tr>
   <tr><td><b>仓库</b></td><td>入库、出库、调拨、盘点、组装拆卸；实时库存成本（移动加权平均，生产完工按标准成本或工单实际料工费（报工工时 × 工作中心费率），提前关闭、完工后退料自动调整产品成本，库存均价与金额、经营历史）；批次与序列号追踪、库存预留与冻结、收发存汇总；多规格物料（SKU）、库位与上架策略；手机 / PDA 扫码作业</td></tr>
-  <tr><td><b>生产制造</b></td><td>主生产计划、MRP 运算、产能排程、生产看板；工单、齐套分析、领料超领控制、补料、报工、完工入库；BOM 与工艺路线、工程变更、设备维护与 OEE、模具工装</td></tr>
-  <tr><td><b>质量</b></td><td>检验方案（AQL 抽样）、来料 / 过程 / 成品 / 首件检验；不合格品 MRB、纠正预防（8D）、供应商索赔；合格率趋势、不良柏拉图、SPC 与 Cp / Cpk</td></tr>
+  <tr><td><b>生产制造</b></td><td>主生产计划、MRP 运算（按周 / 按天分时段，在途晚到提示催交）、产能排程、生产看板；工单、齐套分析、领料超领控制、倒冲、补料、派工与流转卡扫码报工、工序委外（加工费自动生成应付并计入成本）、完工入库；BOM 与工艺路线、工程变更、分班次、设备点检、维护与 OEE、模具工装；生产统计</td></tr>
+  <tr><td><b>质量</b></td><td>检验方案（AQL 抽样）、来料 / 过程 / 成品 / 首件 / 出货检验，自动生成检验任务；不合格品 MRB（按数量拆分处置）、纠正预防（8D）、供应商索赔；合格率趋势、不良柏拉图、SPC 与 Cp / Cpk；批次追溯（供应商 → 用料 → 产品 → 客户）</td></tr>
   <tr><td><b>财务</b></td><td>凭证、账簿、资产负债表 / 利润表 / 现金流量表（小企业会计准则）、期末结账；应收应付与核销（自动核销、折让抹零、多收转预收、冲账单、坏账，支持外币）、账龄、数电票、往来对账、供应商 / 客户对账单（门户确认）；出纳、费用报销、票据、资金计划；固定资产、成本核算、标准成本、预算</td></tr>
   <tr><td><b>客户关系</b></td><td>客户公海、线索、商机看板、跟进记录、合同、服务工单、市场活动、客户分析</td></tr>
   <tr><td><b>项目管理</b></td><td>WBS 计划与甘特图、资源负荷、工时填报审批、成本控制、项目核算与挣值分析</td></tr>
@@ -438,7 +438,7 @@ lemon-erp
 
 ## English
 
-**Lemon ERP** is a truly 100% open-source, full-featured **ERP system** with no paid edition and no feature restrictions, for small and medium-sized manufacturers and distributors, built with **Spring Boot 4 + Vue 3 + Ant Design Vue 4**. It covers purchasing, sales, inventory and warehouse management (**WMS**), manufacturing execution (**MES**: BOM, MRP, work orders, shop-floor reporting), quality management (**QMS**), accounting and finance, **CRM**, human resources (**HRM**, payroll, attendance), project management, business intelligence (**BI**) and **AI** assistants. Documents flow between modules automatically: stock movements update inventory and generate receivables/payables, and business documents generate accounting vouchers.
+**Lemon ERP** is a truly 100% open-source, full-featured **ERP system** with no paid edition and no feature restrictions, for small and medium-sized manufacturers and distributors, built with **Spring Boot 4 + Vue 3 + Ant Design Vue 4**. It covers purchasing, sales, inventory and warehouse management (**WMS**), manufacturing execution (**MES**: BOM, MRP, work orders, dispatching, shop-floor reporting, operation outsourcing), quality management (**QMS**, including lot traceability), accounting and finance, **CRM**, human resources (**HRM**, payroll, attendance), project management, business intelligence (**BI**) and **AI** assistants. Documents flow between modules automatically: stock movements update inventory and generate receivables/payables, and business documents generate accounting vouchers.
 
 - Visual approval workflow (Flowable), SaaS multi-tenancy, menu / button / API permissions and department-level data permissions
 - AI assistants with DeepSeek, Qwen, GLM, Kimi or Doubao: natural-language data queries, document recognition, data cleansing and business reports
