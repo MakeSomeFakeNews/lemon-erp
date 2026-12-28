@@ -7,6 +7,7 @@ import com.lemon.erp.framework.data.StatusTransitions;
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.framework.security.SecurityUtils;
 import com.lemon.erp.modules.wms.entity.WmsMaterial;
+import com.lemon.erp.modules.wms.entity.WmsStock;
 import com.lemon.erp.modules.wms.entity.WmsStockHold;
 import com.lemon.erp.modules.wms.mapper.WmsMaterialMapper;
 import com.lemon.erp.modules.wms.mapper.WmsStockHoldMapper;
@@ -104,7 +105,7 @@ public class StockHoldService {
     }
 
     /**
-     * 出货检验不合格：冻结拣出的库存，等待不合格品处置。已被占用、数量不足的库存位置不冻结
+     * 出货检验不合格：冻结拣出的库存，等待不合格品处置。每个库存位置最多冻结可用的数量
      *
      * @param sourceNo 发货通知单号
      * @param qty      最多冻结的数量（检验数量）
@@ -113,9 +114,13 @@ public class StockHoldService {
     public void holdRejected(String sourceNo, String inspNo, List<HoldLine> lines, BigDecimal qty) {
         BigDecimal remaining = qty;
         for (HoldLine l : lines) {
-            BigDecimal take = remaining.min(l.qty());
-            if (take.signum() <= 0) {
+            if (remaining.signum() <= 0) {
                 break;
+            }
+            // 该位置已有一部分冻结时，冻结其余可用的数量
+            BigDecimal take = remaining.min(l.qty()).min(available(l));
+            if (take.signum() <= 0) {
+                continue;
             }
             if (stockMapper.freeze(l.warehouseId(), l.locationId(), l.materialId(), l.batchNo(), take) == 0) {
                 continue;
@@ -133,6 +138,12 @@ public class StockHoldService {
             holdMapper.insert(h);
             remaining = remaining.subtract(take);
         }
+    }
+
+    private BigDecimal available(HoldLine l) {
+        WmsStock s = stockMapper.selectOne(Wrappers.<WmsStock>lambdaQuery().eq(WmsStock::getWarehouseId, l.warehouseId())
+                .eq(WmsStock::getLocationId, l.locationId()).eq(WmsStock::getMaterialId, l.materialId()).eq(WmsStock::getBatchNo, l.batchNo()));
+        return s == null ? BigDecimal.ZERO : s.getQty().subtract(s.getFrozenQty());
     }
 
     /**

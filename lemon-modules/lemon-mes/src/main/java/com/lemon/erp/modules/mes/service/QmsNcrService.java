@@ -261,6 +261,11 @@ public class QmsNcrService {
         if (ncr.getOutsourceLogId() != null) {
             throw new BizException("mes.error.outsourceNcrCannotCancel");
         }
+        if (ncr.getInspType() == QcType.OQC) {
+            // 误判：放行冻结的库存，没有复检合格的重新检验后才能出库
+            releaseHolds(ncr, ncr.getPendingQty(), "取消 " + ncr.getNcrNo()); // i18n-ignore
+            oqcService.cancelled(ncr.getInspectionId(), ncr.getSourceNo());
+        }
         transit(id, NcrStatus.OPEN, NcrStatus.CANCELLED);
     }
 

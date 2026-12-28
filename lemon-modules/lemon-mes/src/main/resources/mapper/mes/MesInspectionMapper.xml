@@ -76,12 +76,16 @@
                    JOIN qms_ncr_line l ON l.ncr_id = n.id
                    WHERE n.inspection_id = i.id AND l.executed = 1 AND l.disposition IN ('CONCESSION', 'SORT')
                ), 0) AS released_qty,
+               COALESCE((SELECT SUM(n.qty) FROM qms_ncr n WHERE n.inspection_id = i.id), 0) AS ncr_qty,
                COALESCE((
-                   SELECT SUM(l.qty)
+                   SELECT SUM(n.qty - COALESCE((
+                       SELECT SUM(CASE WHEN l.disposition = 'SORT' THEN COALESCE(l.good_qty, l.qty) ELSE l.qty END)
+                       FROM qms_ncr_line l
+                       WHERE l.ncr_id = n.id AND l.executed = 1
+                   ), 0))
                    FROM qms_ncr n
-                   JOIN qms_ncr_line l ON l.ncr_id = n.id
-                   WHERE n.inspection_id = i.id AND l.executed = 1 AND l.disposition IN ('SCRAP', 'REWORK')
-               ), 0) AS removed_qty
+                   WHERE n.inspection_id = i.id AND n.status IN ('OPEN', 'APPROVING', 'SORTING')
+               ), 0) AS pending_qty
         FROM mes_inspection i
         WHERE i.type = 'OQC' AND i.status = 'CONFIRMED' AND i.source_no = #{deliveryNo}
         ORDER BY i.confirm_time DESC, i.id DESC
