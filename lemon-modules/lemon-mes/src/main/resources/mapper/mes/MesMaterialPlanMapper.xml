@@ -7,13 +7,15 @@
         SELECT m.id, m.code, m.name, m.spec, m.unit, m.category, m.batch_enabled, m.serial_enabled, m.safety_stock, m.is_virtual, m.max_stock, m.alert_mode,
                m.status, m.remark,
                p.supply_type, COALESCE(p.supply_type, CASE WHEN b.id IS NULL THEN 'BUY' ELSE 'MAKE' END) AS effective_supply_type,
-               p.lead_days, p.min_lot, p.lot_multiple, COALESCE(p.over_issue_rate, 0) AS over_issue_rate, p.planner, COALESCE(p.fqc_required, 0) AS fqc_required,
+               p.lead_days, p.min_lot, p.lot_multiple, COALESCE(p.over_issue_rate, 0) AS over_issue_rate, p.planner, COALESCE(p.fqc_required, 0) AS fqc_required, COALESCE(p.oqc_required, 0) AS oqc_required,
+               COALESCE(p.backflush, 0) AS backflush, p.backflush_warehouse_id, bw.name AS backflush_warehouse_name,
                b.id AS bom_id, b.version AS bom_version, b.lead_days AS bom_lead_days,
                sp.supplier_id, s.name AS supplier_name, sp.lead_days AS supplier_lead_days, sp.min_qty AS supplier_min_qty,
                (SELECT COALESCE(SUM(st.qty), 0) FROM wms_stock st WHERE st.material_id = m.id) AS on_hand_qty,
                (SELECT COUNT(*) FROM mes_material_substitute x WHERE x.material_id = m.id) AS substitute_count
         FROM wms_material m
         LEFT JOIN mes_material_plan p ON p.material_id = m.id
+        LEFT JOIN wms_warehouse bw ON bw.id = p.backflush_warehouse_id
         LEFT JOIN mes_bom b ON b.material_id = m.id AND b.is_default = 1 AND b.status = 1
         LEFT JOIN scm_supplier_price sp ON sp.material_id = m.id AND sp.is_default = 1
         LEFT JOIN scm_supplier s ON s.id = sp.supplier_id

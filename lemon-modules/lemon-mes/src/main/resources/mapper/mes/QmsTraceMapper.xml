@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- 批次追溯：数据来自工单的领料、完工入库单据和采购入库、销售出库单据上的批次 -->
+<mapper namespace="com.lemon.erp.modules.mes.mapper.QmsTraceMapper">
+
+    <sql id="itemKeys">
+        (<foreach collection="keys" item="k" separator=" OR ">(i.material_id = #{k.materialId} AND i.batch_no = #{k.batchNo})</foreach>)
+    </sql>
+
+    <!-- 生产该批次的工单 -->
+    <sql id="producingWos">
+        SELECT d.wo_id
+        FROM mes_wo_doc d
+        JOIN mes_wo_doc_item i ON i.doc_id = d.id
+        WHERE d.kind IN ('FINISH', 'SCRAP') AND i.material_id = #{materialId} AND i.batch_no = #{batchNo}
+    </sql>
+
+    <select id="selectBatch" resultType="com.lemon.erp.modules.mes.dto.QmsTraceViews$Node">
+        SELECT b.material_id, m.code AS material_code, m.name AS material_name, m.unit, b.batch_no
+        FROM wms_batch b
+        JOIN wms_material m ON m.id = b.material_id
+        WHERE b.material_id = #{materialId} AND b.batch_no = #{batchNo}
+    </select>
+
+    <select id="selectComponents" resultType="com.lemon.erp.modules.mes.dto.QmsTraceViews$Node">
+        SELECT f.material_id AS key_material_id, f.batch_no AS key_batch_no, o.id AS wo_id, o.wo_no, ci.material_id,
+               m.code AS material_code, m.name AS material_name, m.unit, ci.batch_no,
+               SUM(CASE WHEN c.kind = 'RETURN' THEN -ci.qty ELSE ci.qty END) AS qty
+        FROM (
+            SELECT DISTINCT d.wo_id, i.material_id, i.batch_no
+            FROM mes_wo_doc d
+            JOIN mes_wo_doc_item i ON i.doc_id = d.id
+            WHERE d.kind IN ('FINISH', 'SCRAP') AND <include refid="itemKeys"/>
+        ) f
+        JOIN mes_work_order o ON o.id = f.wo_id
+        JOIN mes_wo_doc c ON c.wo_id = f.wo_id AND c.kind IN ('ISSUE', 'SUPPLEMENT', 'RETURN')
+        JOIN mes_wo_doc_item ci ON ci.doc_id = c.id
+        JOIN wms_material m ON m.id = ci.material_id
+        GROUP BY f.material_id, f.batch_no, o.id, o.wo_no, ci.material_id, m.code, m.name, m.unit, ci.batch_no
+        HAVING SUM(CASE WHEN c.kind = 'RETURN' THEN -ci.qty ELSE ci.qty END) &gt; 0
+        ORDER BY o.id, m.code, ci.batch_no
+    </select>
+
+    <select id="selectUsedBy" resultType="com.lemon.erp.modules.mes.dto.QmsTraceViews$Node">
+        SELECT i.material_id AS key_material_id, i.batch_no AS key_batch_no, o.id AS wo_id, o.wo_no, o.material_id,
+               m.code AS material_code, m.name AS material_name, m.unit
+        FROM mes_wo_doc d
+        JOIN mes_wo_doc_item i ON i.doc_id = d.id
+        JOIN mes_work_order o ON o.id = d.wo_id
+        JOIN wms_material m ON m.id = o.material_id
+        WHERE d.kind IN ('ISSUE', 'SUPPLEMENT', 'RETURN') AND <include refid="itemKeys"/>
+        GROUP BY i.material_id, i.batch_no, o.id, o.wo_no, o.material_id, m.code, m.name, m.unit
+        HAVING SUM(CASE WHEN d.kind = 'RETURN' THEN -i.qty ELSE i.qty END) &gt; 0
+        ORDER BY o.id
+    </select>
+
+    <select id="selectOutputs" resultType="com.lemon.erp.modules.mes.dto.QmsTraceViews$Node">
+        SELECT d.wo_id, i.batch_no, SUM(i.qty) AS qty
+        FROM mes_wo_doc d
+        JOIN mes_wo_doc_item i ON i.doc_id = d.id
+        WHERE d.kind = 'FINISH' AND d.wo_id IN <foreach collection="woIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        GROUP BY d.wo_id, i.batch_no
+        ORDER BY d.wo_id, i.batch_no
+    </select>
+
+    <select id="selectStock" resultType="com.lemon.erp.modules.mes.dto.QmsTraceViews$Node">
+        SELECT i.material_id, i.batch_no, SUM(i.qty) AS stock_qty
+        FROM wms_stock i
+        WHERE <include refid="itemKeys"/>
+        GROUP BY i.material_id, i.batch_no
+    </select>
+
+    <sql id="tradeColumns">
+        d.id AS doc_id, d.doc_no, d.kind, d.biz_date, d.partner_id, p.name AS partner_name, i.material_id, m.code AS material_code,
+        m.name AS material_name, m.unit, i.batch_no
+    </sql>
+
+    <sql id="tradeGroup">
+        GROUP BY d.id, d.doc_no, d.kind, d.biz_date, d.partner_id, p.name, i.material_id, m.code, m.name, m.unit, i.batch_no
+        ORDER BY d.biz_date, d.id
+    </sql>
+
+    <select id="selectPurchases" resultType="com.lemon.erp.modules.mes.dto.QmsTraceViews$Trade">
+        SELECT <include refid="tradeColumns"/>, SUM(CASE WHEN d.kind = 'PURCHASE_RETURN' THEN -i.qty ELSE i.qty END) AS qty
+        FROM scm_trade_doc_item i
+        JOIN scm_trade_doc d ON d.id = i.doc_id
+        JOIN wms_material m ON m.id = i.material_id
+        LEFT JOIN scm_supplier p ON p.id = d.partner_id
+        WHERE d.kind IN ('PURCHASE_IN', 'PURCHASE_RETURN') AND <include refid="itemKeys"/>
+        <include refid="tradeGroup"/>
+    </select>
+
+    <select id="selectSales" resultType="com.lemon.erp.modules.mes.dto.QmsTraceViews$Trade">
+        SELECT <include refid="tradeColumns"/>, SUM(CASE WHEN d.kind = 'SALES_RETURN' THEN -i.qty ELSE i.qty END) AS qty
+        FROM scm_trade_doc_item i
+        JOIN scm_trade_doc d ON d.id = i.doc_id
+        JOIN wms_material m ON m.id = i.material_id
+        LEFT JOIN scm_customer p ON p.id = d.partner_id
+        WHERE d.kind IN ('SALES_OUT', 'SALES_RETURN') AND <include refid="itemKeys"/>
+        <include refid="tradeGroup"/>
+    </select>
+
+    <select id="selectInspections" resultType="com.lemon.erp.modules.mes.dto.QmsTraceViews$Inspection">
+        SELECT q.id, q.insp_no, q.type, q.source_no, q.inspect_qty, q.result, q.status, q.inspect_date
+        FROM mes_inspection q
+        WHERE q.material_id = #{materialId}
+          AND (q.batch_no = #{batchNo} OR (q.batch_no IS NULL AND q.wo_id IN (<include refid="producingWos"/>)))
+        ORDER BY q.id
+    </select>
+
+    <select id="selectNcrs" resultType="com.lemon.erp.modules.mes.dto.QmsTraceViews$Ncr">
+        SELECT n.id, n.ncr_no, n.qty, n.description, n.status
+        FROM qms_ncr n
+        WHERE n.material_id = #{materialId}
+          AND (n.batch_no = #{batchNo} OR (n.batch_no IS NULL AND n.wo_id IN (<include refid="producingWos"/>)))
+        ORDER BY n.id
+    </select>
+
+</mapper>

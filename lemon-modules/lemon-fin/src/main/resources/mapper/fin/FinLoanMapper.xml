@@ -45,4 +45,15 @@
         WHERE id = #{id} AND status = 'PAID' AND repaid_amount + #{amount} &lt;= amount
     </update>
 
+    <!-- 撤销还款、冲抵：已还清的恢复为未还清 -->
+    <update id="revokeRepaid">
+        UPDATE fin_loan
+        SET status = 'PAID', repaid_amount = repaid_amount - #{amount}, update_time = NOW()
+        WHERE id = #{id} AND status IN ('PAID', 'CLEARED') AND repaid_amount &gt;= #{amount}
+    </update>
+
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.fin.entity.FinLoan" flushCache="true">
+        SELECT * FROM fin_loan WHERE id = #{id} FOR UPDATE
+    </select>
+
 </mapper>

@@ -43,7 +43,7 @@
     <select id="selectSummaryByType" resultType="com.lemon.erp.modules.mes.dto.QualitySummary">
         SELECT i.type AS group_key, i.type AS group_name, <include refid="summaryColumns"/>
         FROM mes_inspection i
-        WHERE 1 = 1 <include refid="dateFilter"/>
+        WHERE i.status &lt;&gt; 'PENDING' <include refid="dateFilter"/>
         GROUP BY i.type
         ORDER BY i.type
     </select>
@@ -52,7 +52,7 @@
         SELECT s.id AS supplier_id, s.code AS group_key, s.name AS group_name, <include refid="summaryColumns"/>
         FROM mes_inspection i
         JOIN scm_supplier s ON s.id = i.supplier_id
-        WHERE i.type = 'IQC' <include refid="dateFilter"/>
+        WHERE i.type = 'IQC' AND i.status &lt;&gt; 'PENDING' <include refid="dateFilter"/>
         GROUP BY s.id, s.name
         ORDER BY total_count DESC
     </select>
@@ -68,10 +68,22 @@
         GROUP BY supplier_id
     </select>
 
-    <select id="sumFqcPassed" resultType="java.math.BigDecimal">
-        SELECT COALESCE(SUM(inspect_qty), 0)
-        FROM mes_inspection
-        WHERE type = 'FQC' AND status = 'CONFIRMED' AND result &lt;&gt; 'FAIL' AND wo_id = #{woId}
+    <select id="selectOpenOqc" resultType="com.lemon.erp.modules.mes.entity.MesInspection" flushCache="true">
+        SELECT * FROM mes_inspection
+        WHERE type = 'OQC' AND source_no = #{deliveryNo} AND status IN ('PENDING', 'DRAFT')
+        ORDER BY id FOR UPDATE
+    </select>
+
+    <select id="selectOqcPassDrafts" resultType="com.lemon.erp.modules.mes.entity.MesInspection" flushCache="true">
+        SELECT id, source_no, inspect_serials FROM mes_inspection
+        WHERE type = 'OQC' AND status = 'DRAFT' AND result &lt;&gt; 'FAIL'
+          AND material_id = #{materialId} AND inspect_serials IS NOT NULL AND pick_snapshot IS NOT NULL
+          AND source_no IN <foreach collection="deliveries" item="no" open="(" separator="," close=")">#{no}</foreach>
+        ORDER BY source_no, id FOR UPDATE
+    </select>
+
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.mes.entity.MesInspection" flushCache="true">
+        SELECT * FROM mes_inspection WHERE id = #{id} FOR UPDATE
     </select>
 
 </mapper>

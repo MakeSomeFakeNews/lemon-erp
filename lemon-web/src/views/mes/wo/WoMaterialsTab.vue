@@ -1,7 +1,12 @@
 <template>
   <a-table row-key="id" size="small" :columns="columns" :data-source="materials" :pagination="false">
     <template #bodyCell="{ column, record }">
-      <template v-if="column.key === 'material'">{{ record.materialCode }} {{ record.materialName }}</template>
+      <template v-if="column.key === 'material'">
+        {{ record.materialCode }} {{ record.materialName }}
+        <a-tooltip v-if="record.backflush === 1" :title="$t('mes.wo.backflushTip', { w: record.backflushWarehouseName })">
+          <a-tag color="cyan" :bordered="false">{{ $t('mes.wo.backflush') }}</a-tag>
+        </a-tooltip>
+      </template>
       <template v-else-if="column.key === 'unitQty'">{{ formatQty(record.unitQty) }}</template>
       <template v-else-if="column.key === 'progress'">
         <a-progress :percent="pct(record.issuedQty, Number(record.requiredQty) + Number(record.supplementQty || 0))" size="small" />

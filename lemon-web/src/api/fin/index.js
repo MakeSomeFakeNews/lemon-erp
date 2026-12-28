@@ -23,7 +23,7 @@ export const getVoucher = (id) => request.get(`/fin/voucher/${id}`)
 export const addVoucher = (data) => request.post('/fin/voucher', data)
 export const updateVoucher = (id, data) => request.put(`/fin/voucher/${id}`, data)
 export const deleteVoucher = (id) => request.delete(`/fin/voucher/${ids(id)}`)
-/** action：audit / unaudit / post / unpost */
+/** action：audit / unaudit / post（记账不可撤销，更正用红字冲销） */
 export const voucherAction = (action, id) => request.post(`/fin/voucher/${action}/${ids(id)}`)
 
 /** 会计期间 */
@@ -222,6 +222,9 @@ export const updateClaim = (id, data) => request.put(`/fin/claim/${id}`, data)
 export const deleteClaim = (id) => request.delete(`/fin/claim/${id}`)
 /** 返回 { flow, warnings } */
 export const submitClaim = (id) => request.post(`/fin/claim/${id}/submit`)
+/** 撤销付款（恢复待付款）、退回草稿 */
+export const revokeClaimPay = (id) => request.post(`/fin/claim/${id}/revoke-pay`)
+export const reopenClaim = (id) => request.post(`/fin/claim/${id}/reopen`)
 export const payClaim = (id, data) => request.post(`/fin/claim/${id}/pay`, data)
 
 /** 员工借款 */
@@ -231,6 +234,10 @@ export const addLoan = (data) => request.post('/fin/loan', data)
 export const deleteLoan = (id) => request.delete(`/fin/loan/${id}`)
 /** 返回是否进入审批流程 */
 export const submitLoan = (id) => request.post(`/fin/loan/${id}/submit`)
+/** 撤销付款（恢复待付款）、退回草稿、撤销现金还款 */
+export const revokeLoanPay = (id) => request.post(`/fin/loan/${id}/revoke-pay`)
+export const reopenLoan = (id) => request.post(`/fin/loan/${id}/reopen`)
+export const revokeLoanRepay = (id, repayId) => request.post(`/fin/loan/${id}/repay/${repayId}/revoke`)
 export const payLoan = (id, data) => request.post(`/fin/loan/${id}/pay`, data)
 /** data { accountId, amount, date } */
 export const repayLoan = (id, data) => request.post(`/fin/loan/${id}/repay`, data)

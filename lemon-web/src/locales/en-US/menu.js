@@ -65,6 +65,9 @@ export default {
   163: 'Quality Inspection', // 质量检验
   164: 'Equipment Ledger', // 设备台账
   165: 'Equipment Maintenance', // 设备维护
+  484: 'Equipment Check', // 设备点检
+  4840: 'Submit Checks', // 点检录入
+  4841: 'Set Up Check Items', // 点检项目设置
   166: 'BOM', // 物料清单
   167: 'Work Centers', // 工作中心
   169: 'Kitting Analysis', // 齐套分析
@@ -380,6 +383,7 @@ export default {
   1625: 'Production Report', // 报工
   1626: 'Completion Receipt', // 完工入库
   1627: 'Change Qty & Split', // 改量与拆分
+  1628: 'Revoke Report', // 撤销报工
   1630: 'Add Inspection', // 检验新增
   1631: 'Edit Inspection', // 检验修改
   1632: 'Delete Inspection', // 检验删除
@@ -646,4 +650,11 @@ export default {
   438: 'Open Issues', // 待处理事项
   4380: 'Add Notes', // 追加备注
   4381: 'Handle Issues', // 处理事项
+  480: 'Batch Traceability', // 批次追溯
+  481: 'Operation Outsourcing', // 工序委外
+  4810: 'Maintain Orders', // 委外单维护
+  4811: 'Send & Receive', // 发出与收回
+  482: 'Dispatch', // 派工
+  4820: 'Dispatch & Reassign', // 派工与改派
+  483: 'My Tasks', // 我的任务
 }

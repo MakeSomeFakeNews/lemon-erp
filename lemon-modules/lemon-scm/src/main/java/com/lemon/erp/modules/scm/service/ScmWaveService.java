@@ -22,6 +22,7 @@ import com.lemon.erp.modules.scm.model.WaveStatus;
 import com.lemon.erp.modules.wms.service.DocNoService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -142,7 +143,7 @@ public class ScmWaveService {
      * 完成拣货：按拣货建议确认波次中各待拣货通知的拣货。库存不足、有序列号物料的通知跳过（仍为待拣货，可移出波次或在发货通知中单独拣货），
      * 波次完成
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public CompleteResult complete(Long id) {
         requirePicking(id);
         List<ScmDelivery> pending = deliveryMapper.selectByWave(id).stream().filter(d -> d.getStatus() == DeliveryStatus.PENDING).toList();
@@ -182,7 +183,7 @@ public class ScmWaveService {
     }
 
     /** 库存变化后重新生成波次中各通知的拣货建议 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void resuggest(Long id) {
         requirePicking(id);
         deliveryMapper.selectByWave(id).stream().filter(d -> d.getStatus() == DeliveryStatus.PENDING)

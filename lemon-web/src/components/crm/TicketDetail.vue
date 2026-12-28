@@ -51,6 +51,8 @@
         <div v-if="detail.feeBillId" class="sub-text fee">{{ $t('crm.ticketDetail.charged', { amount: formatMoney(detail.feeAmount) }) }}</div>
         <a-table v-if="parts.length" row-key="id" size="small" :columns="partColumns" :data-source="parts" :pagination="false" class="block" />
 
+        <TicketQualityPanel :ticket="detail" :editable="active" @changed="onQualityChanged" />
+
         <div class="title">{{ $t('crm.ticketDetail.logs') }}</div>
         <a-timeline>
           <a-timeline-item v-for="l in logs" :key="l.id" :color="ACTION_COLORS[l.action] || 'gray'">
@@ -134,6 +136,7 @@ import DictTag from '@/components/DictTag.vue'
 import IdentityUserSelect from '@/components/common/IdentityUserSelect.vue'
 import StockPicker from '@/components/wms/StockPicker.vue'
 import WarehouseSelect from '@/components/wms/WarehouseSelect.vue'
+import TicketQualityPanel from './TicketQualityPanel.vue'
 import { chargeTicket, getTicket, issueTicketParts, ticketAction, ticketLogs, ticketParts } from '@/api/crm'
 import { formatMoney } from '@/components/scm/scm'
 import { DEFAULT_TAX_RATE_KEY } from '@/components/scm/taxRate'
@@ -184,6 +187,12 @@ watch(
     }
   }
 )
+
+// 转不合格品、8D 后工单变为处理中，并增加处理记录
+function onQualityChanged() {
+  load()
+  emit('changed')
+}
 
 // 备件领用、服务收费
 const parts = ref([])

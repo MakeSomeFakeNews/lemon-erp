@@ -274,6 +274,7 @@ export default {
     'IPQC': 'In-process Inspection', // 过程检验
     'FQC': 'Final Inspection', // 成品检验
     'FAI': 'First Article Inspection', // 首件检验
+    'OQC': 'Shipment Inspection', // 出货检验
   },
   // 检验结论
   mes_qc_result: {
@@ -289,6 +290,11 @@ export default {
     'SOLDER': 'Soldering Defect', // 焊接不良
     'MATERIAL': 'Incoming Material Defect', // 来料不良
     'OTHER': 'Other', // 其他
+  },
+  // 点检结果
+  mes_check_result: {
+    'NORMAL': 'Normal', // 正常
+    'ABNORMAL': 'Abnormal', // 异常
   },
   // 设备状态
   mes_equipment_status: {
@@ -400,6 +406,7 @@ export default {
     'SALES_RETURN_FREIGHT': 'Sales Return Freight', // 销售退货运费
     'PURCHASE_RETURN_FREIGHT': 'Purchase Return Freight', // 采购退货运费
     'TRANSFER_FEE': 'Transfer Fee', // 调拨费用
+    'OP_OUTSOURCE': 'Operation Outsourcing', // 工序委外
   },
   // 运费承担
   scm_freight_bearer: {
@@ -967,6 +974,7 @@ export default {
   qms_ncr_status: {
     'OPEN': 'Pending Review', // 待评审
     'APPROVING': 'In Approval', // 审批中
+    'SORTING': 'Sorting', // 待挑选
     'DONE': 'Dispositioned', // 已处置
     'CANCELLED': 'Canceled', // 已取消
   },
@@ -1285,5 +1293,24 @@ export default {
     'FINISH': 'Finished', // 完成
     'CANCEL': 'Cancelled', // 取消
     'REOPEN': 'Reopened', // 重新打开
+  },
+  // 派工状态
+  mes_dispatch_status: {
+    'PENDING': 'Pending', // 待完成
+    'DONE': 'Completed', // 已完成
+    'CLOSED': 'Cancelled', // 已取消
+  },
+  // 工序委外状态
+  mes_op_outsource_status: {
+    'DRAFT': 'Draft', // 草稿
+    'APPROVING': 'In Approval', // 审批中
+    'EXECUTING': 'In Progress', // 执行中
+    'DONE': 'Completed', // 已完成
+    'CLOSED': 'Closed', // 已关闭
+  },
+  // 工序委外收发
+  mes_op_outsource_move: {
+    'SEND': 'Send', // 发出
+    'RECEIVE': 'Receive', // 收回
   },
 }

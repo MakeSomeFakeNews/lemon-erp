@@ -44,7 +44,9 @@ public enum BillSource {
     /** 采购退货运费：本公司替供应商垫付的退货运费，来源为该退货单（红字应付、月结的承运商应付） */
     PURCHASE_RETURN_FREIGHT,
     /** 调拨费用：调拨单的配送费，来源为该调拨单（月结的承运商应付；现付的费用支出单也以此为来源类型） */
-    TRANSFER_FEE;
+    TRANSFER_FEE,
+    /** 工序委外：收回合格的加工费，来源为收回生成的报工记录，计入生产成本 */
+    OP_OUTSOURCE;
 
     /** 供应链出入库生成的单据（与 scm TradeKind 同名） */
     public static final Set<BillSource> TRADE = EnumSet.of(SALES_OUT, SALES_RETURN, PURCHASE_IN, PURCHASE_RETURN);

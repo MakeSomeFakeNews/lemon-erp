@@ -595,6 +595,11 @@ export default {
     giftExpected: 'Promotion gives {qty}'
   },
   delivery: {
+    oqcTip: 'Shipment inspection has not passed yet; goods can ship after passing',
+    oqcNo: 'Inspection No.',
+    oqcMaterial: 'Material',
+    oqcResult: 'Shipment Inspection',
+    oqcPending: 'To Inspect',
     title: 'Delivery Notice',
     addTitle: 'New Delivery Notice',
     printPickList: 'Print Pick List',

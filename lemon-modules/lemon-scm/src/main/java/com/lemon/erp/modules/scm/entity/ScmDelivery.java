@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.scm.entity;
 
+import com.lemon.erp.framework.quality.ShipmentInspection;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -76,4 +77,7 @@ public class ScmDelivery extends BaseEntity {
     private List<ScmDeliveryPick> picks;
     @TableField(exist = false)
     private String waveNo;
+    /** 详情：出货检验情况 */
+    @TableField(exist = false)
+    private List<ShipmentInspection.Result> inspections;
 }

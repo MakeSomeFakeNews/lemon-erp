@@ -33,6 +33,7 @@
         <textarea v-model="form.description" class="l-textarea" maxlength="500" :placeholder="t('mes.ncr.descriptionPh')" placeholder-class="l-placeholder" />
       </l-field>
     </l-card>
+    <PhotoPanel ref="photoRef" biz-type="qms_ncr" editable />
     <view class="na__tip">{{ t('mes.ncr.reviewOnPc') }}</view>
     <view class="l-footer-space" />
     <view class="l-footer">
@@ -50,6 +51,7 @@ import { scanCode } from '@/composables/useAction'
 import { useTitle } from '@/composables/useTitle'
 import { dictText, useDict } from '@/store/dict'
 import MaterialPicker from '../components/MaterialPicker.vue'
+import PhotoPanel from '../components/PhotoPanel.vue'
 import { findWorkOrder } from '../mes'
 
 /** 登记不合格品（生产发现、客诉、其他）：检验不合格由检验单确认时自动生成，这里不能选；填写工单号时带出工单产品 */
@@ -57,6 +59,7 @@ const { t } = useI18n()
 useTitle('mes.ncr.addTitle')
 const dict = useDict('qms_ncr_source', 'mes_defect_type')
 const busy = ref(false)
+const photoRef = ref(null)
 const form = reactive({ source: NcrSource.PRODUCTION, woNo: '', material: null, batchNo: '', qty: '', defectType: null, description: '' })
 const sources = computed(() => dict.qms_ncr_source.filter((d) => d.value !== NcrSource.INSPECTION))
 
@@ -96,12 +99,13 @@ async function submit() {
       defectType: form.defectType || null,
       description: form.description.trim()
     })
+    // 单据已保存，照片上传失败只提示，可在详情中补传
+    if (!(await photoRef.value?.flush(id))) uni.showToast({ title: t('mes.ncr.created'), icon: 'success' })
   } catch {
     return
   } finally {
     busy.value = false
   }
-  uni.showToast({ title: t('mes.ncr.created'), icon: 'success' })
   setTimeout(() => uni.redirectTo({ url: `/pkg-mes/ncr/detail?id=${id}` }), 800)
 }
 

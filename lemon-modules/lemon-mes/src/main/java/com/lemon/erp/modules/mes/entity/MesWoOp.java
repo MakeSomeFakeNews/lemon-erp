@@ -42,8 +42,29 @@ public class MesWoOp extends BaseEntity {
 
     private java.time.LocalDate planEnd;
 
+    /** 委外工序：1 发给加工商加工（工序委外），产能排程按加工天数，不占用工作中心 */
+    private Integer outsource;
+
+    /** 默认加工商 */
+    private Long outsourceSupplierId;
+
+    /** 默认含税加工单价（元 / 合格品） */
+    private BigDecimal outsourcePrice;
+
+    /** 加工天数（发出到收回） */
+    private Integer outsourceDays;
+
+    /** 收回检验：1 收回后先检验，合格才计入工序进度 */
+    private Integer outsourceQc;
+
+    /** 正在委外的数量（在加工商处 + 收回待检），与本厂报工共用上道工序的合格数 */
+    private BigDecimal outsourceOpenQty;
+
     @TableField(exist = false)
     private String workCenterName;
+
+    @TableField(exist = false)
+    private String outsourceSupplierName;
 
     /** 工作中心人工费率（元 / 工时），仅计算完工入库工费时查询 */
     @TableField(exist = false)
@@ -52,6 +73,10 @@ public class MesWoOp extends BaseEntity {
     /** 工作中心制造费用率（元 / 工时），仅计算完工入库工费时查询 */
     @TableField(exist = false)
     private BigDecimal overheadRate;
+
+    /** 委外加工费（计入成本的金额），仅计算完工入库工费时查询 */
+    @TableField(exist = false)
+    private BigDecimal outsourceFee;
 
     /** 前序工序的报废合计（这些数量不会流到本工序），看板、排程计算剩余数量时由 {@code WoOpQty.fillUpstreamScrap} 填写 */
     @TableField(exist = false)

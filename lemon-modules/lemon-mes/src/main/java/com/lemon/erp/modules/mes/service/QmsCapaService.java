@@ -10,6 +10,7 @@ import com.lemon.erp.framework.message.MessageCategory;
 import com.lemon.erp.framework.message.MessageSender;
 import com.lemon.erp.framework.security.SecurityUtils;
 import com.lemon.erp.modules.mes.dto.QmsRequests;
+import com.lemon.erp.modules.mes.dto.ServiceTicketRef;
 import com.lemon.erp.modules.mes.entity.QmsCapa;
 import com.lemon.erp.modules.mes.entity.QmsCapaStep;
 import com.lemon.erp.modules.mes.entity.QmsNcr;
@@ -64,7 +65,26 @@ public class QmsCapaService {
 
     @Transactional
     public Long create(QmsRequests.Capa req) {
+        return create(req, null);
+    }
+
+    /** 服务工单（客户投诉）发起 */
+    @Transactional
+    public Long createFromTicket(ServiceTicketRef ticket, QmsRequests.Capa req) {
+        return create(req, ticket);
+    }
+
+    /** 服务工单发起的纠正预防单 */
+    public List<QmsCapa> byTicket(Long ticketId) {
+        return capaMapper.selectByTicket(ticketId);
+    }
+
+    private Long create(QmsRequests.Capa req, ServiceTicketRef ticket) {
         QmsCapa capa = new QmsCapa();
+        if (ticket != null) {
+            capa.setTicketId(ticket.id());
+            capa.setTicketNo(ticket.ticketNo());
+        }
         capa.setCapaNo(docNoService.next(DOC_NO));
         apply(capa, req);
         capa.setStatus(CapaStatus.OPEN);

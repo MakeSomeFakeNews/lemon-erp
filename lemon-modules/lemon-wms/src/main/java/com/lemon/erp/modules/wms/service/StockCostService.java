@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.wms.service;
 
+import com.lemon.erp.common.util.Decimals;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.framework.data.ConcurrentInsert;
 import com.lemon.erp.modules.wms.dto.StockFlowView;
@@ -225,15 +226,15 @@ public class StockCostService {
             costMapper.updateCost(row.getId(), row.getQty(), amount,
                     amount.divide(row.getQty(), MovingAverage.PRICE_SCALE, RoundingMode.HALF_UP));
             List<StockFlowView> list = flows.get(id);
-            BigDecimal totalQty = list.stream().map(f -> f.getQty().abs()).reduce(BigDecimal.ZERO, BigDecimal::add);
-            BigDecimal rest = delta;
+            // 增加成本按数量分摊；冲减按各条流水的金额分摊，不会减成负数
+            boolean reduce = list.stream().allMatch(f -> f.getCostAmount().signum() * delta.signum() <= 0)
+                    && list.stream().anyMatch(f -> f.getCostAmount().signum() != 0);
+            List<BigDecimal> shares = Decimals.allocate(delta, list.stream().map(f -> (reduce ? f.getCostAmount() : f.getQty()).abs()).toList());
             BigDecimal docQty = BigDecimal.ZERO;
             BigDecimal docAmount = BigDecimal.ZERO;
             for (int i = 0; i < list.size(); i++) {
                 StockFlowView f = list.get(i);
-                BigDecimal share = i == list.size() - 1 ? rest
-                        : delta.multiply(f.getQty().abs()).divide(totalQty, 2, RoundingMode.HALF_UP);
-                rest = rest.subtract(share);
+                BigDecimal share = shares.get(i);
                 // 流水金额与数量同号：入库流水加上追加额，出库流水（负数）加上负的追加额
                 BigDecimal flowAmount = f.getCostAmount().add(share);
                 flowMapper.updateFlowCost(f.getId(), flowAmount.divide(f.getQty(), MovingAverage.PRICE_SCALE, RoundingMode.HALF_UP),

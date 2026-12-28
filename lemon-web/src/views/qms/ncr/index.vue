@@ -27,7 +27,7 @@
             <div class="sub-text"><DictTag type="qms_ncr_source" :value="record.source" /></div>
           </template>
           <template v-else-if="column.key === 'source'">
-            <div>{{ record.sourceNo || '-' }}</div>
+            <div>{{ record.sourceNo || record.ticketNo || '-' }}</div>
             <div class="sub-text">{{ record.supplierName || (record.woNo ? $t('mes.wo.detailTitle', { no: record.woNo }) : '') }}</div>
           </template>
           <template v-else-if="column.key === 'material'">
@@ -40,7 +40,7 @@
           </template>
           <template v-else-if="column.key === 'disposition'">
             <template v-if="record.disposition">
-              <DictTag type="qms_disposition" :value="record.disposition" />
+              <span v-for="d in dispositionsOf(record)" :key="d"><DictTag type="qms_disposition" :value="d" /></span>
               <div class="sub-text"><DictTag type="qms_responsibility" :value="record.responsibility" /></div>
             </template>
             <span v-else class="sub-text">{{ $t('qms.ncr.pendingReview') }}</span>
@@ -50,7 +50,8 @@
             <TableActions
               :actions="[
                 { type: 'view', onClick: () => openDetail(record.id) },
-                { type: 'audit', label: $t('qms.ncr.review'), show: record.status === NcrStatus.OPEN, perm: 'qms:ncr:edit', onClick: () => openReview(record) }
+                { type: 'audit', label: $t('qms.ncr.review'), show: record.status === NcrStatus.OPEN, perm: 'qms:ncr:edit', onClick: () => reviewRef.open(record.id) },
+                { type: 'confirm', key: 'sort', label: $t('qms.ncr.sortResult'), show: record.status === NcrStatus.SORTING, perm: 'qms:ncr:edit', onClick: () => sortRef.open(record.id) }
               ]"
             />
           </template>
@@ -99,29 +100,14 @@
         <a-form-item :label="$t('qms.ncr.description')" name="description">
           <a-textarea v-model:value="form.description" :rows="3" :maxlength="500" show-count />
         </a-form-item>
+        <a-form-item :label="$t('mes.wo.tab.attachment')">
+          <AttachmentPanel ref="attachRef" biz-type="qms_ncr" editable deferred thumbnails />
+        </a-form-item>
       </a-form>
     </FormDrawer>
 
-    <!-- 评审处置 -->
-    <a-modal v-model:open="reviewOpen" :title="$t('qms.ncr.reviewTitle', { no: current?.ncrNo || '' })" :confirm-loading="saving" width="600px" @ok="submitReview">
-      <a-alert type="info" show-icon class="block" :message="DISPOSITION_TIPS[review.disposition] || $t('qms.ncr.reviewTip')" />
-      <a-form layout="vertical">
-        <a-form-item :label="$t('qms.ncr.disposition')" required>
-          <a-radio-group v-model:value="review.disposition">
-            <a-radio-button v-for="d in dispositionOptions" :key="d.value" :value="d.value" :disabled="d.disabled">{{ d.label }}</a-radio-button>
-          </a-radio-group>
-        </a-form-item>
-        <a-form-item v-if="review.disposition === Disposition.REWORK" :label="$t('qms.ncr.reworkWarehouse')" required>
-          <WarehouseSelect v-model:value="review.reworkWarehouseId" />
-        </a-form-item>
-        <a-form-item :label="$t('qms.ncr.responsibility')" required>
-          <a-radio-group v-model:value="review.responsibility" :options="toOptions(dict.qms_responsibility)" />
-        </a-form-item>
-        <a-form-item :label="$t('qms.ncr.opinion')">
-          <a-textarea v-model:value="review.reviewOpinion" :rows="3" :maxlength="500" />
-        </a-form-item>
-      </a-form>
-    </a-modal>
+    <NcrReviewModal ref="reviewRef" @success="onHandled" />
+    <NcrSortModal ref="sortRef" @success="onHandled" />
 
     <!-- 详情 -->
     <SubPage :open="detailOpen" :title="detail ? $t('qms.ncr.detailTitle', { no: detail.ncrNo }) : ''" width="min(900px, 100vw)" @close="detailOpen = false">
@@ -133,14 +119,15 @@
             {{ $t('qms.ncr.claim') }}
           </a-button>
           <template v-if="detail.status === NcrStatus.OPEN">
-            <a-button v-perm="'qms:ncr:edit'" type="primary" @click="openReview(detail)">{{ $t('qms.ncr.review') }}</a-button>
-            <span v-perm="'qms:ncr:edit'">
-              <a-popconfirm v-if="detail.source === NcrSource.INSPECTION" :title="$t('qms.ncr.cancelConfirm')" @confirm="cancel">
+            <a-button v-perm="'qms:ncr:edit'" type="primary" @click="reviewRef.open(detail.id)">{{ $t('qms.ncr.review') }}</a-button>
+            <span v-if="!partlyExecuted" v-perm="'qms:ncr:edit'">
+              <a-popconfirm v-if="detail.source === NcrSource.INSPECTION && !detail.outsourceLogId" :title="$t('qms.ncr.cancelConfirm')" @confirm="cancel">
                 <a-button>{{ $t('common.action.cancel') }}</a-button>
               </a-popconfirm>
             </span>
           </template>
-          <span v-if="detail.source !== NcrSource.INSPECTION && [NcrStatus.OPEN, NcrStatus.CANCELLED].includes(detail.status)" v-perm="'qms:ncr:remove'">
+          <a-button v-if="detail.status === NcrStatus.SORTING" v-perm="'qms:ncr:edit'" type="primary" @click="sortRef.open(detail.id)">{{ $t('qms.ncr.sortResult') }}</a-button>
+          <span v-if="!partlyExecuted && detail.source !== NcrSource.INSPECTION && [NcrStatus.OPEN, NcrStatus.CANCELLED].includes(detail.status)" v-perm="'qms:ncr:remove'">
             <a-popconfirm :title="$t('qms.ncr.deleteConfirm')" @confirm="remove">
               <a-button danger>{{ $t('common.action.delete') }}</a-button>
             </a-popconfirm>
@@ -155,24 +142,38 @@
           <a-descriptions-item :label="$t('common.field.quantity')">{{ formatQty(detail.qty) }} {{ detail.unit }}{{ detail.batchNo ? ' · ' + $t('mes.inspection.batchNo', { no: detail.batchNo }) : '' }}</a-descriptions-item>
           <a-descriptions-item :label="$t('qms.ncr.sourceDoc')">{{ detail.sourceNo || '-' }}</a-descriptions-item>
           <a-descriptions-item :label="$t('qms.ncr.supplierWo')">{{ detail.supplierName || detail.woNo || '-' }}</a-descriptions-item>
+          <a-descriptions-item v-if="detail.ticketNo" :label="$t('qms.ncr.ticket')" :span="2">{{ detail.ticketNo }}</a-descriptions-item>
           <a-descriptions-item :label="$t('qms.ncr.description')" :span="2">
             <DictTag v-if="detail.defectType" type="mes_defect_type" :value="detail.defectType" /> {{ detail.description }}
           </a-descriptions-item>
           <a-descriptions-item :label="$t('qms.capa.registered')">{{ detail.createByName }} {{ detail.createTime }}</a-descriptions-item>
           <a-descriptions-item :label="$t('qms.ncr.doneTime')">{{ detail.doneTime || '-' }}</a-descriptions-item>
         </a-descriptions>
-        <template v-if="detail.disposition">
+        <template v-if="detail.lines?.length">
           <div class="section-title">{{ $t('qms.ncr.review') }}</div>
           <a-descriptions :column="{ xs: 1, sm: 2 }" size="small" bordered>
-            <a-descriptions-item :label="$t('qms.ncr.disposition')"><DictTag type="qms_disposition" :value="detail.disposition" /></a-descriptions-item>
             <a-descriptions-item :label="$t('qms.ncr.responsibility')"><DictTag type="qms_responsibility" :value="detail.responsibility" /></a-descriptions-item>
+            <a-descriptions-item :label="$t('qms.ncr.pendingQty')">{{ formatQty(detail.pendingQty) }} {{ detail.unit }}</a-descriptions-item>
             <a-descriptions-item :label="$t('qms.ncr.opinion')" :span="2">{{ detail.reviewOpinion || '-' }}</a-descriptions-item>
-            <a-descriptions-item :label="$t('qms.ncr.result')" :span="2">
-              {{ detail.resultNote || (detail.status === NcrStatus.APPROVING ? $t('qms.ncr.approving') : '-') }}
-              <span v-if="detail.reworkWoNo">{{ $t('qms.ncr.reworkWo', { no: detail.reworkWoNo }) }}</span>
-            </a-descriptions-item>
           </a-descriptions>
+          <a-table row-key="id" size="small" class="lines" :columns="lineColumns" :data-source="detail.lines" :pagination="false">
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'disposition'"><DictTag type="qms_disposition" :value="record.disposition" /></template>
+              <template v-else-if="column.key === 'qty'">{{ formatQty(record.qty) }}</template>
+              <template v-else-if="column.key === 'result'">
+                {{ record.executed === 1 ? record.resultNote || '-' : pendingText }}
+                <span v-if="record.reworkWoNo">{{ $t('qms.ncr.reworkWo', { no: record.reworkWoNo }) }}</span>
+                <span v-else-if="record.reworkWarehouseName" class="sub-text">{{ $t('qms.ncr.reworkWarehouse') }}: {{ record.reworkWarehouseName }}</span>
+              </template>
+            </template>
+          </a-table>
         </template>
+        <template v-if="detail.inspectionId">
+          <div class="section-title">{{ $t('qms.ncr.inspectionPhotos') }}</div>
+          <AttachmentPanel biz-type="mes_inspection" :biz-id="detail.inspectionId" thumbnails silent />
+        </template>
+        <div class="section-title">{{ $t('mes.wo.tab.attachment') }}</div>
+        <AttachmentPanel biz-type="qms_ncr" :biz-id="detail.id" :editable="userStore.hasPerm(['qms:ncr:add', 'qms:ncr:edit'])" thumbnails />
       </template>
     </SubPage>
 
@@ -181,20 +182,22 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import { PlusOutlined } from '@ant-design/icons-vue'
+import AttachmentPanel from '@/components/AttachmentPanel.vue'
 import DictTag from '@/components/DictTag.vue'
 import FormDrawer from '@/components/FormDrawer.vue'
 import SubPage from '@/components/SubPage.vue'
 import TableToolbar from '@/components/TableToolbar.vue'
 import PartnerSelect from '@/components/scm/PartnerSelect.vue'
 import MaterialSelect from '@/components/wms/MaterialSelect.vue'
-import WarehouseSelect from '@/components/wms/WarehouseSelect.vue'
 import InstanceDetailDrawer from '@/components/workflow/InstanceDetailDrawer.vue'
-import { addNcr, cancelNcr, deleteNcr, getNcr, pageNcr, reviewNcr } from '@/api/qms'
+import { addNcr, cancelNcr, deleteNcr, getNcr, pageNcr } from '@/api/qms'
+import NcrReviewModal from './NcrReviewModal.vue'
+import NcrSortModal from './NcrSortModal.vue'
 import { formatQty } from '@/components/wms/wms'
 import { useColumns } from '@/composables/useColumns'
 import TableActions from '@/components/common/TableActions.vue'
@@ -202,21 +205,17 @@ import { actionColumn, subTextWidth } from '@/components/common/tableActions'
 import { useDict } from '@/composables/useDict'
 import { useFormDrawer } from '@/composables/useFormDrawer'
 import { useTable } from '@/composables/useTable'
+import { useUserStore } from '@/store/user'
 import { toOptions } from '@/utils/dict'
 
-import { Disposition, NcrSource, NcrStatus } from '@/constants/enums'
+import { NcrSource, NcrStatus } from '@/constants/enums'
 /** 不合格品处理（MRB）：检验不合格自动生成，也可手工登记；评审处置后联动库存与工单 */
 const dict = useDict('qms_ncr_source', 'qms_ncr_status', 'qms_disposition', 'qms_responsibility', 'mes_defect_type')
 const { t } = useI18n()
 const router = useRouter()
-
-const DISPOSITION_TIPS = {
-  RETURN: t('qms.ncr.tips.RETURN'),
-  REWORK: t('qms.ncr.tips.REWORK'),
-  SCRAP: t('qms.ncr.tips.SCRAP'),
-  CONCESSION: t('qms.ncr.tips.CONCESSION'),
-  SORT: t('qms.ncr.tips.SORT')
-}
+const route = useRoute()
+const userStore = useUserStore()
+const attachRef = ref()
 
 const columns = [
   { title: t('qms.ncr.no'), key: 'ncrNo', width: 170 },
@@ -245,6 +244,7 @@ const rules = {
 }
 const drawer = useFormDrawer({
   emptyForm: () => ({ source: 'PRODUCTION', materialId: undefined, qty: undefined, woNo: '', batchNo: '', supplierId: undefined, defectType: undefined, description: '' }),
+  afterSave: (id) => attachRef.value?.flush(id),
   create: addNcr,
   update: () => Promise.resolve(),
   toPayload: (f) => ({ ...f, woNo: f.woNo || null, batchNo: f.batchNo || null }),
@@ -252,47 +252,37 @@ const drawer = useFormDrawer({
 })
 const { formRef, form } = drawer
 
-// ---------------------------------------------------------------- 评审
-const reviewOpen = ref(false)
-const current = ref()
-const review = ref({})
-const saving = ref(false)
-/** 来料（有供应商、无工单）不能返工；非来料不能退货 */
-const dispositionOptions = computed(() => {
-  const c = current.value
-  const incoming = !!c?.supplierId && !!c?.sourceNo && !c?.woId
-  return toOptions(dict.qms_disposition).map((o) => ({
-    ...o,
-    disabled: (o.value === Disposition.REWORK && !c?.woId) || (o.value === Disposition.RETURN && !incoming)
-  }))
-})
-function openReview(record) {
-  current.value = record
-  review.value = { disposition: undefined, responsibility: record.supplierId && !record.woId ? 'SUPPLIER' : undefined, reviewOpinion: '', reworkWarehouseId: undefined }
-  reviewOpen.value = true
-}
-async function submitReview() {
-  if (!review.value.disposition || !review.value.responsibility) return message.warning(t('qms.ncr.reviewRequired'))
-  saving.value = true
-  try {
-    const approving = await reviewNcr(current.value.id, review.value)
-    message.success(approving ? t('qms.ncr.submittedApproval') : t('qms.ncr.executed'))
-    reviewOpen.value = false
-    load()
-    if (detailOpen.value) refreshDetail()
-  } finally {
-    saving.value = false
-  }
+// ---------------------------------------------------------------- 评审、录入挑选结果
+const reviewRef = ref()
+const sortRef = ref()
+function onHandled() {
+  load()
+  if (detailOpen.value) refreshDetail()
 }
 
 // ---------------------------------------------------------------- 详情
 const detailOpen = ref(false)
 const detail = ref()
 const flowOpen = ref(false)
+/** 已执行过部分处置（挑选后重新评审）的不能取消、删除 */
+const partlyExecuted = computed(() => !!detail.value?.lines?.some((l) => l.executed === 1))
+const pendingText = computed(() =>
+  detail.value?.status === NcrStatus.APPROVING ? t('qms.ncr.approving') : detail.value?.status === NcrStatus.SORTING ? t('qms.ncr.sortPending') : t('qms.ncr.notExecuted')
+)
+const lineColumns = [
+  { title: t('qms.ncr.disposition'), key: 'disposition', width: 110 },
+  { title: t('common.field.quantity'), key: 'qty', width: 100, align: 'right' },
+  { title: t('qms.ncr.result'), key: 'result' }
+]
+const dispositionsOf = (r) => (r.lines?.length ? [...new Set(r.lines.map((l) => l.disposition))] : [r.disposition])
+
 async function openDetail(id) {
   detail.value = await getNcr(id)
   detailOpen.value = true
 }
+// 从服务工单等页面带 ?id= 打开详情（页面保持在多标签页中，切到其他页面时不处理）
+const path = route.path
+watch(() => route.query.id, (id) => id && route.path === path && openDetail(Number(id)), { immediate: true })
 async function refreshDetail() {
   if (detail.value) detail.value = await getNcr(detail.value.id)
 }
@@ -329,6 +319,9 @@ async function remove() {
 }
 .desc {
   margin-left: 4px;
+}
+.lines {
+  margin-top: 12px;
 }
 .section-title {
   margin: 8px 0;

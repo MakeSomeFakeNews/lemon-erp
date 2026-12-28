@@ -108,7 +108,7 @@ public class CostSourceLoader {
             src.addWoDoc(new WoDocSum(id(row, "woId"), id(row, "materialId"), enumOf(WoDocKind.class, row.get("kind")), dec(row, "qty")));
         }
         for (Map<String, Object> row : sourceMapper.selectReportCosts(begin, end)) {
-            src.addReport(new ReportCost(id(row, "woId"), new WoReport(dec(row, "hours"), dec(row, "labor"), dec(row, "overhead"))));
+            src.addReport(new ReportCost(id(row, "woId"), new WoReport(dec(row, "hours"), dec(row, "labor"), dec(row, "overhead"), dec(row, "outsource"))));
         }
         Set<Long> woIds = src.activeWoIds();
         if (!woIds.isEmpty()) {

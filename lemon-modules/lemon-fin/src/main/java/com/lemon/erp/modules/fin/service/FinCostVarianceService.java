@@ -113,11 +113,13 @@ public class FinCostVarianceService {
     static void compute(CostVariance r) {
         BigDecimal f = r.getFinishedQty();
         BigDecimal ah = r.getHours();
-        r.setActualTotal(r.getActualMaterial().add(r.getActualLabor()).add(r.getActualOverhead()));
+        r.setActualTotal(r.getActualMaterial().add(r.getActualLabor()).add(r.getActualOverhead()).add(r.getActualOutsource()));
         r.setStdMaterial(Decimals.money(f.multiply(r.getStdUnitMaterial())));
         r.setStdLabor(Decimals.money(f.multiply(r.getStdUnitLabor())));
         r.setStdOverhead(Decimals.money(f.multiply(r.getStdUnitOverhead())));
-        r.setStdTotal(r.getStdMaterial().add(r.getStdLabor()).add(r.getStdOverhead()));
+        r.setStdOutsource(Decimals.money(f.multiply(r.getStdUnitOutsource())));
+        r.setOutsourceVariance(r.getActualOutsource().subtract(r.getStdOutsource()));
+        r.setStdTotal(r.getStdMaterial().add(r.getStdLabor()).add(r.getStdOverhead()).add(r.getStdOutsource()));
         // 工时与数量同为 4 位
         r.setStdHours(Decimals.qty(f.multiply(r.getStdUnitHours())));
         BigDecimal issuedAtStd = Decimals.money(r.getIssuedAtStd());
@@ -148,6 +150,9 @@ public class FinCostVarianceService {
         t.setActualMaterial(Decimals.sum(rows, CostVariance::getActualMaterial));
         t.setActualLabor(Decimals.sum(rows, CostVariance::getActualLabor));
         t.setActualOverhead(Decimals.sum(rows, CostVariance::getActualOverhead));
+        t.setActualOutsource(Decimals.sum(rows, CostVariance::getActualOutsource));
+        t.setStdOutsource(Decimals.sum(rows, CostVariance::getStdOutsource));
+        t.setOutsourceVariance(Decimals.sum(rows, CostVariance::getOutsourceVariance));
         t.setStdMaterial(Decimals.sum(rows, CostVariance::getStdMaterial));
         t.setStdLabor(Decimals.sum(rows, CostVariance::getStdLabor));
         t.setStdOverhead(Decimals.sum(rows, CostVariance::getStdOverhead));

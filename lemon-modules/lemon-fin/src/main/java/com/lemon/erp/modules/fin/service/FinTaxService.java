@@ -2,12 +2,9 @@ package com.lemon.erp.modules.fin.service;
 
 import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.modules.fin.model.AccountRole;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.framework.company.CompanyProfileProvider;
-import com.lemon.erp.modules.fin.entity.FinVoucher;
 import com.lemon.erp.modules.fin.mapper.FinVoucherEntryMapper;
-import com.lemon.erp.modules.fin.mapper.FinVoucherMapper;
 import com.lemon.erp.modules.fin.model.VoucherLine;
 import com.lemon.erp.modules.fin.model.VoucherSource;
 import lombok.RequiredArgsConstructor;
@@ -36,7 +33,6 @@ public class FinTaxService {
 
 
     private final FinVoucherService voucherService;
-    private final FinVoucherMapper voucherMapper;
     private final FinVoucherEntryMapper entryMapper;
     private final FinAccountService accountService;
     private final FinAccountRuleService accountRules;
@@ -55,12 +51,11 @@ public class FinTaxService {
 
     /** 本期是否已结转增值税 */
     public boolean transferred(int period) {
-        return voucherMapper.exists(Wrappers.<FinVoucher>lambdaQuery().eq(FinVoucher::getSourceType, VoucherSource.TAX)
-                .eq(FinVoucher::getSourceNo, sourceNo(period)));
+        return voucherService.existsEffective(VoucherSource.TAX, List.of(sourceNo(period)));
     }
 
     /**
-     * 生成增值税结转凭证（未审核），每期一次；删除凭证后可重新结转
+     * 生成增值税结转凭证（未审核），每期一次；删除凭证，或红字冲销并记账后可重新结转
      *
      * @param cityRate  城市维护建设税税率（%），默认 7
      * @param eduRate   教育费附加费率（%），默认 3

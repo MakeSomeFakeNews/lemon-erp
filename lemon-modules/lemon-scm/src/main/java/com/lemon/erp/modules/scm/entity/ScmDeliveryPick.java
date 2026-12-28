@@ -2,6 +2,7 @@ package com.lemon.erp.modules.scm.entity;
 
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.lemon.erp.common.base.BaseEntity;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -31,6 +32,10 @@ public class ScmDeliveryPick extends BaseEntity {
 
     private String serialNos;
 
+    /** 出货检验使用发货通知的仓库 */
+    @JsonIgnore
+    @TableField(exist = false)
+    private Long warehouseId;
     @TableField(exist = false)
     private String locationCode;
     @TableField(exist = false)

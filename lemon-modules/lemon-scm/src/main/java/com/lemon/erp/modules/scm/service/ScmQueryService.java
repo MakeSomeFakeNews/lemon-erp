@@ -1,7 +1,11 @@
 package com.lemon.erp.modules.scm.service;
 
+import com.lemon.erp.modules.scm.mapper.ScmDeliveryMapper;
+import com.lemon.erp.modules.wms.model.HoldLine;
+import com.lemon.erp.modules.wms.model.WmsConstants;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.common.util.Decimals;
+import com.lemon.erp.modules.scm.dto.OpenReceipt;
 import com.lemon.erp.modules.scm.entity.ScmOrder;
 import com.lemon.erp.modules.scm.entity.ScmSupplierPrice;
 import com.lemon.erp.modules.scm.entity.ScmSupplierPriceTier;
@@ -21,6 +25,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -38,10 +43,16 @@ public class ScmQueryService {
     private final ScmTradeDocItemMapper tradeDocItemMapper;
     private final ScmSupplierPriceTierMapper tierMapper;
     private final ScmPurchaseContractMapper contractMapper;
+    private final ScmDeliveryMapper deliveryMapper;
 
     /** 采购在途：未结束采购订单的未入库数量，按物料 */
     public Map<Long, BigDecimal> openPurchaseQty(Collection<Long> materialIds) {
         return openQty(OrderKind.PURCHASE, materialIds);
+    }
+
+    /** 采购在途明细：未结束采购订单的未入库数量和预计到货日期 */
+    public List<OpenReceipt> openPurchaseReceipts(Collection<Long> materialIds) {
+        return materialIds.isEmpty() ? List.of() : orderMapper.selectOpenReceipts(OrderStatus.OPEN, materialIds);
     }
 
     /** 销售待发：未结束销售订单的未出库数量，按物料 */
@@ -117,6 +128,33 @@ public class ScmQueryService {
     /** 采购入库单中某物料的入库数量（来料检验校验送检数量），单据或物料不存在时为 0 */
     public BigDecimal purchaseInQty(String docNo, Long materialId) {
         return Decimals.nz(tradeDocItemMapper.sumQtyByDocNo(docNo, TradeKind.PURCHASE_IN, materialId));
+    }
+
+    /** 按通知明细查找，不限于当前拣货的实物。改拣出去的序列号也可能留有检验结论 */
+    public List<String> openDeliveries(Long materialId) {
+        return deliveryMapper.selectOpenNosByMaterial(materialId);
+    }
+
+    /**
+     * 通知单号不可变，先普通读取主键，再按主键升序逐张锁定，与拣货、出库、取消的锁入口一致。
+     * 不直接按单号加锁，避免 InnoDB 在单号唯一索引和主键之间交叉等待。
+     */
+    public void lockDeliveries(Collection<String> deliveryNos) {
+        if (!deliveryNos.isEmpty()) {
+            deliveryMapper.selectIdsByNos(deliveryNos).forEach(deliveryMapper::lockById);
+        }
+    }
+
+    /** 已拣货、还没有出库的发货通知的拣货明细（出货检验），单据不存在或不是已拣货时为空 */
+    public List<PickedLine> pickedLines(String deliveryNo) {
+        List<Long> ids = deliveryMapper.selectIdsByNos(List.of(deliveryNo));
+        return ids.isEmpty() ? List.of() : deliveryMapper.selectPickedForUpdate(ids.get(0)).stream()
+                .map(p -> new PickedLine(new HoldLine(p.getWarehouseId(), p.getLocationId(), p.getMaterialId(), p.getBatchNo(), p.getQty()),
+                        WmsConstants.splitSerials(p.getSerialNos()))).toList();
+    }
+
+    /** @param serials 序列号，未启用序列号管理为空 */
+    public record PickedLine(HoldLine stock, List<String> serials) {
     }
 
     private Map<Long, BigDecimal> openQty(OrderKind kind, Collection<Long> materialIds) {

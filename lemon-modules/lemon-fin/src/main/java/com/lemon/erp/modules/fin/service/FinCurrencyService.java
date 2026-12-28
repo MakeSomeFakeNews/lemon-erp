@@ -12,11 +12,9 @@ import com.lemon.erp.framework.finance.ExchangeRateProvider;
 import com.lemon.erp.modules.fin.dto.FxRevaluation;
 import com.lemon.erp.modules.fin.entity.FinCurrency;
 import com.lemon.erp.modules.fin.entity.FinExchangeRate;
-import com.lemon.erp.modules.fin.entity.FinVoucher;
 import com.lemon.erp.modules.fin.mapper.FinBillMapper;
 import com.lemon.erp.modules.fin.mapper.FinCurrencyMapper;
 import com.lemon.erp.modules.fin.mapper.FinExchangeRateMapper;
-import com.lemon.erp.modules.fin.mapper.FinVoucherMapper;
 import com.lemon.erp.modules.fin.model.FinConstants;
 import com.lemon.erp.modules.fin.model.VoucherLine;
 import com.lemon.erp.modules.fin.model.VoucherSource;
@@ -43,7 +41,6 @@ public class FinCurrencyService implements ExchangeRateProvider {
     private final FinCurrencyMapper currencyMapper;
     private final FinExchangeRateMapper rateMapper;
     private final FinBillMapper billMapper;
-    private final FinVoucherMapper voucherMapper;
     private final FinVoucherService voucherService;
     private final FinAccountService accountService;
     private final FinAccountRuleService accountRules;
@@ -116,15 +113,14 @@ public class FinCurrencyService implements ExchangeRateProvider {
     }
 
     /**
-     * 期末调汇：生成调汇凭证（期末）和冲回凭证（下月 1 日），都为未审核；每期一次，删除凭证后可重新调汇
+     * 期末调汇：生成调汇凭证（期末）和冲回凭证（下月 1 日），都为未审核；每期一次，两张凭证都删除（或红字冲销并记账）后可重新调汇
      *
      */
     @Transactional
     public FxRevaluation revalue(int period) {
         periodService.checkOpen(period);
         String sourceNo = "FX-" + period;
-        if (voucherMapper.exists(Wrappers.<FinVoucher>lambdaQuery().eq(FinVoucher::getSourceType, VoucherSource.FX)
-                .eq(FinVoucher::getSourceNo, sourceNo))) {
+        if (voucherService.existsEffective(VoucherSource.FX, List.of(sourceNo, sourceNo + "-R"))) {
             throw new BizException("fin.error.hasAlreadyRevaluedDeleteRevaluationVoucher", period);
         }
         LocalDate end = FinConstants.toYearMonth(period).atEndOfMonth();

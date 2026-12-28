@@ -3,6 +3,7 @@ package com.lemon.erp.modules.scm.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.lemon.erp.framework.data.Sort;
+import com.lemon.erp.modules.scm.dto.OpenReceipt;
 import com.lemon.erp.modules.scm.dto.OrderQuery;
 import com.lemon.erp.modules.scm.entity.ScmOrder;
 import com.lemon.erp.modules.scm.model.OrderKind;
@@ -38,6 +39,9 @@ public interface ScmOrderMapper extends BaseMapper<ScmOrder> {
      */
     List<Map<String, Object>> selectOpenQty(@Param("kind") OrderKind kind, @Param("statuses") Collection<OrderStatus> statuses,
                                             @Param("materialIds") Collection<Long> materialIds);
+
+    /** 未结束采购订单的未入库明细和预计到货日期（MRP 分时段的在途） */
+    List<OpenReceipt> selectOpenReceipts(@Param("statuses") Collection<OrderStatus> statuses, @Param("materialIds") Collection<Long> materialIds);
 
     /**
      * 供应商门户：本供应商已审核及以后的采购订单

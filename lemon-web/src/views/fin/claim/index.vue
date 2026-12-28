@@ -190,7 +190,7 @@ import { useQuickCreate } from '@/composables/useQuickCreate'
 import { computed, h, onMounted, reactive, ref, watch } from 'vue'
 import { Modal, message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
-import { PayCircleOutlined, PlusOutlined } from '@ant-design/icons-vue'
+import { PayCircleOutlined, PlusOutlined, UndoOutlined } from '@ant-design/icons-vue'
 import AttachmentPanel from '@/components/AttachmentPanel.vue'
 import DictTag from '@/components/DictTag.vue'
 import FormDrawer from '@/components/FormDrawer.vue'
@@ -205,7 +205,7 @@ import TableActions from '@/components/common/TableActions.vue'
 import { actionColumn } from '@/components/common/tableActions'
 import VoucherDetail from '@/components/fin/VoucherDetail.vue'
 import ProjectSelect from '@/components/pm/ProjectSelect.vue'
-import { addClaim, deleteClaim, getClaim, pageClaim, pageLoan, payClaim, submitClaim, updateClaim } from '@/api/fin'
+import { addClaim, deleteClaim, getClaim, pageClaim, pageLoan, payClaim, reopenClaim, revokeClaimPay, submitClaim, updateClaim } from '@/api/fin'
 import { useColumns } from '@/composables/useColumns'
 import { useDict } from '@/composables/useDict'
 import { useFormDrawer } from '@/composables/useFormDrawer'
@@ -240,7 +240,7 @@ const columns = [
   { title: t('fin.claim.pay'), key: 'pay', dataIndex: 'payDate', width: 130 },
   { title: t('fin.claim.reason'), dataIndex: 'remark', ellipsis: true },
   // 草稿：编辑、提交、删除；已审批：付款
-  actionColumn(3, [t('fin.claim.pay')])
+  actionColumn(3, [t('fin.claim.pay'), t('fin.claim.revokePay')])
 ]
 const rowActions = (record) => {
   const draft = record.status === ExpenseClaimStatus.DRAFT
@@ -254,6 +254,24 @@ const rowActions = (record) => {
       show: record.status === ExpenseClaimStatus.APPROVED,
       perm: 'fin:claim:pay',
       onClick: () => openPay(record)
+    },
+    {
+      type: 'reverse',
+      key: 'revokePay',
+      label: t('fin.claim.revokePay'),
+      show: record.status === ExpenseClaimStatus.PAID,
+      perm: 'fin:claim:pay',
+      confirm: { title: t('fin.claim.revokePayConfirm', { no: record.claimNo }), description: t('fin.claim.revokePayContent') },
+      onClick: () => revokePay(record.id)
+    },
+    {
+      key: 'reopen',
+      label: t('fin.claim.reopen'),
+      icon: UndoOutlined,
+      show: record.status === ExpenseClaimStatus.APPROVED,
+      perm: 'fin:claim:pay',
+      confirm: t('fin.claim.reopenConfirm', { no: record.claimNo }),
+      onClick: () => reopen(record.id)
     },
     { type: 'delete', show: draft, perm: 'fin:claim:add', confirm: t('fin.claim.confirmDelete', { no: record.claimNo }), onClick: () => remove(record.id) }
   ]
@@ -284,6 +302,8 @@ async function submit(record) {
   load()
 }
 
+const revokePay = useAction(revokeClaimPay, { successKey: 'fin.claim.payRevoked', reload: () => load() })
+const reopen = useAction(reopenClaim, { successKey: 'fin.claim.reopened', reload: () => load() })
 const remove = useAction(deleteClaim, { successKey: 'common.msg.deleteSuccess', reload: () => load() })
 
 // ---------------------------------------------------------------- 新增 / 编辑

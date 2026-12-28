@@ -123,6 +123,11 @@ class WoLineService {
             op.setStdHours(o.getStdHours());
             op.setPieceRate(o.getPieceRate());
             op.setFirstArticle(o.getFirstArticle());
+            op.setOutsource(o.getOutsource());
+            op.setOutsourceSupplierId(o.getOutsourceSupplierId());
+            op.setOutsourcePrice(o.getOutsourcePrice());
+            op.setOutsourceDays(o.getOutsourceDays());
+            op.setOutsourceQc(o.getOutsourceQc());
             return op;
         }).toList();
         if (!ops.isEmpty()) {

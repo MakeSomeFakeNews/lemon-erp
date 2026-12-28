@@ -1,12 +1,17 @@
 package com.lemon.erp.modules.mes.service;
 
+import java.util.TreeMap;
+import java.util.Collection;
+import org.springframework.transaction.annotation.Isolation;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
+import com.lemon.erp.common.i18n.Messages;
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.framework.data.DetailLines;
 import com.lemon.erp.framework.data.StatusTransitions;
+import com.lemon.erp.framework.dict.DictLookup;
 import com.lemon.erp.framework.message.MessageCategory;
 import com.lemon.erp.framework.message.MessageSender;
 import com.lemon.erp.framework.security.SecurityUtils;
@@ -19,6 +24,7 @@ import com.lemon.erp.modules.mes.entity.MesInspection;
 import com.lemon.erp.modules.mes.entity.MesWoMaterial;
 import com.lemon.erp.modules.mes.entity.MesWoOp;
 import com.lemon.erp.modules.mes.entity.MesWorkOrder;
+import com.lemon.erp.modules.mes.entity.QmsInspectionDefect;
 import com.lemon.erp.modules.mes.entity.QmsInspectionItem;
 import com.lemon.erp.modules.mes.entity.QmsInspectionPlan;
 import com.lemon.erp.modules.mes.entity.QmsInspectionPlanItem;
@@ -26,6 +32,7 @@ import com.lemon.erp.modules.mes.mapper.MesInspectionMapper;
 import com.lemon.erp.modules.mes.mapper.MesWoMaterialMapper;
 import com.lemon.erp.modules.mes.mapper.MesWoOpMapper;
 import com.lemon.erp.modules.mes.mapper.MesWorkOrderMapper;
+import com.lemon.erp.modules.mes.mapper.QmsInspectionDefectMapper;
 import com.lemon.erp.modules.mes.mapper.QmsInspectionItemMapper;
 import com.lemon.erp.modules.mes.mapper.QmsInspectionPlanMapper;
 import com.lemon.erp.modules.mes.model.InspectionStatus;
@@ -47,7 +54,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -55,13 +64,13 @@ import java.util.stream.Collectors;
 
 /**
  * 质量检验：来料检验（IQC）填采购入库单号自动带出供应商，过程 / 成品 / 首件检验（IPQC / FQC / FAI）填工单号关联工单，
- * 首件检验还要选择工单工序。
+ * 首件检验还要选择工单工序；出货检验（OQC）填发货通知单号，不合格时冻结拣出的库存。
  * <ul>
  *     <li>有检验方案时按方案计算抽样数量与 Ac / Re，逐项记录结果：关键项目不合格或不合格数超过 Ac 判为不合格</li>
  *     <li>没有方案时手工填写抽检数量、不良数量和结论</li>
  *     <li>确认后：来料检验放行或保持冻结；不合格自动生成不合格品处理单</li>
  * </ul>
- * 统计按检验类型、按供应商汇总批次合格率与抽样不良率
+ * 采购入库、报工后自动生成待检的检验单，见 {@link MesInspectionTaskService}。统计按检验类型、按供应商汇总批次合格率与抽样不良率
  */
 @Service
 @RequiredArgsConstructor
@@ -72,6 +81,8 @@ public class MesInspectionService {
 
     private final MesInspectionMapper inspectionMapper;
     private final QmsInspectionItemMapper itemMapper;
+    private final QmsInspectionDefectMapper defectMapper;
+    private final DictLookup dictLookup;
     private final QmsInspectionPlanMapper planMapper;
     private final QmsPlanService planService;
     private final QmsNcrService ncrService;
@@ -83,6 +94,11 @@ public class MesInspectionService {
     private final MesWoMaterialMapper woMaterialMapper;
     private final StockHoldService holdService;
     private final MessageSender messageSender;
+    private final MesInspectionTaskService taskService;
+    private final FqcCoverageService fqcService;
+    private final OqcCoverageService oqcService;
+    private final MesShipmentInspection shipmentInspection;
+    private final MesOpOutsourceService outsourceService;
 
     public PageResult<MesInspection> page(long current, long size, InspectionQuery query) {
         Page<MesInspection> page = Page.of(current, size);
@@ -103,11 +119,17 @@ public class MesInspectionService {
         MesInspection inspection = get(id);
         inspection.setItems(itemMapper.selectList(Wrappers.<QmsInspectionItem>lambdaQuery()
                 .eq(QmsInspectionItem::getInspectionId, id).orderByAsc(QmsInspectionItem::getSeq)));
+        inspection.setDefects(defects(inspection));
+        if (Decimals.positive(inspection.getUnfrozenQty())) {
+            String note = Messages.get("mes.text.oqcUnfrozen", inspection.getUnfrozenQty().stripTrailingZeros().toPlainString());
+            inspection.setDefectDesc(StringUtils.hasText(inspection.getDefectDesc()) ? inspection.getDefectDesc() + "；" + note : note); // i18n-ignore
+        }
         return inspection;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long create(InspectionRequest req) {
+        lock(List.of(), req);
         Prepared p = prepare(req);
         MesInspection inspection = p.inspection();
         inspection.setInspNo(docNoService.next(DOC_NO));
@@ -115,14 +137,28 @@ public class MesInspectionService {
         inspection.setCreateBy(SecurityUtils.getUserId());
         inspectionMapper.insert(inspection);
         saveItems(inspection.getId(), p.items());
+        saveDefects(inspection.getId(), p.defects());
+        taskService.replacedBy(inspection);
+        refreshShipmentTasks(List.of(inspection));
         return inspection.getId();
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void update(Long id, InspectionRequest req) {
-        getDraft(id);
+        lock(List.of(id), req);
+        MesInspection old = getDraft(id);
+        boolean pending = old.getStatus() == InspectionStatus.PENDING;
         Prepared p = prepare(req);
         MesInspection inspection = p.inspection();
+        if (old.getOutsourceLogId() != null) {
+            // 工序委外收回检验：类型、工单、数量由收回记录决定，不能修改
+            if (inspection.getType() != old.getType() || !old.getWoId().equals(inspection.getWoId())
+                    || !old.getMaterialId().equals(inspection.getMaterialId()) || old.getInspectQty().compareTo(inspection.getInspectQty()) != 0) {
+                throw new BizException("mes.error.outsourceInspectionCannotChange");
+            }
+            inspection.setWoOpId(old.getWoOpId());
+            inspection.setSupplierId(old.getSupplierId());
+        }
         inspectionMapper.update(Wrappers.<MesInspection>lambdaUpdate()
                 .set(MesInspection::getType, inspection.getType())
                 .set(MesInspection::getSourceNo, inspection.getSourceNo())
@@ -135,6 +171,8 @@ public class MesInspectionService {
                 .set(MesInspection::getRejectQty, inspection.getRejectQty())
                 .set(MesInspection::getMaterialId, inspection.getMaterialId())
                 .set(MesInspection::getBatchNo, inspection.getBatchNo())
+                .set(MesInspection::getPickSnapshot, inspection.getPickSnapshot())
+                .set(MesInspection::getInspectSerials, inspection.getInspectSerials())
                 .set(MesInspection::getInspectQty, inspection.getInspectQty())
                 .set(MesInspection::getSampleQty, inspection.getSampleQty())
                 .set(MesInspection::getDefectQty, inspection.getDefectQty())
@@ -143,29 +181,93 @@ public class MesInspectionService {
                 .set(MesInspection::getDefectDesc, inspection.getDefectDesc())
                 .set(MesInspection::getInspectDate, inspection.getInspectDate())
                 .set(MesInspection::getRemark, inspection.getRemark())
+                // 待检任务录入结果后成为草稿，检验员为录入人
+                .set(MesInspection::getStatus, InspectionStatus.DRAFT)
+                .set(pending, MesInspection::getCreateBy, SecurityUtils.getUserId())
                 .eq(MesInspection::getId, id));
         DetailLines.replace(itemMapper, QmsInspectionItem::getInspectionId, id, p.items(), QmsInspectionItem::setInspectionId,
                 itemMapper::insertBatch);
+        DetailLines.replace(defectMapper, QmsInspectionDefect::getInspectionId, id, p.defects(), QmsInspectionDefect::setInspectionId,
+                defectMapper::insertBatch);
+        MesInspection now = get(id);
+        fqcService.onUpdated(old, now);
+        refreshShipmentTasks(List.of(old, now));
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(List<Long> ids) {
-        ids.forEach(this::getDraft);
+        lock(ids, null);
+        List<MesInspection> olds = ids.stream().distinct().map(this::getDraft).toList();
+        if (olds.stream().anyMatch(i -> i.getOutsourceLogId() != null)) {
+            throw new BizException("mes.error.outsourceInspectionCannotDelete");
+        }
         inspectionMapper.deleteByIds(ids);
         itemMapper.delete(Wrappers.<QmsInspectionItem>lambdaQuery().in(QmsInspectionItem::getInspectionId, ids));
+        defectMapper.delete(Wrappers.<QmsInspectionDefect>lambdaQuery().in(QmsInspectionDefect::getInspectionId, ids));
+        olds.forEach(fqcService::onDeleted);
+        // 删除待检任务的，不再自动生成
+        refreshShipmentTasks(olds.stream().filter(i -> i.getStatus() == InspectionStatus.DRAFT).toList());
+    }
+
+    /**
+     * 先按顺序锁定涉及的工单、发货通知（修改前、修改后），再锁定检验单，之后重新读取。全部检验类型的编辑、确认、删除依次处理，
+     * 并与报工、撤销、委外收发、完工入库，以及拣货、出库串行
+     */
+    private void lock(Collection<Long> ids, InspectionRequest req) {
+        Map<Long, MesInspection> before = new TreeMap<>();
+        Set<Long> woIds = new HashSet<>();
+        Set<String> deliveryNos = new HashSet<>();
+        for (Long id : ids) {
+            MesInspection i = get(id);
+            before.put(id, i);
+            if (i.getWoId() != null) {
+                woIds.add(i.getWoId());
+            }
+            if (i.getType() == QcType.OQC) {
+                deliveryNos.add(i.getSourceNo());
+            }
+        }
+        if (req != null && req.type() == QcType.OQC && StringUtils.hasText(req.sourceNo())) {
+            deliveryNos.add(req.sourceNo().trim());
+        }
+        if (req != null && req.type() != QcType.IQC && req.type() != QcType.OQC && StringUtils.hasText(req.sourceNo())) {
+            MesWorkOrder wo = workOrderMapper.selectOne(Wrappers.<MesWorkOrder>lambdaQuery().select(MesWorkOrder::getId)
+                    .eq(MesWorkOrder::getWoNo, req.sourceNo().trim()));
+            if (wo != null) {
+                woIds.add(wo.getId());
+            }
+        }
+        fqcService.lock(woIds);
+        oqcService.lock(deliveryNos);
+        before.forEach((id, old) -> {
+            MesInspection now = inspectionMapper.selectForUpdate(id);
+            if (now == null) {
+                throw new BizException("mes.error.inspectionDoesNotExist");
+            }
+            if (!Objects.equals(now.getWoId(), old.getWoId()) || now.getType() != old.getType() || !Objects.equals(now.getSourceNo(), old.getSourceNo())) {
+                throw new BizException("mes.error.inspectionChanged", now.getInspNo());
+            }
+        });
     }
 
     /**
      * 确认：检验结论生效，之后不能修改、删除。来料检验合格、让步接收放行待检库存，不合格保持冻结并通知采购；
      * 不合格的检验自动生成不合格品处理单
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void confirm(Long id) {
+        lock(List.of(id), null);
         MesInspection i = getDraft(id);
+        if (i.getStatus() == InspectionStatus.PENDING) {
+            throw new BizException("mes.error.enterInspectionResultFirst", i.getInspNo());
+        }
+        checkMeasured(i);
+        boolean shipment = i.getType() == QcType.OQC && i.getSourceNo() != null;
+        BigDecimal shipmentQty = shipment ? oqcService.confirm(i) : BigDecimal.ZERO;
         if (!StatusTransitions.tryChange(inspectionMapper, MesInspection::getId, id, MesInspection::getStatus, InspectionStatus.DRAFT,
                 InspectionStatus.CONFIRMED,
                 w -> w.set(MesInspection::getConfirmBy, SecurityUtils.getUserId()).set(MesInspection::getConfirmTime, LocalDateTime.now()))) {
-            return;
+            throw new BizException("mes.error.inspectionChanged", i.getInspNo());
         }
         boolean pass = i.getResult() != QcResult.FAIL;
         if (i.getType() == QcType.IQC && i.getSourceNo() != null) {
@@ -178,9 +280,36 @@ public class MesInspectionService {
                         "/qms/ncr"));
             }
         }
-        if (!pass) {
-            ncrService.createFromInspection(i);
+        if (FqcCoverageService.woOf(i) != null) {
+            fqcService.onConfirmed(i);
         }
+        if (!pass) {
+            BigDecimal qty = shipment ? shipmentQty : ncrQty(i);
+            // 送检后全部撤销报工的成品检验单、已经在其他处理单中处置的出货检验，没有需要处置的产品
+            if (qty.signum() > 0) {
+                ncrService.createFromInspection(i, qty);
+            }
+        } else if (i.getOutsourceLogId() != null) {
+            outsourceService.acceptChecked(i.getOutsourceLogId(), i.getInspectQty(), i.getInspectDate());
+        }
+        refreshShipmentTasks(List.of(i));
+    }
+
+    /**
+     * 不合格品处理单的数量，按实际存在的产品：成品检验为对应到报工、已入库的数量（见 {@link FqcCoverageService#presentQty}）；
+     * 来料、出货、工序委外收回为送检批量；过程、首件为不良数（没有时为送检数量），检验的是工单产品时不超过工单数量
+     */
+    private BigDecimal ncrQty(MesInspection i) {
+        if (FqcCoverageService.woOf(i) != null) {
+            return fqcService.presentQty(i);
+        }
+        boolean lot = i.getType() == QcType.IQC || i.getType() == QcType.FQC || i.getType() == QcType.OQC || i.getOutsourceLogId() != null;
+        if (lot) {
+            return i.getInspectQty();
+        }
+        BigDecimal qty = Decimals.nz(i.getDefectQty()).signum() == 0 ? i.getInspectQty() : i.getDefectQty();
+        MesWorkOrder wo = i.getWoId() == null ? null : workOrderMapper.selectById(i.getWoId());
+        return wo != null && wo.getMaterialId().equals(i.getMaterialId()) ? qty.min(wo.getQty()) : qty;
     }
 
     public List<QualitySummary> summary(QualitySummaryBy by, LocalDate beginDate, LocalDate endDate) {
@@ -190,7 +319,13 @@ public class MesInspectionService {
 
     // ---------------------------------------------------------------- 内部
 
-    private record Prepared(MesInspection inspection, List<QmsInspectionItem> items) {
+    /** 出货检验单变化后，重新核算发货通知的检验任务 */
+    private void refreshShipmentTasks(List<MesInspection> changed) {
+        changed.stream().filter(i -> i.getType() == QcType.OQC && i.getSourceNo() != null).map(MesInspection::getSourceNo).distinct()
+                .forEach(shipmentInspection::refreshTasks);
+    }
+
+    private record Prepared(MesInspection inspection, List<QmsInspectionItem> items, List<QmsInspectionDefect> defects) {
     }
 
     private MesInspection getDraft(Long id) {
@@ -201,8 +336,24 @@ public class MesInspectionService {
         return i;
     }
 
+    /** 确认前：定量项目的实测值个数须等于抽样数量（草稿可以先录一部分），抽样数量超过 {@link InspectionItemRequest#MAX_MEASURED} 时录满该个数 */
+    private void checkMeasured(MesInspection i) {
+        if (i.getPlanId() == null) {
+            return;
+        }
+        int required = Math.max(1, Math.min(i.getSampleQty().intValue(), InspectionItemRequest.MAX_MEASURED));
+        for (QmsInspectionItem item : detail(i.getId()).getItems()) {
+            if (item.getMethod() == ItemMethod.QUANTITATIVE) {
+                int count = StringUtils.hasText(item.getMeasured()) ? item.getMeasured().split(",").length : 0;
+                if (count != required) {
+                    throw new BizException("mes.error.measuredCountNotMatchSample", item.getName(), required, count);
+                }
+            }
+        }
+    }
+
     private Prepared prepare(InspectionRequest req) {
-        materialService.get(req.materialId());
+        WmsMaterial material = materialService.get(req.materialId());
         MesInspection i = new MesInspection();
         i.setType(req.type());
         String sourceNo = StringUtils.hasText(req.sourceNo()) ? req.sourceNo().trim() : null;
@@ -215,18 +366,64 @@ public class MesInspectionService {
         if (sourceNo != null) {
             if (req.type() == QcType.IQC) {
                 fillIqcSource(i, sourceNo, req);
+            } else if (req.type() == QcType.OQC) {
+                i.setBatchNo(oqcService.batchOf(sourceNo, req.materialId(), req.batchNo()));
+                oqcService.prepare(i, OqcCoverageService.Key.of(req.materialId(), i.getBatchNo()), req.inspectQty(), material.isSerialManaged());
             } else {
                 fillWoSource(i, sourceNo, req);
             }
         }
         i.setMaterialId(req.materialId());
-        i.setBatchNo(StringUtils.hasText(req.batchNo()) ? req.batchNo().trim() : null);
+        if (StringUtils.hasText(req.batchNo())) {
+            i.setBatchNo(req.batchNo().trim());
+        }
         i.setInspectQty(req.inspectQty());
-        i.setDefectType(StringUtils.hasText(req.defectType()) ? req.defectType() : null);
+        List<QmsInspectionDefect> defects = toDefects(i, req);
+        // 主要不良类型：数量最多的一种（数量相同取先填的）
+        i.setDefectType(defects.stream().reduce((a, b) -> b.getQty().compareTo(a.getQty()) > 0 ? b : a).map(QmsInspectionDefect::getDefectType)
+                .orElse(StringUtils.hasText(req.defectType()) ? req.defectType() : null));
         i.setDefectDesc(req.defectDesc());
         i.setInspectDate(req.inspectDate());
         i.setRemark(req.remark());
-        return new Prepared(i, items);
+        return new Prepared(i, items, defects);
+    }
+
+    /** 每种不良一行，数量不超过抽检数量（同一件可能有多种不良，合计可以大于不良数量） */
+    private List<QmsInspectionDefect> toDefects(MesInspection i, InspectionRequest req) {
+        List<InspectionRequest.Defect> reqs = req.defects() == null ? List.of() : req.defects();
+        if (reqs.stream().map(InspectionRequest.Defect::defectType).distinct().count() < reqs.size()) {
+            throw new BizException("mes.error.defectTypeDuplicated");
+        }
+        return reqs.stream().map(r -> {
+            dictLookup.check("mes_defect_type", r.defectType(), "mes.label.defectType");
+            if (r.qty().compareTo(i.getSampleQty()) > 0) {
+                throw new BizException("mes.error.defectQuantityCannotExceedSampleQuantity");
+            }
+            QmsInspectionDefect d = new QmsInspectionDefect();
+            d.setDefectType(r.defectType());
+            d.setQty(r.qty());
+            return d;
+        }).toList();
+    }
+
+    /** 不良明细；没有明细的（只选了主要不良类型的历史检验单）按主要不良类型和不良数量返回一行 */
+    private List<QmsInspectionDefect> defects(MesInspection i) {
+        List<QmsInspectionDefect> list = defectMapper.selectList(Wrappers.<QmsInspectionDefect>lambdaQuery()
+                .eq(QmsInspectionDefect::getInspectionId, i.getId()).orderByAsc(QmsInspectionDefect::getId));
+        if (list.isEmpty() && i.getDefectType() != null && i.getDefectQty().signum() > 0) {
+            QmsInspectionDefect d = new QmsInspectionDefect();
+            d.setDefectType(i.getDefectType());
+            d.setQty(i.getDefectQty());
+            return List.of(d);
+        }
+        return list;
+    }
+
+    private void saveDefects(Long inspectionId, List<QmsInspectionDefect> defects) {
+        if (!defects.isEmpty()) {
+            defects.forEach(d -> d.setInspectionId(inspectionId));
+            defectMapper.insertBatch(defects);
+        }
     }
 
     private void fillIqcSource(MesInspection i, String sourceNo, InspectionRequest req) {

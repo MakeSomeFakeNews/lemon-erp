@@ -11,5 +11,7 @@ public enum QcType {
     /** 成品检验 */
     FQC,
     /** 首件检验 */
-    FAI
+    FAI,
+    /** 出货检验 */
+    OQC
 }

@@ -14,6 +14,8 @@ import java.util.function.Function;
  *       没有报工工时的工序取 本次数量 × 标准工时 × 费率；合计不超过尚未转入的工费</li>
  *   <li>最后一次完工（累计完工达到工单数量）：取全部已发生的工费 − 之前完工已转入的工费，不留尾差</li>
  * </ul>
+ * 工序委外的加工费（{@link Op#outsourceFee()}）同样按完工数量分摊：非最后一次取 min(本次数量, 该工序尚未转出的合格数) × 加工费 / 累计合格数，
+ * 最后一次取剩余的全部，单独记为委外加工费，不混入人工和制造费用。
  * 没有工艺路线的工单没有工费。
  */
 public final class WoConversionCost {
@@ -29,16 +31,27 @@ public final class WoConversionCost {
      * @param goodQty      累计合格数量
      * @param laborRate    工作中心人工费率（元 / 工时）
      * @param overheadRate 工作中心制造费用率（元 / 工时）
+     * @param outsourceFee 已发生的委外加工费
      */
-    public record Op(BigDecimal hours, BigDecimal stdHours, BigDecimal goodQty, BigDecimal laborRate, BigDecimal overheadRate) {
+    public record Op(BigDecimal hours, BigDecimal stdHours, BigDecimal goodQty, BigDecimal laborRate, BigDecimal overheadRate,
+                     BigDecimal outsourceFee) {
+
+        /** 没有委外的工序 */
+        public Op(BigDecimal hours, BigDecimal stdHours, BigDecimal goodQty, BigDecimal laborRate, BigDecimal overheadRate) {
+            this(hours, stdHours, goodQty, laborRate, overheadRate, BigDecimal.ZERO);
+        }
     }
 
-    /** 人工、制造费用 */
-    public record Amount(BigDecimal labor, BigDecimal overhead) {
+    /** 人工、制造费用、委外加工费 */
+    public record Amount(BigDecimal labor, BigDecimal overhead, BigDecimal outsource) {
         public static final Amount ZERO = new Amount(BigDecimal.ZERO, BigDecimal.ZERO);
 
+        public Amount(BigDecimal labor, BigDecimal overhead) {
+            this(labor, overhead, BigDecimal.ZERO);
+        }
+
         public BigDecimal total() {
-            return labor.add(overhead);
+            return labor.add(overhead).add(outsource);
         }
     }
 
@@ -47,7 +60,7 @@ public final class WoConversionCost {
      */
     public static Amount incurred(List<Op> ops, BigDecimal finishedQty) {
         return new Amount(money(sum(ops, op -> incurred(op, finishedQty, op.laborRate()))),
-                money(sum(ops, op -> incurred(op, finishedQty, op.overheadRate()))));
+                money(sum(ops, op -> incurred(op, finishedQty, op.overheadRate()))), money(sum(ops, op -> nz(op.outsourceFee()))));
     }
 
     /**
@@ -64,11 +77,13 @@ public final class WoConversionCost {
         BigDecimal after = finishedBefore.add(qty);
         BigDecimal labor = money(sum(ops, op -> incurred(op, after, op.laborRate()))).subtract(absorbed.labor()).max(BigDecimal.ZERO);
         BigDecimal overhead = money(sum(ops, op -> incurred(op, after, op.overheadRate()))).subtract(absorbed.overhead()).max(BigDecimal.ZERO);
+        BigDecimal outsource = money(sum(ops, op -> nz(op.outsourceFee()))).subtract(absorbed.outsource()).max(BigDecimal.ZERO);
         if (after.compareTo(woQty) >= 0 || woQty.signum() <= 0) {
-            return new Amount(labor, overhead);
+            return new Amount(labor, overhead, outsource);
         }
         return new Amount(money(sum(ops, op -> share(op, finishedBefore, qty, op.laborRate()))).min(labor),
-                money(sum(ops, op -> share(op, finishedBefore, qty, op.overheadRate()))).min(overhead));
+                money(sum(ops, op -> share(op, finishedBefore, qty, op.overheadRate()))).min(overhead),
+                money(sum(ops, op -> shareFee(op, finishedBefore, qty))).min(outsource));
     }
 
     private static boolean reported(Op op) {
@@ -92,6 +107,16 @@ public final class WoConversionCost {
         }
         BigDecimal take = qty.min(good.subtract(finishedBefore).max(BigDecimal.ZERO));
         return take.multiply(op.hours()).multiply(r).divide(good, 10, RoundingMode.HALF_UP);
+    }
+
+    /** 非最后一次完工时某道工序的委外加工费 */
+    private static BigDecimal shareFee(Op op, BigDecimal finishedBefore, BigDecimal qty) {
+        BigDecimal good = nz(op.goodQty());
+        if (good.signum() <= 0 || nz(op.outsourceFee()).signum() == 0) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal take = qty.min(good.subtract(finishedBefore).max(BigDecimal.ZERO));
+        return take.multiply(op.outsourceFee()).divide(good, 10, RoundingMode.HALF_UP);
     }
 
     private static BigDecimal sum(List<Op> ops, Function<Op, BigDecimal> f) {

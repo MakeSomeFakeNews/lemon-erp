@@ -23,6 +23,12 @@
         ORDER BY c.id DESC
     </select>
 
+    <select id="selectByTicket" resultType="com.lemon.erp.modules.mes.entity.QmsCapa">
+        <include refid="viewSelect"/>
+        WHERE c.ticket_id = #{ticketId}
+        ORDER BY c.id
+    </select>
+
     <select id="selectDetail" resultType="com.lemon.erp.modules.mes.entity.QmsCapa">
         <include refid="viewSelect"/>
         WHERE c.id = #{id}

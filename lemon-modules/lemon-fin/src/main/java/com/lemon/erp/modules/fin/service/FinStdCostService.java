@@ -7,6 +7,7 @@ import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.framework.data.DetailLines;
 import com.lemon.erp.framework.data.StatusTransitions;
 import com.lemon.erp.common.result.PageResult;
+import com.lemon.erp.framework.company.CompanyProfileProvider;
 import com.lemon.erp.modules.fin.dto.StdCostBreakdown;
 import com.lemon.erp.modules.fin.dto.StdCostRequests;
 import com.lemon.erp.modules.fin.entity.FinStdCost;
@@ -15,6 +16,7 @@ import com.lemon.erp.modules.fin.mapper.FinStdCostMapper;
 import com.lemon.erp.modules.fin.mapper.FinStdCostVersionMapper;
 import com.lemon.erp.modules.fin.model.FinConstants;
 import com.lemon.erp.modules.fin.model.StdCostStatus;
+import com.lemon.erp.modules.scm.service.ScmTaxRates;
 import com.lemon.erp.modules.wms.entity.WmsMaterial;
 import com.lemon.erp.modules.wms.service.WmsMaterialService;
 import lombok.RequiredArgsConstructor;
@@ -48,6 +50,8 @@ public class FinStdCostService {
     private final FinStdCostVersionMapper versionMapper;
     private final FinStdCostMapper costMapper;
     private final WmsMaterialService materialService;
+    private final CompanyProfileProvider companyProfile;
+    private final ScmTaxRates taxRates;
 
     public PageResult<FinStdCostVersion> page(long current, long size) {
         Page<FinStdCostVersion> page = Page.of(current, size);
@@ -130,7 +134,8 @@ public class FinStdCostService {
             costMapper.update(Wrappers.<FinStdCost>lambdaUpdate()
                     .set(FinStdCost::getMake, 0).set(FinStdCost::getBomId, null)
                     .set(FinStdCost::getMaterialCost, price).set(FinStdCost::getLaborCost, BigDecimal.ZERO)
-                    .set(FinStdCost::getOverheadCost, BigDecimal.ZERO).set(FinStdCost::getUnitCost, price)
+                    .set(FinStdCost::getOverheadCost, BigDecimal.ZERO).set(FinStdCost::getOutsourceCost, BigDecimal.ZERO)
+                    .set(FinStdCost::getUnitCost, price)
                     .set(FinStdCost::getStdHours, BigDecimal.ZERO).set(FinStdCost::getUpdateTime, LocalDateTime.now())
                     .eq(FinStdCost::getId, row.getId()));
         }
@@ -205,11 +210,23 @@ public class FinStdCostService {
         }
         List<StdCostBreakdown.BomOp> ops = costMapper.selectBomOps(List.of(row.getBomId()));
         for (StdCostBreakdown.BomOp op : ops) {
+            applyOutsource(op);
             BigDecimal hours = dec(op.getStdHours());
             op.setLabor(hours.multiply(dec(op.getLaborRate())).setScale(SCALE, Decimals.ROUNDING));
             op.setOverhead(hours.multiply(dec(op.getOverheadRate())).setScale(SCALE, Decimals.ROUNDING));
         }
         return new StdCostBreakdown(row, parts, ops);
+    }
+
+    /** 委外工序：没有本厂工时，加工费 = 含税单价扣除税额（默认税率；小规模纳税人不扣），与收回时计入成本的口径一致 */
+    private void applyOutsource(StdCostBreakdown.BomOp op) {
+        if (op.getOutsourcePrice() == null) {
+            return;
+        }
+        BigDecimal price = op.getOutsourcePrice();
+        op.setStdHours(BigDecimal.ZERO);
+        op.setOutsource(companyProfile.smallScale() ? price
+                : price.multiply(Decimals.HUNDRED).divide(Decimals.HUNDRED.add(taxRates.defaultRate()), SCALE, Decimals.ROUNDING));
     }
 
     @Transactional
@@ -287,6 +304,7 @@ public class FinStdCostService {
         c.setMaterialCost(price);
         c.setLaborCost(BigDecimal.ZERO);
         c.setOverheadCost(BigDecimal.ZERO);
+        c.setOutsourceCost(BigDecimal.ZERO);
         c.setUnitCost(price);
         c.setStdHours(BigDecimal.ZERO);
         return c;
@@ -366,7 +384,10 @@ public class FinStdCostService {
             BigDecimal hours = BigDecimal.ZERO;
             BigDecimal labor = BigDecimal.ZERO;
             BigDecimal overhead = BigDecimal.ZERO;
+            BigDecimal outsource = BigDecimal.ZERO;
             for (StdCostBreakdown.BomOp op : ops.getOrDefault(bomId, List.of())) {
+                applyOutsource(op);
+                outsource = outsource.add(dec(op.getOutsource()));
                 BigDecimal h = dec(op.getStdHours());
                 hours = hours.add(h);
                 labor = labor.add(h.multiply(dec(op.getLaborRate())));
@@ -380,7 +401,8 @@ public class FinStdCostService {
             c.setMaterialCost(material.setScale(SCALE, Decimals.ROUNDING));
             c.setLaborCost(labor.setScale(SCALE, Decimals.ROUNDING));
             c.setOverheadCost(overhead.setScale(SCALE, Decimals.ROUNDING));
-            c.setUnitCost(c.getMaterialCost().add(c.getLaborCost()).add(c.getOverheadCost()));
+            c.setOutsourceCost(outsource.setScale(SCALE, Decimals.ROUNDING));
+            c.setUnitCost(c.getMaterialCost().add(c.getLaborCost()).add(c.getOverheadCost()).add(c.getOutsourceCost()));
             c.setStdHours(hours.setScale(SCALE, Decimals.ROUNDING));
             result.put(m, c);
             return c.getUnitCost();

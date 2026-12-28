@@ -36,6 +36,7 @@
     <template v-if="canAdd && eq.status !== EquipmentStatus.SCRAPPED">
       <view class="l-footer-space" />
       <view class="l-footer">
+        <button v-if="hasPerm('mes:eqCheck:add')" class="l-btn l-btn--ghost" @click="check">{{ t('mes.check.title') }}</button>
         <button class="l-btn l-btn--ghost" @click="add(MaintenanceType.MAINTAIN)">{{ t('mes.equipment.maintain') }}</button>
         <button class="l-btn l-btn--danger" @click="add(MaintenanceType.REPAIR)">{{ t('mes.equipment.report') }}</button>
       </view>
@@ -82,6 +83,10 @@ async function load() {
 
 function add(type) {
   uni.navigateTo({ url: `/pkg-mes/maintenance/add?equipmentId=${id.value}&type=${type}` })
+}
+
+function check() {
+  uni.navigateTo({ url: `/pkg-mes/check/form?equipmentId=${id.value}` })
 }
 
 function openRecord(m) {

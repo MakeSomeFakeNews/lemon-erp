@@ -11,7 +11,10 @@ import com.lemon.erp.framework.security.LoginUser;
 import com.lemon.erp.framework.security.SecurityUtils;
 import com.lemon.erp.modules.crm.dto.TicketActionRequest;
 import com.lemon.erp.modules.crm.dto.TicketChargeRequest;
+import com.lemon.erp.modules.crm.dto.TicketCapaRequest;
+import com.lemon.erp.modules.crm.dto.TicketNcrRequest;
 import com.lemon.erp.modules.crm.dto.TicketPartsRequest;
+import com.lemon.erp.modules.crm.dto.TicketQuality;
 import com.lemon.erp.modules.crm.dto.TicketRequest;
 import com.lemon.erp.modules.crm.dto.WarrantyInfo;
 import com.lemon.erp.modules.crm.entity.CrmContact;
@@ -29,6 +32,12 @@ import com.lemon.erp.modules.fin.entity.FinBill;
 import com.lemon.erp.modules.fin.model.BillKind;
 import com.lemon.erp.modules.fin.model.BillSource;
 import com.lemon.erp.modules.fin.service.FinBillService;
+import com.lemon.erp.modules.mes.dto.QmsRequests;
+import com.lemon.erp.modules.mes.dto.ServiceTicketRef;
+import com.lemon.erp.modules.mes.model.CapaSource;
+import com.lemon.erp.modules.mes.model.NcrSource;
+import com.lemon.erp.modules.mes.service.QmsCapaService;
+import com.lemon.erp.modules.mes.service.QmsNcrService;
 import com.lemon.erp.modules.scm.service.ScmTaxRates;
 import com.lemon.erp.modules.wms.dto.StockDocItemRequest;
 import com.lemon.erp.modules.wms.dto.StockDocRequest;
@@ -69,6 +78,8 @@ public class CrmTicketService {
     private final FinBillService billService;
     private final ScmTaxRates taxRates;
     private final DictLookup dictLookup;
+    private final QmsNcrService ncrService;
+    private final QmsCapaService capaService;
 
     public PageResult<CrmTicket> page(long current, long size, String keyword, String type, String priority, String status,
                                       Long customerId, Long assigneeId, Boolean overdue) {
@@ -145,12 +156,7 @@ public class CrmTicketService {
     public void process(Long id, TicketActionRequest req) {
         CrmTicket t = getActive(id);
         requireContent(req, "crm.error.enterProcessingNote");
-        if (t.getStatus() == TicketStatus.OPEN) {
-            ticketMapper.update(Wrappers.<CrmTicket>lambdaUpdate()
-                    .set(CrmTicket::getStatus, TicketStatus.PROCESSING)
-                    .set(t.getAssigneeId() == null, CrmTicket::getAssigneeId, SecurityUtils.getUserId())
-                    .eq(CrmTicket::getId, id).eq(CrmTicket::getStatus, TicketStatus.OPEN));
-        }
+        startProcessing(t);
         log(id, TicketAction.PROCESS, req.content());
     }
 
@@ -310,6 +316,48 @@ public class CrmTicketService {
         ticketMapper.update(Wrappers.<CrmTicket>lambdaUpdate().set(CrmTicket::getFeeAmount, req.amount())
                 .set(CrmTicket::getFeeBillId, bill.getId()).eq(CrmTicket::getId, id));
         log(id, TicketAction.PROCESS, "服务收费 " + baseCurrency.code() + " " + req.amount().stripTrailingZeros().toPlainString() + "，应收单 " + bill.getBillNo()); // i18n-ignore 存库的处理记录
+    }
+
+    /** 工单转出的质量单据及处理进度 */
+    public TicketQuality quality(Long id) {
+        detail(id);
+        return new TicketQuality(
+                ncrService.byTicket(id).stream().map(n -> new TicketQuality.Ncr(n.getId(), n.getNcrNo(), n.getMaterialName(), n.getQty(),
+                        n.getDisposition(), n.getStatus(), n.getResultNote())).toList(),
+                capaService.byTicket(id).stream().map(c -> new TicketQuality.Capa(c.getId(), c.getCapaNo(), c.getTitle(), c.getOwnerName(),
+                        c.getDueDate(), c.getDoneSteps(), c.getStatus())).toList());
+    }
+
+    /** 转不合格品处理单，由质量人员评审处置；待处理的工单变为处理中 */
+    @Transactional
+    public Long createNcr(Long id, TicketNcrRequest req) {
+        CrmTicket t = getActive(id);
+        Long ncrId = ncrService.createFromTicket(new ServiceTicketRef(id, t.getTicketNo()), new QmsRequests.Ncr(NcrSource.CUSTOMER,
+                req.materialId(), req.batchNo(), req.qty(), null, req.woNo(), req.defectType(), req.description()));
+        startProcessing(t);
+        log(id, TicketAction.PROCESS, "转不合格品处理 " + ncrService.detail(ncrId).getNcrNo()); // i18n-ignore 存库的处理记录
+        return ncrId;
+    }
+
+    /** 发起纠正预防（8D） */
+    @Transactional
+    public Long createCapa(Long id, TicketCapaRequest req) {
+        CrmTicket t = getActive(id);
+        Long capaId = capaService.createFromTicket(new ServiceTicketRef(id, t.getTicketNo()), new QmsRequests.Capa(CapaSource.COMPLAINT, null,
+                req.title(), req.description(), req.ownerId(), req.dueDate()));
+        startProcessing(t);
+        log(id, TicketAction.PROCESS, "发起纠正预防 " + capaService.detail(capaId).getCapaNo()); // i18n-ignore 存库的处理记录
+        return capaId;
+    }
+
+    /** 待处理 → 处理中，没有处理人时为当前用户 */
+    private void startProcessing(CrmTicket t) {
+        if (t.getStatus() == TicketStatus.OPEN) {
+            ticketMapper.update(Wrappers.<CrmTicket>lambdaUpdate()
+                    .set(CrmTicket::getStatus, TicketStatus.PROCESSING)
+                    .set(t.getAssigneeId() == null, CrmTicket::getAssigneeId, SecurityUtils.getUserId())
+                    .eq(CrmTicket::getId, t.getId()).eq(CrmTicket::getStatus, TicketStatus.OPEN));
+        }
     }
 
     private void log(Long ticketId, TicketAction action, String content) {

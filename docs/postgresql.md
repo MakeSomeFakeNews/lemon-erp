@@ -2,7 +2,7 @@
 
 柠檬 ERP 支持在空的 PostgreSQL 17 数据库安装。MySQL 仍是默认数据库。两种驱动都打进同一个后端 jar，开发和生产环境根据 `DB_URL` 选择驱动、分页语法和工作流方言。
 
-**已有 MySQL 账套请勿直接切换连接。** 初始化脚本只建立表和基础数据，不搬运订单、凭证、工作流或附件。`sql/upgrade/` 根目录下的脚本适用于 MySQL。已有 PostgreSQL 库请先备份，再按日期执行 [PostgreSQL 增量脚本](../sql/upgrade/postgresql/) 中尚未应用的变更。
+**已有 MySQL 账套请勿直接切换连接。** 初始化脚本只建立表和基础数据，不搬运订单、凭证、工作流或附件。`sql/upgrade/` 根目录下的脚本适用于 MySQL。已有 PostgreSQL 库请先备份，再按[升级清单](../sql/upgrade/README.md)从上到下执行 [PostgreSQL 增量脚本](../sql/upgrade/postgresql/) 中尚未应用的同名文件。同日脚本也按表中顺序执行，不能按文件名排序。
 
 例如，已有 PostgreSQL 测试库升级到支持拣货出库运费的版本时，使用拥有业务表的账号执行以下命令。升级保留历史单据，之前已生成的应付单需单独核对。
 

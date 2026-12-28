@@ -12,7 +12,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * MRP 运算结果：每个物料一行，自制件建议生产、采购件建议采购
+ * MRP 运算结果：每个物料每个时段一行（不分时段时一行），自制件建议生产、采购件建议采购
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -33,9 +33,20 @@ public class MesMrpResult extends BaseEntity {
 
     private BigDecimal grossQty;
 
+    /** 期初可用：第一行为现有库存，之后各行为上一行的结余 */
     private BigDecimal onHandQty;
 
+    /** 本时段需要之前能到货的在途 */
     private BigDecimal scheduledQty;
+
+    /** 晚于需求到货、需要催交（或提前完工）的在途：抵扣净需求，不重复建议 */
+    private BigDecimal lateQty;
+
+    /** 其中最晚的预计到货日期 */
+    private LocalDate lateDate;
+
+    /** 需要催交的单号，逗号分隔 */
+    private String lateDocs;
 
     private BigDecimal allocatedQty;
 

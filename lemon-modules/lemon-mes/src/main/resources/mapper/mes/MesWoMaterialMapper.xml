@@ -3,11 +3,20 @@
 <mapper namespace="com.lemon.erp.modules.mes.mapper.MesWoMaterialMapper">
 
     <select id="selectByWo" resultType="com.lemon.erp.modules.mes.entity.MesWoMaterial">
-        SELECT x.*, m.code AS material_code, m.name AS material_name, m.spec, m.unit, m.batch_enabled, m.serial_enabled
+        SELECT x.*, m.code AS material_code, m.name AS material_name, m.spec, m.unit, m.batch_enabled, m.serial_enabled,
+               CASE WHEN p.backflush = 1 AND COALESCE(m.serial_enabled, 0) = 0 AND o.wo_type &lt;&gt; 'REWORK' THEN 1 ELSE 0 END AS backflush,
+               p.backflush_warehouse_id, w.name AS backflush_warehouse_name
         FROM mes_wo_material x
+        JOIN mes_work_order o ON o.id = x.wo_id
         JOIN wms_material m ON m.id = x.material_id
+        LEFT JOIN mes_material_plan p ON p.material_id = x.material_id
+        LEFT JOIN wms_warehouse w ON w.id = p.backflush_warehouse_id
         WHERE x.wo_id = #{woId}
         ORDER BY x.id
+    </select>
+
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.mes.entity.MesWoMaterial">
+        SELECT * FROM mes_wo_material WHERE wo_id = #{woId} ORDER BY id FOR UPDATE
     </select>
 
     <insert id="insertBatch">
@@ -53,12 +62,13 @@
     </select>
 
     <select id="selectOpenAllocated" resultType="java.util.Map">
-        SELECT x.material_id AS "materialId", SUM(GREATEST(x.required_qty + x.supplement_qty - x.issued_qty, 0)) AS "qty"
+        SELECT x.material_id AS "materialId", COALESCE(o.plan_start, o.plan_end) AS "date",
+               SUM(GREATEST(x.required_qty + x.supplement_qty - x.issued_qty, 0)) AS "qty"
         FROM mes_wo_material x
         JOIN mes_work_order o ON o.id = x.wo_id
         WHERE o.status IN <foreach collection="statuses" item="s" open="(" separator="," close=")">#{s}</foreach>
           AND x.material_id IN <foreach collection="materialIds" item="id" open="(" separator="," close=")">#{id}</foreach>
-        GROUP BY x.material_id
+        GROUP BY x.material_id, COALESCE(o.plan_start, o.plan_end)
     </select>
 
 </mapper>

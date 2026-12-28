@@ -46,6 +46,7 @@ export default {
   yes: 'Yes',
   no: 'No',
   scan: 'Scan',
+  clear: 'Clear',
   scanPlaceholder: 'Scan or enter a code',
   relogin: 'Session expired. Please sign in again',
   forbidden: 'Access denied',

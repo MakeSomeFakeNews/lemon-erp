@@ -98,9 +98,11 @@
         GROUP BY d.wo_id, i.material_id, d.kind
     </select>
 
+    <!-- outsource 为工序委外收回合格的加工费（计入成本的金额），与应付单同时产生 -->
     <select id="selectReportCosts" resultType="java.util.Map">
         SELECT r.wo_id AS "woId", SUM(r.hours) AS "hours",
-               SUM(r.hours * COALESCE(w.labor_rate, 0)) AS "labor", SUM(r.hours * COALESCE(w.overhead_rate, 0)) AS "overhead"
+               SUM(r.hours * COALESCE(w.labor_rate, 0)) AS "labor", SUM(r.hours * COALESCE(w.overhead_rate, 0)) AS "overhead",
+               SUM(COALESCE(r.outsource_cost, 0)) AS "outsource"
         FROM mes_report r
         JOIN mes_wo_op op ON op.id = r.op_id
         LEFT JOIN mes_work_center w ON w.id = op.work_center_id

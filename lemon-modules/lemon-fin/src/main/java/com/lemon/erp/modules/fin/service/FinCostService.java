@@ -138,6 +138,10 @@ public class FinCostService {
             return CostState.DONE;
         }
         FinVoucher v = voucherMapper.selectById(run.getVoucherId());
+        if (v != null && voucherService.isCorrected(v)) {
+            // 成本结转凭证已红字冲销，需要重新核算
+            return CostState.NOT_RUN;
+        }
         return v == null || v.getStatus() == VoucherStatus.POSTED ? CostState.DONE : CostState.UNPOSTED;
     }
 
@@ -154,7 +158,7 @@ public class FinCostService {
         };
     }
 
-    /** 撤销核算：删除成本数据和未审核的成本凭证 */
+    /** 撤销核算：删除成本数据和未审核的成本凭证（已记账的须先红字冲销并记账，凭证保留） */
     @Transactional
     public void undo(int period) {
         periodService.checkOpen(period);
@@ -174,10 +178,11 @@ public class FinCostService {
     private void discard(FinCostRun run) {
         if (run.getVoucherId() != null) {
             FinVoucher v = voucherMapper.selectById(run.getVoucherId());
-            if (v != null && v.getStatus() != VoucherStatus.DRAFT) {
+            boolean corrected = v != null && voucherService.isCorrected(v);
+            if (v != null && !corrected && v.getStatus() != VoucherStatus.DRAFT) {
                 throw new BizException("fin.error.costTransferVoucherApprovedUnapproveBefore", v.getVoucherNo());
             }
-            if (v != null) {
+            if (v != null && !corrected) {
                 voucherService.delete(List.of(v.getId()));
             }
         }

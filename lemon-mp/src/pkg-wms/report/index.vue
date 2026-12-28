@@ -56,6 +56,11 @@
         <view v-if="op.firstArticlePending" class="m-sub report__warn">{{ t('wms.report.firstArticlePending') }}</view>
       </view>
       <l-card>
+        <l-field v-if="shifts.length" :label="t('wms.report.shift')">
+          <picker :range="shifts" range-key="name" :value="shiftIndex" @change="(e) => (form.shiftId = shifts[e.detail.value].id)">
+            <view class="l-input">{{ shifts[shiftIndex].name }}</view>
+          </picker>
+        </l-field>
         <l-field :label="t('wms.report.reportDate')" required>
           <picker mode="date" :value="form.reportDate" @change="(e) => (form.reportDate = e.detail.value)">
             <view class="l-input">{{ form.reportDate }}</view>
@@ -111,7 +116,7 @@ import { computed, reactive, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { useI18n } from '@/locales'
 import { WorkOrderStatus } from '@web/constants/enums'
-import { equipmentOptions, getWorkOrder, moldsOfWo, pageWorkOrder, reportWorkOrder } from '@/api/mes'
+import { currentShift, equipmentOptions, getWorkOrder, moldsOfWo, pageWorkOrder, reportWorkOrder } from '@/api/mes'
 import { useTitle } from '@/composables/useTitle'
 import SearchSheet from '../components/SearchSheet.vue'
 import { runAction } from '@/composables/useAction'
@@ -132,7 +137,10 @@ const wo = ref(null)
 const op = ref(null)
 const molds = ref([])
 const saving = ref(false)
-const form = reactive({ reportDate: today(), goodQty: '', scrapQty: '', hours: '', equipmentId: null, moldId: null, remark: '' })
+const form = reactive({ reportDate: today(), goodQty: '', scrapQty: '', hours: '', equipmentId: null, moldId: null, shiftId: null, remark: '' })
+/** 工作中心的班次，不分班次时为空 */
+const shifts = ref([])
+const shiftIndex = computed(() => Math.max(0, shifts.value.findIndex((s) => s.id === form.shiftId)))
 
 // ---------------------------------------------------------------- 设备：远程搜索，工序所在工作中心的设备排在前面
 const EQ_PAGE_SIZE = 20
@@ -185,14 +193,17 @@ const shotsHint = computed(() => {
   return m.designLife ? t('wms.report.shotsHintLife', { shots, used, life: m.designLife }) : t('wms.report.shotsHint', { shots, used })
 })
 
-onLoad(() => searchWo())
+// ?woNo= 从「我的任务」扫流转卡转来
+onLoad((q) => searchWo(q?.woNo ? decodeURIComponent(q.woNo) : undefined))
 
 /** 已下达、生产中的工单；扫描工单号时只有一个结果直接进入 */
 async function searchWo(woNo) {
   try {
     const lists = await Promise.all(REPORTABLE.map((status) => pageWorkOrder({ woNo: woNo || undefined, status, current: 1, size: 50 })))
     workOrders.value = lists.flatMap((r) => r.records || []).sort((a, b) => String(a.planStart || '').localeCompare(String(b.planStart || '')))
-    if (woNo && workOrders.value.length === 1) selectWo(workOrders.value[0].id)
+    // 工单号按包含查询，完全一致的优先
+    const hit = woNo && (workOrders.value.find((w) => w.woNo === woNo) || (workOrders.value.length === 1 ? workOrders.value[0] : null))
+    if (hit) selectWo(hit.id)
     else if (woNo && !workOrders.value.length) uni.showToast({ title: t('wms.report.woNotFound', { no: woNo }), icon: 'none' })
   } finally {
     loaded.value = true
@@ -221,6 +232,15 @@ async function openOp(o) {
     moldId: molds.value.length === 1 ? molds.value[0].id : null
   })
   equipment.value = null
+  // 默认班次和日期：夜班过了零点报工仍算前一天
+  shifts.value = []
+  form.shiftId = null
+  const shift = await currentShift({ workCenterId: o.workCenterId || undefined }).catch(() => null)
+  if (op.value !== o) return
+  if (shift?.shifts?.length) {
+    shifts.value = shift.shifts
+    Object.assign(form, { shiftId: shift.shiftId, reportDate: shift.date })
+  }
   // 默认设备：模具所在的设备，否则工作中心只有一台设备时选中它
   const eqs = o.workCenterId ? (await equipmentOptions({ workCenterId: o.workCenterId, size: 50 }).catch(() => [])) || [] : []
   if (op.value !== o) return
@@ -246,7 +266,7 @@ async function submit() {
       () =>
         reportWorkOrder(wo.value.id, {
           opId: op.value.id, reportDate: form.reportDate, goodQty, scrapQty, hours, remark: form.remark || null,
-          operatorId: null, equipmentId: form.equipmentId || null, moldId: form.moldId || null
+          operatorId: null, equipmentId: form.equipmentId || null, moldId: form.moldId || null, shiftId: form.shiftId
         }),
       { success: t('wms.report.done'), then: () => selectWo(wo.value.id) }
     )

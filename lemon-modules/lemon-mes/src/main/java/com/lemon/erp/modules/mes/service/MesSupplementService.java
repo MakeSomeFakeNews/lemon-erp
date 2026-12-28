@@ -1,5 +1,7 @@
 package com.lemon.erp.modules.mes.service;
 
+import com.lemon.erp.modules.mes.mapper.MesWorkOrderMapper;
+import org.springframework.transaction.annotation.Isolation;
 import com.lemon.erp.modules.mes.model.SupplementStatus;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -61,6 +63,7 @@ public class MesSupplementService {
     public static final String PROCESS_KEY = "mes_supplement";
     private static final ApprovalFlow FLOW = new ApprovalFlow(PROCESS_KEY, "mes_supplement:");
 
+    private final MesWorkOrderMapper workOrderMapper;
     private final MesWoSupplementMapper suppMapper;
     private final MesWoSupplementItemMapper itemMapper;
     private final MesWoMaterialMapper woMaterialMapper;
@@ -141,8 +144,9 @@ public class MesSupplementService {
     }
 
     /** 申请人撤销：审批中或待发料 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void cancel(Long id) {
+        workOrderMapper.lock(getAccessible(id).getWoId());
         MesWoSupplement s = getAccessible(id);
         if (!Objects.equals(s.getCreateBy(), SecurityUtils.getUserId())) {
             throw new BizException("mes.error.onlyCancelOwnRequests");
@@ -162,13 +166,16 @@ public class MesSupplementService {
      *
      * @return 补料单号
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public String issue(Long id, WoDocRequest req) {
         // 发料由仓库人员操作，不按申请人部门做数据权限（接口已要求 mes:supplement:issue 权限）
         MesWoSupplement s = id == null ? null : suppMapper.selectById(id);
         if (s == null) {
             throw new BizException("mes.error.supplementaryIssueRequestDoesNotExist");
         }
+        // 先锁定工单再读取：等待期间可能已撤销或发完
+        workOrderMapper.lock(s.getWoId());
+        s = suppMapper.selectById(id);
         if (s.getStatus() != SupplementStatus.APPROVED) {
             throw new BizException("mes.error.onlyRequestsAwaitingIssueIssued");
         }

@@ -21,4 +21,10 @@ public interface MesMergeMapper {
     int mergeNcr(@Param("ids") List<Long> sourceIds, @Param("targetId") Long targetId);
 
     int mergeSupplierClaim(@Param("ids") List<Long> sourceIds, @Param("targetId") Long targetId);
+
+    int mergeOpOutsource(@Param("ids") List<Long> sourceIds, @Param("targetId") Long targetId);
+
+    int mergeBomOp(@Param("ids") List<Long> sourceIds, @Param("targetId") Long targetId);
+
+    int mergeWoOp(@Param("ids") List<Long> sourceIds, @Param("targetId") Long targetId);
 }

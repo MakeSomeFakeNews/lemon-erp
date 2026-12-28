@@ -1,5 +1,8 @@
 package com.lemon.erp.modules.mes.service;
 
+import org.springframework.transaction.annotation.Isolation;
+import java.util.Objects;
+import java.util.Collection;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.enums.EnableStatus;
@@ -170,11 +173,17 @@ public class MesWorkOrderService {
      * 关闭：未完工的工单不再生产，已领未用的物料请先退料。实时库存成本：尚未转入产品的净领料成本和工费，
      * 有完工时追加到已完工产品（只追加仍在库的部分），没有完工时为在制品损失、不进入库存（{@link MesStockCosts#applyClose}）
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void close(Long id) {
+        lock(List.of(id));
         MesWorkOrder wo = getAccessible(id);
         if (!wo.getStatus().isExecutable()) {
             throw new BizException("mes.error.onlyReleasedProductionWorkOrdersClosed");
+        }
+        for (MesWoOp op : lineService.ops(id)) {
+            if (op.getOutsourceOpenQty().signum() > 0) {
+                throw new BizException("mes.error.workOrderHasOutsourcing", op.getName(), op.getOutsourceOpenQty().stripTrailingZeros().toPlainString());
+            }
         }
         transit(id, WorkOrderStatus.EXECUTABLE, WorkOrderStatus.CLOSED, false);
         BigDecimal[] cost = stockCosts.applyClose(workOrderMapper.selectById(id));
@@ -205,9 +214,18 @@ public class MesWorkOrderService {
      */
     @Transactional
     public Long createRework(WorkOrderRequest req, Long sourceWoId) {
+        return insertRework(req, sourceWoId == null ? null : getAccessible(sourceWoId));
+    }
+
+    /** 不合格品处置生成返工工单：能否处置由评审和审批决定，不按执行人（可能是审批人）的数据权限限制原工单 */
+    @Transactional
+    public Long createReworkOfNcr(WorkOrderRequest req, Long sourceWoId) {
+        return insertRework(req, workOrderMapper.selectById(sourceWoId));
+    }
+
+    private Long insertRework(WorkOrderRequest req, MesWorkOrder source) {
         MesBom bom = resolveBom(new WorkOrderRequest(req.materialId(), null, req.qty(), req.planStart(), req.planEnd(), req.warehouseId(),
                 req.remark()));
-        MesWorkOrder source = sourceWoId == null ? null : getAccessible(sourceWoId);
         LoginUser user = SecurityUtils.getLoginUser();
         MesWorkOrder wo = new MesWorkOrder();
         wo.setWoNo(docNoService.next(MesDocNos.REWORK_ORDER));
@@ -222,7 +240,7 @@ public class MesWorkOrderService {
         wo.setFinishedQty(BigDecimal.ZERO);
         wo.setScrapQty(BigDecimal.ZERO);
         wo.setSource(WorkOrderSource.REWORK);
-        wo.setSourceWoId(sourceWoId);
+        wo.setSourceWoId(source == null ? null : source.getId());
         wo.setRemark(req.remark());
         // 返工在车间执行：取工艺路线的生产车间，没有时取原工单的部门（品质部发起的返工计划员、车间也能看到），再没有取制单人部门
         Long workshop = lineService.productionDept(bom);
@@ -237,6 +255,19 @@ public class MesWorkOrderService {
 
     MesWorkOrder getAccessible(Long id) {
         return DataScopes.require(WO_RULE, () -> workOrderMapper.selectById(id), "mes.error.workOrderDoesNotExistAccess");
+    }
+
+    /**
+     * 按 ID 顺序锁定工单，之后读取的数量在事务结束前不会被其他操作改变。涉及工单数量的操作都先锁定工单再读取、校验。
+     * 锁定前读取过数据的事务使用 READ_COMMITTED，否则 MySQL 锁定后读到的仍是旧数据
+     */
+    void lock(Collection<Long> ids) {
+        ids.stream().filter(Objects::nonNull).distinct().sorted().forEach(workOrderMapper::lock);
+    }
+
+    /** 重新读取（不校验数据权限，调用方已校验） */
+    MesWorkOrder reload(Long id) {
+        return workOrderMapper.selectById(id);
     }
 
     MesWorkOrder getExecutable(Long id) {
@@ -268,6 +299,37 @@ public class MesWorkOrderService {
     void addScrap(Long id, BigDecimal qty) {
         if (qty != null && qty.signum() > 0) {
             workOrderMapper.addScrap(id, qty);
+        }
+    }
+
+    /** 撤销报工：锁定未结束的工单（与完工入库、关闭互斥），已完工、已关闭的报错 */
+    void lockForRevoke(Long id) {
+        if (workOrderMapper.lockExecutable(id) == 0) {
+            throw new BizException("mes.error.reportRevokeWorkOrderEnded");
+        }
+    }
+
+    /** 锁定已下达、生产中的工单（派工），之后读到的都是最新数量 */
+    void lockExecutable(Long id) {
+        if (workOrderMapper.lockExecutable(id) == 0) {
+            MesWorkOrder wo = getAccessible(id);
+            throw new BizException("mes.error.workOrderNotReleasedProduction", wo.getWoNo());
+        }
+    }
+
+    /** 已下达、生产中的工单，不校验数据权限（从派给自己的任务报工，调用方已校验任务归属） */
+    MesWorkOrder getExecutableUnscoped(Long id) {
+        MesWorkOrder wo = workOrderMapper.selectById(id);
+        if (wo == null || !wo.getStatus().isExecutable()) {
+            throw new BizException("mes.error.workOrderNotReleasedProduction", wo == null ? "" : wo.getWoNo());
+        }
+        return wo;
+    }
+
+    /** 撤销报工报废：从工单的报废数量中扣除 */
+    void revokeScrap(Long id, BigDecimal qty) {
+        if (qty.signum() > 0) {
+            workOrderMapper.addScrap(id, qty.negate());
         }
     }
 

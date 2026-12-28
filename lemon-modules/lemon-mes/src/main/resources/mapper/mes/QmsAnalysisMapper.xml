@@ -16,10 +16,12 @@
     </select>
 
     <select id="selectPareto" resultType="com.lemon.erp.modules.mes.dto.QmsViews$ParetoRow">
-        SELECT COALESCE(i.defect_type, 'OTHER') AS defect_type, SUM(i.defect_qty) AS qty, COUNT(*) AS batch_count
+        <!-- 有不良明细的按明细，没有明细的按主要不良类型和不良数量 -->
+        SELECT COALESCE(d.defect_type, i.defect_type, 'OTHER') AS defect_type, SUM(COALESCE(d.qty, i.defect_qty)) AS qty, COUNT(*) AS batch_count
         FROM mes_inspection i
+        LEFT JOIN qms_inspection_defect d ON d.inspection_id = i.id
         WHERE i.status = 'CONFIRMED' AND i.result = 'FAIL' AND i.inspect_date &gt;= #{begin} AND i.inspect_date &lt;= #{end}
-        GROUP BY COALESCE(i.defect_type, 'OTHER')
+        GROUP BY COALESCE(d.defect_type, i.defect_type, 'OTHER')
         ORDER BY qty DESC
     </select>
 

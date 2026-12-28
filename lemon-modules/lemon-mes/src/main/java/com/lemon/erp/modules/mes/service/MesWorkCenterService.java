@@ -29,6 +29,7 @@ public class MesWorkCenterService {
     private final MesBomOpMapper bomOpMapper;
     private final MesEquipmentMapper equipmentMapper;
     private final MesWorkOrderMapper workOrderMapper;
+    private final MesShiftService shiftService;
 
     public PageResult<MesWorkCenter> page(long current, long size, String keyword, EnableStatus status) {
         Page<MesWorkCenter> page = workCenterMapper.selectPage(Page.of(current, size), Wrappers.<MesWorkCenter>lambdaQuery()
@@ -76,10 +77,8 @@ public class MesWorkCenterService {
 
     public void changeStatus(Long id, EnableStatus status) {
         get(id);
-        MesWorkCenter entity = new MesWorkCenter();
-        entity.setId(id);
-        entity.setStatus(status);
-        workCenterMapper.updateById(entity);
+        // 不用 updateById：所属车间、班次允许清空（ALWAYS），会被一并清掉
+        workCenterMapper.update(Wrappers.<MesWorkCenter>lambdaUpdate().set(MesWorkCenter::getStatus, status).eq(MesWorkCenter::getId, id));
     }
 
     /** 被工艺路线或设备使用的不能删除，可以停用 */
@@ -100,7 +99,9 @@ public class MesWorkCenterService {
         }
     }
 
-    private static void normalize(MesWorkCenter wc) {
+    private void normalize(MesWorkCenter wc) {
+        wc.setShiftIds(StringUtils.hasText(wc.getShiftIds()) ? wc.getShiftIds() : null);
+        if (wc.getShiftIds() != null) wc.setDailyHours(shiftService.dailyHours(wc.getShiftIds()));
         if (wc.getDailyHours() == null) wc.setDailyHours(BigDecimal.valueOf(8));
         if (wc.getResources() == null) wc.setResources(1);
         if (wc.getWorkDays() == null || wc.getWorkDays().isBlank()) wc.setWorkDays("1,2,3,4,5");

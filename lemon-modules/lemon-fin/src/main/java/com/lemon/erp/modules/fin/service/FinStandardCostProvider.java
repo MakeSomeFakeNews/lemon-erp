@@ -36,7 +36,7 @@ public class FinStandardCostProvider implements StandardCostProvider {
         }
         costMapper.selectList(Wrappers.<FinStdCost>lambdaQuery()
                         .select(FinStdCost::getMaterialId, FinStdCost::getUnitCost, FinStdCost::getMaterialCost,
-                                FinStdCost::getLaborCost, FinStdCost::getOverheadCost)
+                                FinStdCost::getLaborCost, FinStdCost::getOverheadCost, FinStdCost::getOutsourceCost)
                         .eq(FinStdCost::getVersionId, version.getId())
                         .in(FinStdCost::getMaterialId, materialIds)
                         .gt(FinStdCost::getUnitCost, BigDecimal.ZERO))
@@ -48,6 +48,8 @@ public class FinStandardCostProvider implements StandardCostProvider {
     private static StandardCost breakdown(FinStdCost c) {
         BigDecimal labor = Decimals.nz(c.getLaborCost());
         BigDecimal overhead = Decimals.nz(c.getOverheadCost());
-        return new StandardCost(c.getUnitCost(), c.getUnitCost().subtract(labor).subtract(overhead).max(BigDecimal.ZERO), labor, overhead);
+        BigDecimal outsource = Decimals.nz(c.getOutsourceCost());
+        return new StandardCost(c.getUnitCost(), c.getUnitCost().subtract(labor).subtract(overhead).subtract(outsource).max(BigDecimal.ZERO),
+                labor, overhead, outsource);
     }
 }

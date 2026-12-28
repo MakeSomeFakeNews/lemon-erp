@@ -155,8 +155,9 @@ public final class CostCalculator {
         c.setMaterialCost(material);
         c.setLaborCost(money(r.labor()));
         c.setOverheadCost(money(r.overhead()));
+        c.setOutsourceCost(money(r.outsource()));
         c.setFinishedQty(finished);
-        BigDecimal total = c.getWipOpen().add(material).add(c.getLaborCost()).add(c.getOverheadCost());
+        BigDecimal total = c.getWipOpen().add(material).add(c.getLaborCost()).add(c.getOverheadCost()).add(c.getOutsourceCost());
         BigDecimal remainingBefore = wo.qty().subtract(wo.finishedBefore());
         BigDecimal finishedAmount;
         // 本期之前已完工满数量的工单：之后的退料、补报工等剩余成本（与实时成本的完工后退料口径一致）计入产品成本，

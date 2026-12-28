@@ -23,6 +23,9 @@ public record InspectionItemRequest(
         BigDecimal upperLimit,
         @Size(max = 16) String unit,
         Boolean critical,
-        @Size(max = 200, message = "{mes.valid.mostMeasuredValues}") List<BigDecimal> measured,
+        @Size(max = MAX_MEASURED, message = "{mes.valid.mostMeasuredValues}") List<BigDecimal> measured,
         @Min(value = 0, message = "{mes.valid.defectCountCannotLess}") Integer defectCount) {
+
+    /** 每个定量项目最多录入的实测值个数 */
+    public static final int MAX_MEASURED = 200;
 }

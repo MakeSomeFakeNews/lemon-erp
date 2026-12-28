@@ -20,6 +20,15 @@ export default {
       sampleZone: 'Zone A',
       sampleWarehouse: 'Shenzhen FG Warehouse'
     },
+    equipment: {
+      name: 'Equipment Label',
+      fieldName: 'Name',
+      fieldCode: 'Code',
+      fieldModel: 'Model',
+      fieldLocation: 'Location',
+      sampleName: 'Press',
+      sampleLocation: 'Stamping Shop'
+    },
     box: {
       name: 'Box Label',
       fieldBoxNo: 'Box No.',

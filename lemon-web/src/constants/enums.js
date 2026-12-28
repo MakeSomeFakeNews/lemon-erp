@@ -383,6 +383,7 @@ export const BillSource = Object.freeze({
   SALES_RETURN_FREIGHT: 'SALES_RETURN_FREIGHT', // 销售退货运费
   PURCHASE_RETURN_FREIGHT: 'PURCHASE_RETURN_FREIGHT', // 采购退货运费
   TRANSFER_FEE: 'TRANSFER_FEE', // 调拨费用
+  OP_OUTSOURCE: 'OP_OUTSOURCE', // 工序委外
 })
 
 /** com.lemon.erp.modules.fin.model.BillStatus（字典 fin_bill_status） */
@@ -496,6 +497,18 @@ export const CheckLevel = Object.freeze({
   OK: 'OK', // 通过
   WARN: 'WARN', // 提示
   ERROR: 'ERROR', // 错误
+})
+
+/** com.lemon.erp.modules.mes.model.CheckMethod */
+export const CheckMethod = Object.freeze({
+  JUDGE: 'JUDGE', // 判断正常 / 异常
+  NUMBER: 'NUMBER', // 填写数值
+})
+
+/** com.lemon.erp.modules.mes.model.CheckResult（字典 mes_check_result） */
+export const CheckResult = Object.freeze({
+  NORMAL: 'NORMAL', // 正常
+  ABNORMAL: 'ABNORMAL', // 异常
 })
 
 /** com.lemon.erp.modules.mes.model.ClaimStatus（字典 qms_claim_status） */
@@ -679,6 +692,13 @@ export const DeliveryStatus = Object.freeze({
 export const DictKind = Object.freeze({
   SYSTEM: 'SYSTEM', // 系统字典
   BUSINESS: 'BUSINESS', // 业务字典
+})
+
+/** com.lemon.erp.modules.mes.model.DispatchStatus（字典 mes_dispatch_status） */
+export const DispatchStatus = Object.freeze({
+  PENDING: 'PENDING', // 待完成
+  DONE: 'DONE', // 已完成
+  CLOSED: 'CLOSED', // 已取消
 })
 
 /** com.lemon.erp.modules.mes.model.Disposition（字典 qms_disposition） */
@@ -893,6 +913,7 @@ export const InspectionLevel = Object.freeze({
 
 /** com.lemon.erp.modules.mes.model.InspectionStatus */
 export const InspectionStatus = Object.freeze({
+  PENDING: 'PENDING', // 待检
   DRAFT: 'DRAFT', // 草稿
   CONFIRMED: 'CONFIRMED', // 已确认
 })
@@ -1109,6 +1130,7 @@ export const MesStatDimension = Object.freeze({
   OPERATOR_DAY: 'OPERATOR_DAY', // 人员 × 日期
   WORK_CENTER: 'WORK_CENTER', // 工作中心
   OPERATION: 'OPERATION', // 工序
+  SHIFT: 'SHIFT', // 班次
   PRODUCT: 'PRODUCT', // 产品
   CATEGORY: 'CATEGORY', // 产品分类
   DEPT: 'DEPT', // 车间
@@ -1146,6 +1168,13 @@ export const MoldStatus = Object.freeze({
   SCRAPPED: 'SCRAPPED',
 })
 
+/** com.lemon.erp.modules.mes.model.MrpBucket */
+export const MrpBucket = Object.freeze({
+  NONE: 'NONE', // 不分时段
+  DAY: 'DAY', // 按天
+  WEEK: 'WEEK', // 按周
+})
+
 /** com.lemon.erp.modules.mes.model.MrpResultStatus */
 export const MrpResultStatus = Object.freeze({
   NEW: 'NEW', // 待处理
@@ -1166,6 +1195,7 @@ export const NcrSource = Object.freeze({
 export const NcrStatus = Object.freeze({
   OPEN: 'OPEN', // 待评审
   APPROVING: 'APPROVING', // 审批中
+  SORTING: 'SORTING', // 待挑选
   DONE: 'DONE', // 已处置
   CANCELLED: 'CANCELLED', // 已取消
 })
@@ -1241,6 +1271,21 @@ export const NoticeStatus = Object.freeze({
 export const OffsetStatus = Object.freeze({
   DRAFT: 'DRAFT', // 待复核
   REVIEWED: 'REVIEWED', // 已复核
+})
+
+/** com.lemon.erp.modules.mes.model.OpOutsourceMove（字典 mes_op_outsource_move） */
+export const OpOutsourceMove = Object.freeze({
+  SEND: 'SEND', // 发出给加工商
+  RECEIVE: 'RECEIVE', // 从加工商收回
+})
+
+/** com.lemon.erp.modules.mes.model.OpOutsourceStatus（字典 mes_op_outsource_status） */
+export const OpOutsourceStatus = Object.freeze({
+  DRAFT: 'DRAFT', // 草稿
+  APPROVING: 'APPROVING', // 审批中
+  EXECUTING: 'EXECUTING', // 执行中
+  DONE: 'DONE', // 已完成
+  CLOSED: 'CLOSED', // 已关闭
 })
 
 /** com.lemon.erp.framework.log.OperType（字典 sys_oper_type） */
@@ -1470,6 +1515,7 @@ export const QcType = Object.freeze({
   IPQC: 'IPQC', // 过程检验
   FQC: 'FQC', // 成品检验
   FAI: 'FAI', // 首件检验
+  OQC: 'OQC', // 出货检验
 })
 
 /** com.lemon.erp.modules.mes.model.QualitySummaryBy */

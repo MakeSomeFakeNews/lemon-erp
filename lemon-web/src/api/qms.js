@@ -17,6 +17,8 @@ export const getNcr = (id) => request.get(`/qms/ncr/${id}`)
 export const addNcr = (data) => request.post('/qms/ncr', data)
 /** 评审处置，返回是否进入审批 */
 export const reviewNcr = (id, data) => request.post(`/qms/ncr/${id}/review`, data)
+/** 录入挑选结果：合格数量，其余退回待评审 */
+export const sortNcr = (id, goodQty, goodSerialNos) => request.post(`/qms/ncr/${id}/sort-result`, { goodQty, goodSerialNos })
 export const cancelNcr = (id) => request.post(`/qms/ncr/${id}/cancel`)
 export const deleteNcr = (id) => request.delete(`/qms/ncr/${id}`)
 
@@ -45,3 +47,6 @@ export const qualityPareto = (params) => request.get('/qms/analysis/pareto', { p
 export const supplierQuality = (params) => request.get('/qms/analysis/supplier', { params })
 export const spcItems = () => request.get('/qms/analysis/spc-items')
 export const spcChart = (params) => request.get('/qms/analysis/spc', { params })
+
+/** 批次追溯：{ materialId, batchNo } */
+export const traceBatch = (params) => request.get('/qms/trace', { params })

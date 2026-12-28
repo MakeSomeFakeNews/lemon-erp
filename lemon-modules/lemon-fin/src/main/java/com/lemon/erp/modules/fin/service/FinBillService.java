@@ -7,7 +7,6 @@ import com.lemon.erp.framework.data.SortParam;
 import com.lemon.erp.framework.data.Sorts;
 import com.lemon.erp.framework.security.PermissionService;
 import com.lemon.erp.modules.fin.model.AccountRole;
-import com.lemon.erp.modules.fin.model.FinConstants;
 import com.lemon.erp.modules.fin.model.SettleKind;
 import com.lemon.erp.modules.fin.model.BillKind;
 import com.lemon.erp.modules.fin.model.BillSource;
@@ -27,7 +26,8 @@ import com.lemon.erp.modules.fin.mapper.FinBillMapper;
 import com.lemon.erp.modules.fin.mapper.FinSettlementItemMapper;
 import com.lemon.erp.modules.fin.model.VoucherLine;
 import com.lemon.erp.modules.fin.model.VoucherSource;
-import com.lemon.erp.modules.fin.model.VoucherStatus;
+import com.lemon.erp.modules.mes.event.OpOutsourceAcceptedEvent;
+import com.lemon.erp.modules.mes.event.OpOutsourceRevokedEvent;
 import com.lemon.erp.modules.mes.event.SupplierClaimCancelledEvent;
 import com.lemon.erp.modules.mes.event.SupplierClaimConfirmedEvent;
 import com.lemon.erp.modules.mes.service.QmsClaimService;
@@ -264,7 +264,7 @@ public class FinBillService {
             throw new BizException("fin.error.hasSettledCannotCanceled", bill.getBillNo());
         }
         if (bill.getVoucherId() != null) {
-            if (voucherService.statusOf(bill.getVoucherId()) == VoucherStatus.POSTED) {
+            if (voucherService.isPostedEffective(bill.getVoucherId())) {
                 throw new BizException("fin.error.offsetVoucherPosted", bill.getBillNo());
             }
             voucherService.deleteOwned(bill.getVoucherId());
@@ -383,6 +383,23 @@ public class FinBillService {
     @EventListener
     public void onRebateUnsettled(RebateUnsettledEvent e) {
         deleteSourceBill(e.billId());
+    }
+
+    /**
+     * 工序委外收回合格：生成加工费应付单，与收回同一事务。凭证 借 生产成本、进项税额 / 贷 应付账款（小规模纳税人税额计入生产成本），
+     * 与工单成本中的委外加工费一致，成本结转凭证不再重复计入
+     */
+    @EventListener
+    public void onOpOutsourceAccepted(OpOutsourceAcceptedEvent e) {
+        createFromSource(BillKind.AP, e.supplierId(), BillSource.OP_OUTSOURCE, e.reportId(), e.orderNo(), e.date(), e.amount(), e.tax(),
+                e.remark(), null);
+    }
+
+    /** 撤销收回：删除加工费应付单，已核销或已生成凭证的报错，收回不能撤销 */
+    @EventListener
+    public void onOpOutsourceRevoked(OpOutsourceRevokedEvent e) {
+        billMapper.selectList(Wrappers.<FinBill>lambdaQuery().eq(FinBill::getSourceType, BillSource.OP_OUTSOURCE)
+                .eq(FinBill::getSourceId, e.reportId())).forEach(b -> deleteSourceBill(b.getId()));
     }
 
     /** 出入库确认后生成应收 / 应付单，与出入库在同一事务 */
@@ -654,7 +671,10 @@ public class FinBillService {
                     .withSupplier(bill.getPartnerId()));
             return lines;
         }
-        if (bill.getExpenseAccountId() != null) {
+        // 工序委外的加工费计入生产成本
+        Long expenseAccount = bill.getSourceType() == BillSource.OP_OUTSOURCE ? accountRules.accountId(AccountRole.PRODUCTION_COST)
+                : bill.getExpenseAccountId();
+        if (expenseAccount != null) {
             // 费用类应付（运费等）：借 费用科目、进项税额 / 贷 应付账款
             // 销售运费（月结的承运商应付）借 销售运费或代垫运费 / 贷 应付账款；
             // 采购退货运费：给供应商的红字应付 借 应付账款 / 贷 代垫运费，月结的承运商应付 借 代垫运费 / 贷 应付账款
@@ -663,11 +683,12 @@ public class FinBillService {
                     : bill.getSourceType() == BillSource.SALES_FREIGHT ? "销售运费 " + bill.getSourceNo() + " " + partner // i18n-ignore
                     : bill.getSourceType() == BillSource.PURCHASE_RETURN_FREIGHT ? "退货运费 " + bill.getSourceNo() + " " + partner // i18n-ignore
                     : bill.getSourceType() == BillSource.TRANSFER_FEE ? "调拨费用 " + bill.getSourceNo() + " " + partner // i18n-ignore
+                    : bill.getSourceType() == BillSource.OP_OUTSOURCE ? "工序委外加工费 " + bill.getSourceNo() + " " + partner // i18n-ignore
                     : bill.getSourceNo() + " " + partner;
             if (small) {
-                lines.add(VoucherLine.debit(summary, bill.getExpenseAccountId(), bill.getDeptId(), bill.getAmount()));
+                lines.add(VoucherLine.debit(summary, expenseAccount, bill.getDeptId(), bill.getAmount()));
             } else {
-                lines.add(VoucherLine.debit(summary, bill.getExpenseAccountId(), bill.getDeptId(), bill.getAmount().subtract(bill.getTaxAmount())));
+                lines.add(VoucherLine.debit(summary, expenseAccount, bill.getDeptId(), bill.getAmount().subtract(bill.getTaxAmount())));
                 lines.add(VoucherLine.debit(summary, accountRules.accountId(AccountRole.INPUT_VAT), null, bill.getTaxAmount()));
             }
             lines.add(VoucherLine.credit(summary, accountRules.accountId(AccountRole.PAYABLE), null, bill.getAmount())

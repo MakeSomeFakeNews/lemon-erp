@@ -315,6 +315,7 @@ export default {
     opHours: '工时 {n}',
     changeOp: '换工序',
     reportDate: '报工日期',
+    shift: '班次',
     goodQty: '合格数量',
     scrapQty: '报废数量',
     hours: '实际工时（小时）',

@@ -1,10 +1,47 @@
 /** Equipment & quality (mes.xxx): maintenance and repair, quality inspection, nonconformance; production reporting texts are in wms.report */
 export default {
   entry: {
+    check: 'Equipment Check',
+    task: 'My Tasks',
     equipment: 'Equipment',
     maintenance: 'Maintenance',
     inspection: 'Inspection',
     ncr: 'Nonconformance'
+  },
+  task: {
+    scanPh: 'Scan the traveler card, or enter work order, product or operation',
+    pending: 'Pending',
+    done: 'Completed',
+    remaining: 'Remaining {n} {unit}',
+    progress: 'Good {good}, scrap {scrap}, dispatched {qty}',
+    planDate: 'Planned {d}',
+    overdue: 'Overdue',
+    team: 'Team task',
+    noTaskOfWo: 'No task of this work order is assigned to you',
+    goReport: 'No task is assigned to you. Report on the work order directly?',
+    canReport: 'Reportable now {n}',
+    waiting: 'The previous operation is not finished; nothing can be reported yet',
+    reportTitle: 'Report'
+  },
+  check: {
+    scanPh: 'Scan the equipment label, or enter code / name',
+    pending: 'Unchecked',
+    done: 'Checked',
+    items: '{n} items',
+    required: 'To check today',
+    notRequired: 'Not required',
+    normal: 'Normal',
+    abnormal: 'Abnormal',
+    allNormal: 'Mark the rest normal',
+    atLeast: 'At least {v}',
+    atMost: 'At most {v}',
+    notePh: 'Describe the problem',
+    repair: '{n} abnormal: report for repair',
+    submit: 'Submit',
+    submitted: 'Check submitted',
+    fillItem: '"{name}" is not filled in',
+    value: 'Enter value',
+    title: 'Check'
   },
   common: {
     material: 'Material',
@@ -79,7 +116,11 @@ export default {
     scrapped: 'Equipment scrapped'
   },
   inspection: {
+    addDefect: 'Add defect',
+    defectQtyRequired: 'Please enter the quantity of each defect',
     draftOnly: 'Drafts only',
+    pending: 'To Inspect',
+    pendingOnly: 'To inspect only',
     searchPh: 'Inspection no., source no., material',
     add: 'New inspection',
     addTitle: 'New inspection',
@@ -89,6 +130,8 @@ export default {
     confirmed: 'Confirmed',
     type: 'Inspection type',
     receiptNo: 'Purchase receipt no.',
+    deliveryNo: 'Delivery Notice No.',
+    deliveryNoPh: 'Scan or enter delivery notice no.',
     receiptNoPh: 'Scan or enter receipt no. (optional)',
     woNoPh: 'Scan or enter work order no.',
     woNoOptional: 'Scan or enter work order no. (optional)',
@@ -110,7 +153,7 @@ export default {
     critical: 'Critical',
     spec: 'Spec',
     measuredPh: '{n} measured values, separated by spaces or commas',
-    measuredCount: '{n} entered',
+    measuredCount: '{n} / {total} entered',
     outOfSpec: '{n} out of spec',
     defectCount: 'Defectives',
     pass: 'Pass',
@@ -140,6 +183,7 @@ export default {
       all: 'All',
       OPEN: 'To review',
       APPROVING: 'Approving',
+      SORTING: 'Sorting',
       DONE: 'Disposed'
     },
     searchPh: 'Report no., material',
@@ -155,12 +199,17 @@ export default {
     responsibility: 'Responsibility',
     reviewOpinion: 'Review opinion',
     resultNote: 'Disposition result',
-    reworkWo: 'Rework order',
     inspection: 'Inspection',
     supplier: 'Supplier',
     createBy: 'Reported by',
     createTime: 'Reported at',
     created: 'Submitted',
-    reviewOnPc: 'Review and disposition are done on a computer under Quality - Nonconformance'
+    reviewOnPc: 'Review and enter sorting results on the web: Quality - Nonconformances'
+  },
+  photo: {
+    title: 'Photos ({n})',
+    take: 'Take photo',
+    uploading: 'Uploading {i}/{n}',
+    failed: '{n} photos failed to upload; please try again'
   }
 }

@@ -33,32 +33,52 @@ final class WoOpQty {
 
     /**
      * 按工序号填写各工序还可报工的数量（{@link MesWoOp#getReportableQty()}）：
-     * 上道工序（工序号小于本工序的最后一道）的累计合格数，第一道工序为工单数量，减本工序已报的合格和报废，不小于 0；
+     * 上道工序（工序号小于本工序的最后一道）的累计合格数，第一道工序为工单数量，减本工序已报的合格、报废和正在委外的数量，不小于 0；
      * 首件检验尚未合格（{@link MesWoOp#getFirstArticlePending()}）时累计不超过 1 件。与报工校验（{@code WoReportService.report}）一致
      */
     static void fillReportable(BigDecimal woQty, List<MesWoOp> ops) {
         List<MesWoOp> sorted = ops.stream()
                 .sorted(Comparator.comparing(MesWoOp::getSeq, Comparator.nullsLast(Comparator.naturalOrder()))).toList();
         for (MesWoOp op : sorted) {
-            MesWoOp prev = null;
-            for (MesWoOp o : sorted) {
-                // 工序号相同的取第一道（与报工校验的 Stream.max 一致）
-                if (o.getSeq() != null && op.getSeq() != null && o.getSeq() < op.getSeq()
-                        && (prev == null || o.getSeq() > prev.getSeq())) {
-                    prev = o;
-                }
-            }
-            BigDecimal cap = prev == null ? woQty : nz(prev.getGoodQty()).min(woQty);
+            BigDecimal cap = cap(woQty, op, sorted);
             if (Boolean.TRUE.equals(op.getFirstArticlePending())) {
                 cap = cap.min(BigDecimal.ONE);
             }
-            op.setReportableQty(cap.subtract(nz(op.getGoodQty())).subtract(nz(op.getScrapQty())).max(BigDecimal.ZERO));
+            op.setReportableQty(cap.subtract(nz(op.getGoodQty())).subtract(nz(op.getScrapQty()))
+                    .subtract(nz(op.getOutsourceOpenQty())).max(BigDecimal.ZERO));
         }
+    }
+
+    /** 工序最多可以做的数量（本厂报工 + 委外）：上道工序的累计合格数，第一道工序为工单数量；工序号相同的上道工序取第一道 */
+    static BigDecimal cap(BigDecimal woQty, MesWoOp op, Collection<MesWoOp> ops) {
+        MesWoOp prev = null;
+        for (MesWoOp o : ops) {
+            if (o.getSeq() != null && op.getSeq() != null && o.getSeq() < op.getSeq()
+                    && (prev == null || o.getSeq() > prev.getSeq())) {
+                prev = o;
+            }
+        }
+        return prev == null ? woQty : nz(prev.getGoodQty()).min(woQty);
+    }
+
+    /** 现在可以做的数量 = 最多可以做的 − 已报工 − 正在委外 */
+    static BigDecimal free(BigDecimal woQty, MesWoOp op, Collection<MesWoOp> ops) {
+        return cap(woQty, op, ops).subtract(nz(op.getGoodQty())).subtract(nz(op.getScrapQty())).subtract(nz(op.getOutsourceOpenQty()))
+                .max(BigDecimal.ZERO);
     }
 
     /** 工序未完成的数量，可能为负数（调用方按 ≤ 0 视为完成） */
     static BigDecimal left(BigDecimal woQty, MesWoOp op) {
         return woQty.subtract(nz(op.getUpstreamScrap())).subtract(nz(op.getGoodQty())).subtract(nz(op.getScrapQty()));
+    }
+
+    /** 委外工序：不占用工作中心产能 */
+    static boolean outsourced(MesWoOp op) {
+        return Integer.valueOf(1).equals(op.getOutsource());
+    }
+
+    static int outsourceDays(MesWoOp op) {
+        return op.getOutsourceDays() == null ? 0 : op.getOutsourceDays();
     }
 
     private static BigDecimal nz(BigDecimal v) {

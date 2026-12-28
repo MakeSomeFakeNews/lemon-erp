@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.mes.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.lemon.erp.common.base.BaseEntity;
@@ -45,4 +46,19 @@ public class MesWoMaterial extends BaseEntity {
 
     @TableField(exist = false)
     private Integer serialEnabled;
+
+    /** 1 倒冲：完工入库时自动扣料，不需要领料（序列号物料、返工工单为 0） */
+    @TableField(exist = false)
+    private Integer backflush;
+
+    @TableField(exist = false)
+    private Long backflushWarehouseId;
+
+    @TableField(exist = false)
+    private String backflushWarehouseName;
+
+    @JsonIgnore
+    public boolean isBackflushed() {
+        return Integer.valueOf(1).equals(backflush);
+    }
 }

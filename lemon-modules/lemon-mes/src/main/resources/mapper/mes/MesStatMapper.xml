@@ -10,15 +10,20 @@
         JOIN mes_wo_op op ON op.id = r.op_id
         JOIN wms_material p ON p.id = o.material_id
         LEFT JOIN mes_work_center w ON w.id = op.work_center_id
+        LEFT JOIN mes_shift sh ON sh.id = r.shift_id
         LEFT JOIN sys_user u ON u.id = r.operator_id
         LEFT JOIN sys_dept d ON d.id = u.dept_id
         WHERE r.report_date &gt;= #{q.begin} AND r.report_date &lt;= #{q.end}
         <if test="q.operatorId != null">AND r.operator_id = #{q.operatorId}</if>
+        <!-- 人员计件：不含工序委外收回 -->
+        <if test="q.ownOnly">AND r.outsource_log_id IS NULL</if>
         <if test="q.workCenterId != null">AND op.work_center_id = #{q.workCenterId}</if>
         <if test="q.noWorkCenter != null and q.noWorkCenter">AND op.work_center_id IS NULL</if>
         <if test="q.opName != null and q.opName != ''">AND op.name = #{q.opName}</if>
         <if test="q.productId != null">AND o.material_id = #{q.productId}</if>
         <if test="q.day != null">AND r.report_date = #{q.day}</if>
+        <if test="q.shiftId != null">AND r.shift_id = #{q.shiftId}</if>
+        <if test="q.noShift != null and q.noShift">AND r.shift_id IS NULL</if>
         <if test="q.keyword != null and q.keyword != ''">
             AND (p.code LIKE CONCAT('%', #{q.keyword}, '%') OR p.name LIKE CONCAT('%', #{q.keyword}, '%')
                  OR o.wo_no LIKE CONCAT('%', #{q.keyword}, '%'))
@@ -28,7 +33,7 @@
     <sql id="reportMeasures">
         COUNT(*) AS report_count, COUNT(DISTINCT r.wo_id) AS wo_count, COUNT(DISTINCT r.operator_id) AS operator_count,
         SUM(r.good_qty) AS good_qty, SUM(r.scrap_qty) AS scrap_qty, SUM(r.hours) AS hours,
-        SUM((r.good_qty + r.scrap_qty) * COALESCE(op.std_hours, 0)) AS std_hours, SUM(COALESCE(r.piece_wage, 0)) AS piece_wage
+        SUM(CASE WHEN r.outsource_log_id IS NULL THEN (r.good_qty + r.scrap_qty) * COALESCE(op.std_hours, 0) ELSE 0 END) AS std_hours, SUM(COALESCE(r.piece_wage, 0)) AS piece_wage
     </sql>
 
     <select id="selectReportSummary" resultType="com.lemon.erp.modules.mes.dto.MesStatViews$ReportRow">
@@ -46,6 +51,9 @@
             </when>
             <when test="dim.name() == 'WORK_CENTER'">
                 op.work_center_id, MAX(w.name) AS work_center_name,
+            </when>
+            <when test="dim.name() == 'SHIFT'">
+                op.work_center_id, MAX(w.name) AS work_center_name, r.shift_id, MAX(sh.name) AS shift_name,
             </when>
             <when test="dim.name() == 'OPERATION'">
                 op.work_center_id, MAX(w.name) AS work_center_name, op.name AS op_name,
@@ -68,6 +76,7 @@
             <when test="dim.name() == 'OPERATOR_OP'">r.operator_id, op.work_center_id, op.name</when>
             <when test="dim.name() == 'OPERATOR_DAY'">r.operator_id, r.report_date</when>
             <when test="dim.name() == 'WORK_CENTER'">op.work_center_id</when>
+            <when test="dim.name() == 'SHIFT'">op.work_center_id, r.shift_id</when>
             <when test="dim.name() == 'OPERATION'">op.work_center_id, op.name</when>
             <when test="dim.name() == 'PRODUCT'">o.material_id</when>
             <when test="dim.name() == 'DAY'">r.report_date</when>
@@ -77,6 +86,7 @@
         <choose>
             <when test="dim.name() == 'OPERATOR_DAY'">operator_name, r.operator_id, day</when>
             <when test="dim.name() == 'DAY'">day</when>
+            <when test="dim.name() == 'SHIFT'">work_center_name, op.work_center_id, MIN(sh.sort), r.shift_id</when>
             <when test="dim.name() == 'MONTH'">period</when>
             <when test="dim.name() == 'OPERATOR' or dim.name() == 'OPERATOR_OP'">piece_wage DESC, good_qty DESC</when>
             <otherwise>good_qty DESC</otherwise>
@@ -91,22 +101,27 @@
 
     <select id="selectReportDetail" resultType="com.lemon.erp.modules.mes.dto.MesStatViews$ReportDetail">
         SELECT r.id, r.report_date, r.wo_id, o.wo_no, p.code AS product_code, p.name AS product_name, p.unit,
-               op.seq AS op_seq, op.name AS op_name, w.name AS work_center_name, u.nickname AS operator_name,
+               op.seq AS op_seq, op.name AS op_name, w.name AS work_center_name, u.nickname AS operator_name, sh.name AS shift_name,
                r.good_qty, r.scrap_qty, r.hours, op.piece_rate, r.piece_wage, eq.name AS equipment_name, r.remark
         FROM mes_report r
         JOIN mes_work_order o ON o.id = r.wo_id
         JOIN mes_wo_op op ON op.id = r.op_id
         JOIN wms_material p ON p.id = o.material_id
         LEFT JOIN mes_work_center w ON w.id = op.work_center_id
+        LEFT JOIN mes_shift sh ON sh.id = r.shift_id
         LEFT JOIN sys_user u ON u.id = r.operator_id
         LEFT JOIN mes_equipment eq ON eq.id = r.equipment_id
         WHERE r.report_date &gt;= #{q.begin} AND r.report_date &lt;= #{q.end}
         <if test="q.operatorId != null">AND r.operator_id = #{q.operatorId}</if>
+        <!-- 人员计件：不含工序委外收回 -->
+        <if test="q.ownOnly">AND r.outsource_log_id IS NULL</if>
         <if test="q.workCenterId != null">AND op.work_center_id = #{q.workCenterId}</if>
         <if test="q.noWorkCenter != null and q.noWorkCenter">AND op.work_center_id IS NULL</if>
         <if test="q.opName != null and q.opName != ''">AND op.name = #{q.opName}</if>
         <if test="q.productId != null">AND o.material_id = #{q.productId}</if>
         <if test="q.day != null">AND r.report_date = #{q.day}</if>
+        <if test="q.shiftId != null">AND r.shift_id = #{q.shiftId}</if>
+        <if test="q.noShift != null and q.noShift">AND r.shift_id IS NULL</if>
         <if test="q.keyword != null and q.keyword != ''">
             AND (p.code LIKE CONCAT('%', #{q.keyword}, '%') OR p.name LIKE CONCAT('%', #{q.keyword}, '%')
                  OR o.wo_no LIKE CONCAT('%', #{q.keyword}, '%'))
@@ -191,6 +206,7 @@
                COUNT(DISTINCT x.wo_id) AS wo_count,
                SUM(CASE WHEN x.kind = 'FINISH'
                         THEN COALESCE(x.material_cost, 0) + COALESCE(x.labor_cost, 0) + COALESCE(x.overhead_cost, 0)
+                             + COALESCE(x.outsource_cost, 0)
                         ELSE 0 END) AS finish_cost
         FROM mes_wo_doc x
         JOIN mes_work_order o ON o.id = x.wo_id

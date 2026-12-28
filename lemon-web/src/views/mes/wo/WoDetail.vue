@@ -9,6 +9,7 @@
     <template #extra>
       <a-space>
         <a-button v-if="detail" size="small" @click="print"><template #icon><PrinterOutlined /></template>{{ $t('common.action.print') }}</a-button>
+        <a-button v-if="detail?.ops?.length" size="small" @click="printFlowCard(detail)"><template #icon><QrcodeOutlined /></template>{{ $t('mes.flowCard.title') }}</a-button>
         <DictTag v-if="detail?.woType === WorkOrderType.REWORK" type="mes_wo_type" :value="detail.woType" />
         <DictTag v-if="detail" type="mes_wo_status" :value="detail.status" />
       </a-space>
@@ -49,7 +50,7 @@
             <WoDocsTab :docs="docs" />
           </a-tab-pane>
           <a-tab-pane key="reports" :tab="$t('mes.wo.tab.reports')">
-            <WoReportsTab :reports="reports" />
+            <WoReportsTab :detail="detail" :reports="reports" @revoked="refreshDetail" />
           </a-tab-pane>
           <a-tab-pane key="attachment" :tab="$t('mes.wo.tab.attachment')">
             <AttachmentPanel biz-type="mes_wo" :biz-id="detail.id" :editable="userStore.hasPerm('mes:wo:edit')" />
@@ -75,7 +76,8 @@
 <script setup>
 import SubPage from '@/components/SubPage.vue'
 import { computed, ref } from 'vue'
-import { PrinterOutlined } from '@ant-design/icons-vue'
+import { useRouter } from 'vue-router'
+import { PrinterOutlined, QrcodeOutlined } from '@ant-design/icons-vue'
 import { useI18n } from 'vue-i18n'
 import DictTag from '@/components/DictTag.vue'
 import AttachmentPanel from '@/components/AttachmentPanel.vue'
@@ -89,6 +91,7 @@ import { formatQty } from '@/components/wms/wms'
 import { money } from '@/utils/number'
 import { materialColumns as printMaterialColumns, printDocs } from '@/utils/print'
 import { printLabel } from '@/utils/printTemplates'
+import { printFlowCard } from './flowCard'
 import WoDocsTab from './WoDocsTab.vue'
 import WoMaterialsTab from './WoMaterialsTab.vue'
 import WoOpsTab from './WoOpsTab.vue'
@@ -106,6 +109,7 @@ import { WoDocKind, WorkOrderStatus, WorkOrderType } from '@/constants/enums'
  */
 const emit = defineEmits(['changed', 'release', 'rework'])
 const userStore = useUserStore()
+const router = useRouter()
 const { t } = useI18n()
 
 const detailOpen = ref(false)
@@ -225,6 +229,7 @@ const actions = computed(() => {
         danger: true,
         run: () => confirmClose(d)
       })
+    if (userStore.hasPerm('mes:dispatch:edit') && d.ops?.length) list.push({ key: 'dispatch', label: t('mes.dispatch.dispatch'), run: () => router.push({ path: '/mes/dispatch', query: { keyword: d.woNo } }) })
     if (can('issue')) {
       list.push({ key: 'return', label: t('mes.woDocForm.kind.return'), run: () => openDoc('return') })
       list.push({ key: 'issue', label: t('mes.woDocForm.kind.issue'), run: () => openDoc('issue') })

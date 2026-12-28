@@ -28,6 +28,9 @@ public class FinWoCost extends BaseEntity {
 
     private BigDecimal overheadCost;
 
+    /** 工序委外加工费 */
+    private BigDecimal outsourceCost;
+
     private BigDecimal hours;
 
     private BigDecimal finishedQty;

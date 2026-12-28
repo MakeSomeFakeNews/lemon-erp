@@ -573,5 +573,24 @@ export default {
       onTime: 'On-time Rate',
       satisfaction: 'Avg. Satisfaction'
     }
+  },
+  ticketQuality: {
+    title: 'Quality',
+    toNcr: 'Create NCR',
+    toCapa: 'Start 8D',
+    empty: 'Turn product quality issues into a nonconformance report or an 8D; progress is shown here',
+    batchNo: 'Batch No.',
+    woNo: 'Work Order No.',
+    woNoExtra: 'Required for rework',
+    defectType: 'Defect Type',
+    capaTitle: 'Problem Title',
+    owner: 'Owner',
+    dueDate: 'Due Date',
+    no: 'No.',
+    content: 'Content',
+    progress: 'Progress',
+    capaProgress: '{n}/8 steps · {owner} · due {due}',
+    ncrRequired: 'Please enter the product, quantity and problem description',
+    capaRequired: 'Please enter the problem title, owner and due date'
   }
 }

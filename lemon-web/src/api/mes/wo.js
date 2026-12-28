@@ -11,6 +11,8 @@ export const closeWo = (id) => request.post(`/mes/wo/${id}/close`)
 export const getWoCloseCost = (id) => request.get(`/mes/wo/${id}/close-cost`)
 export const deleteWo = (ids) => request.delete(`/mes/wo/${[].concat(ids).join(',')}`)
 export const reportWo = (id, data) => request.post(`/mes/wo/${id}/report`, data)
+/** 撤销报工（报错时使用） */
+export const revokeReport = (id, reportId) => request.delete(`/mes/wo/${id}/report/${reportId}`)
 export const pageReport = (params) => request.get('/mes/wo/reports', { params })
 /** 改量：{ qty }，不少于已完工 / 已报工数量 */
 export const changeWoQty = (id, qty) => request.put(`/mes/wo/${id}/qty`, { qty })
@@ -23,6 +25,8 @@ export const addWoDoc = (id, kind, data) => request.post(`/mes/wo/${id}/${kind}`
 export const pageWoDoc = (params) => request.get('/mes/wo/docs', { params })
 /** 完工入库的领料校验：按净领料计算的可完工齐套数量和校验方式 */
 export const getWoFinishCheck = (id) => request.get(`/mes/wo/${id}/finish-check`)
+/** 完工 qty 时自动扣料（倒冲）的预览 */
+export const getWoBackflush = (id, qty) => request.get(`/mes/wo/${id}/backflush`, { params: { qty } })
 export const getWoDoc = (docId) => request.get(`/mes/wo/docs/${docId}`)
 
 /** 补料申请 */
