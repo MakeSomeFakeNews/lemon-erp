@@ -65,6 +65,9 @@ export default {
   163: 'Quality Inspection', // 质量检验
   164: 'Equipment Ledger', // 设备台账
   165: 'Equipment Maintenance', // 设备维护
+  484: 'Equipment Check', // 设备点检
+  4840: 'Submit Checks', // 点检录入
+  4841: 'Set Up Check Items', // 点检项目设置
   166: 'BOM', // 物料清单
   167: 'Work Centers', // 工作中心
   169: 'Kitting Analysis', // 齐套分析

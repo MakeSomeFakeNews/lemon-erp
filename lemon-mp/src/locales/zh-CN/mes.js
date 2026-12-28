@@ -1,6 +1,7 @@
 /** 设备与质量（mes.xxx）：设备保养维修、质量检验、不合格品登记；报工的文字在 wms.report */
 export default {
   entry: {
+    check: '设备点检',
     task: '我的任务',
     equipment: '设备',
     maintenance: '保养维修',
@@ -21,6 +22,26 @@ export default {
     canReport: '现在可报 {n}',
     waiting: '上道工序还没有完成，暂时不能报工',
     reportTitle: '报工'
+  },
+  check: {
+    scanPh: '扫描设备标签，或输入编码、名称',
+    pending: '未点检',
+    done: '已点检',
+    items: '{n} 项',
+    required: '今天需点检',
+    notRequired: '不需点检',
+    normal: '正常',
+    abnormal: '异常',
+    allNormal: '其余全部正常',
+    atLeast: '不低于 {v}',
+    atMost: '不高于 {v}',
+    notePh: '说明异常情况',
+    repair: '异常 {n} 项，提交后报修',
+    submit: '提交点检',
+    submitted: '点检已提交',
+    fillItem: '「{name}」还没有填写',
+    value: '填写数值',
+    title: '点检'
   },
   common: {
     material: '物料',

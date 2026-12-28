@@ -1,6 +1,7 @@
 /** Equipment & quality (mes.xxx): maintenance and repair, quality inspection, nonconformance; production reporting texts are in wms.report */
 export default {
   entry: {
+    check: 'Equipment Check',
     task: 'My Tasks',
     equipment: 'Equipment',
     maintenance: 'Maintenance',
@@ -21,6 +22,26 @@ export default {
     canReport: 'Reportable now {n}',
     waiting: 'The previous operation is not finished; nothing can be reported yet',
     reportTitle: 'Report'
+  },
+  check: {
+    scanPh: 'Scan the equipment label, or enter code / name',
+    pending: 'Unchecked',
+    done: 'Checked',
+    items: '{n} items',
+    required: 'To check today',
+    notRequired: 'Not required',
+    normal: 'Normal',
+    abnormal: 'Abnormal',
+    allNormal: 'Mark the rest normal',
+    atLeast: 'At least {v}',
+    atMost: 'At most {v}',
+    notePh: 'Describe the problem',
+    repair: '{n} abnormal: report for repair',
+    submit: 'Submit',
+    submitted: 'Check submitted',
+    fillItem: '"{name}" is not filled in',
+    value: 'Enter value',
+    title: 'Check'
   },
   common: {
     material: 'Material',

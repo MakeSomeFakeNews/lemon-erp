@@ -20,6 +20,16 @@ export default [
     links: ['/mes/equipment']
   },
   {
+    // 设备点检：扫设备标签逐项填写，异常可直接报修
+    key: 'mes-equipment-check',
+    group: 'quality',
+    title: 'mes.entry.check',
+    color: '#13c2c2',
+    url: '/pkg-mes/check/index',
+    perm: 'mes:eqCheck:add',
+    links: ['/mes/equipment-check']
+  },
+  {
     key: 'mes-maintenance',
     group: 'quality',
     title: 'mes.entry.maintenance',

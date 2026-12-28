@@ -24,6 +24,12 @@ export const moldsOfWo = (woId) => get(`/mes/mold/by-wo/${woId}`)
 /** 设备台账：{ current, size, keyword, status, dueDays } */
 export const pageEquipment = (params) => get('/mes/equipment', params)
 export const getEquipment = (id) => get(`/mes/equipment/${id}`)
+/** 今天的点检情况：{ keyword } */
+export const todayChecks = (params) => get('/mes/equipment-check/today', params)
+/** 点检表单：{ equipmentId } 或 { code }（扫描的设备编码） */
+export const checkForm = (params) => get('/mes/equipment-check/form', params)
+/** 提交点检：{ equipmentId, remark, repair, items: [{ itemId, abnormal, value, remark }] }，返回记录 ID */
+export const submitCheck = (data) => post('/mes/equipment-check', data)
 /** 维修 / 保养单：{ current, size, equipmentId, type, status, keyword } */
 export const pageMaintenance = (params) => get('/mes/maintenance', params)
 /** 新建维修 / 保养单：{ equipmentId, type, content, planDate, handler }，返回 ID */

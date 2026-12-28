@@ -30,15 +30,23 @@ public class MesTodoProvider implements TodoProvider {
 
     private final MesTodoMapper todoMapper;
     private final PermissionService permissionService;
+    private final MesEquipmentCheckService checkService;
 
     @Override
     public List<TodoItem> todos(Long userId) {
+        List<TodoItem> items = new ArrayList<>();
+        if (permissionService.hasPerm("mes:eqCheck:add")) {
+            // 按工作日历判断当天是否需要点检，不在 SQL 中统计
+            int unchecked = checkService.unchecked().size();
+            if (unchecked > 0) {
+                items.add(new TodoItem("mes", "mes.label.equipmentUnchecked", unchecked, "/mes/equipment-check", "warning"));
+            }
+        }
         if (DEFS.stream().noneMatch(d -> permissionService.hasPerm(d.perm()))) {
-            return List.of();
+            return items;
         }
         LocalDate today = LocalDate.now();
         Map<String, Object> counts = todoMapper.selectCounts(userId, today, today.plusDays(1), today.plusDays(15), today.plusDays(30));
-        List<TodoItem> items = new ArrayList<>();
         for (Def d : DEFS) {
             Object v = counts == null ? null : counts.get(d.key());
             long count = v == null ? 0 : ((Number) v).longValue();

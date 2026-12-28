@@ -165,6 +165,9 @@ DROP TABLE IF EXISTS mes_mold_product;
 DROP TABLE IF EXISTS mes_mold;
 DROP TABLE IF EXISTS mes_equipment_stop;
 DROP TABLE IF EXISTS mes_maintenance;
+DROP TABLE IF EXISTS mes_check_item;
+DROP TABLE IF EXISTS mes_equipment_check;
+DROP TABLE IF EXISTS mes_equipment_check_item;
 DROP TABLE IF EXISTS mes_equipment;
 DROP TABLE IF EXISTS mes_inspection;
 DROP TABLE IF EXISTS mes_wo_doc_item;
@@ -2915,6 +2918,60 @@ CREATE TABLE mes_maintenance (
     UNIQUE KEY uk_maintenance_no (order_no, tenant_id),
     KEY idx_maintenance_equipment (equipment_id, id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '设备维修 / 保养单';
+
+-- 设备点检：点检项目、点检记录、逐项结果
+CREATE TABLE mes_check_item (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
+    equipment_id BIGINT NOT NULL COMMENT '设备',
+    seq INT NOT NULL COMMENT '序号',
+    name VARCHAR(64) NOT NULL COMMENT '点检项目',
+    method VARCHAR(16) NOT NULL COMMENT '检查方式 JUDGE判断 NUMBER数值',
+    standard VARCHAR(255) DEFAULT NULL COMMENT '判断标准',
+    lower_limit DECIMAL(18, 4) DEFAULT NULL COMMENT '下限',
+    upper_limit DECIMAL(18, 4) DEFAULT NULL COMMENT '上限',
+    unit VARCHAR(16) DEFAULT NULL COMMENT '单位',
+    create_time DATETIME DEFAULT NULL COMMENT '创建时间',
+    update_time DATETIME DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_check_item_equipment (equipment_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '设备点检项目';
+
+CREATE TABLE mes_equipment_check (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
+    equipment_id BIGINT NOT NULL COMMENT '设备',
+    check_date DATE NOT NULL COMMENT '点检日期',
+    result VARCHAR(16) NOT NULL COMMENT '结果(字典 mes_check_result) NORMAL正常 ABNORMAL异常',
+    remark VARCHAR(255) DEFAULT NULL COMMENT '备注',
+    maintenance_id BIGINT DEFAULT NULL COMMENT '异常报修的维修单',
+    create_by BIGINT DEFAULT NULL COMMENT '点检人',
+    create_time DATETIME DEFAULT NULL COMMENT '创建时间',
+    update_time DATETIME DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_equipment_check_date (check_date, equipment_id),
+    KEY idx_equipment_check_equipment (equipment_id, check_date)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '设备点检记录';
+
+CREATE TABLE mes_equipment_check_item (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
+    check_id BIGINT NOT NULL COMMENT '点检记录',
+    seq INT NOT NULL COMMENT '序号',
+    name VARCHAR(64) NOT NULL COMMENT '点检项目',
+    method VARCHAR(16) NOT NULL COMMENT '检查方式 JUDGE判断 NUMBER数值',
+    standard VARCHAR(255) DEFAULT NULL COMMENT '判断标准',
+    lower_limit DECIMAL(18, 4) DEFAULT NULL COMMENT '下限',
+    upper_limit DECIMAL(18, 4) DEFAULT NULL COMMENT '上限',
+    unit VARCHAR(16) DEFAULT NULL COMMENT '单位',
+    check_value DECIMAL(18, 4) DEFAULT NULL COMMENT '数值项目填写的数值',
+    result VARCHAR(16) NOT NULL COMMENT '结果 NORMAL正常 ABNORMAL异常',
+    remark VARCHAR(255) DEFAULT NULL COMMENT '异常说明',
+    create_time DATETIME DEFAULT NULL COMMENT '创建时间',
+    update_time DATETIME DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_equipment_check_item_check (check_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '设备点检逐项结果';
 
 -- 设备停机：手工登记或维护单完成时自动记录；计划停机（保养、无生产计划）从计划时间中扣除，其余计入可用率损失
 CREATE TABLE mes_equipment_stop (
@@ -8698,3 +8755,15 @@ INSERT INTO sys_role_menu (role_id, menu_id) VALUES
 -- 出货检验
 INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, builtin, create_time, update_time) VALUES
 ('mes_qc_type', '出货检验', 'OQC', 'geekblue', 5, 1, 1, NOW(), NOW());
+-- 设备点检：结果字典，菜单（车间主管设置和点检，生产计划员、总经理、普通用户查看）
+INSERT INTO sys_dict_type (id, name, type, kind, status, remark, create_time, update_time) VALUES
+(236, '点检结果', 'mes_check_result', 'SYSTEM', 1, '设备点检的结果', NOW(), NOW());
+INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, builtin, create_time, update_time) VALUES
+('mes_check_result', '正常', 'NORMAL', 'green', 1, 1, 1, NOW(), NOW()),
+('mes_check_result', '异常', 'ABNORMAL', 'red', 2, 1, 1, NOW(), NOW());
+INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
+(484, 923, '设备点检', 'C', 'equipment-check', 'mes/equipmentCheck/index', 'mes:eqCheck:list', 'FileDoneOutlined', 6, 1, 1, NOW(), NOW()),
+(4840, 484, '点检录入', 'F', NULL, NULL, 'mes:eqCheck:add', NULL, 1, 1, 1, NOW(), NOW()),
+(4841, 484, '点检项目设置', 'F', NULL, NULL, 'mes:eqCheck:setup', NULL, 2, 1, 1, NOW(), NOW());
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES
+(2, 484), (3, 484), (7, 484), (8, 484), (8, 4840), (8, 4841);

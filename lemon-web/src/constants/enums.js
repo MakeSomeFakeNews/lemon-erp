@@ -499,6 +499,18 @@ export const CheckLevel = Object.freeze({
   ERROR: 'ERROR', // 错误
 })
 
+/** com.lemon.erp.modules.mes.model.CheckMethod */
+export const CheckMethod = Object.freeze({
+  JUDGE: 'JUDGE', // 判断正常 / 异常
+  NUMBER: 'NUMBER', // 填写数值
+})
+
+/** com.lemon.erp.modules.mes.model.CheckResult（字典 mes_check_result） */
+export const CheckResult = Object.freeze({
+  NORMAL: 'NORMAL', // 正常
+  ABNORMAL: 'ABNORMAL', // 异常
+})
+
 /** com.lemon.erp.modules.mes.model.ClaimStatus（字典 qms_claim_status） */
 export const ClaimStatus = Object.freeze({
   DRAFT: 'DRAFT', // 待确认

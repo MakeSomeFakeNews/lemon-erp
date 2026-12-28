@@ -291,6 +291,11 @@ export default {
     'MATERIAL': 'Incoming Material Defect', // 来料不良
     'OTHER': 'Other', // 其他
   },
+  // 点检结果
+  mes_check_result: {
+    'NORMAL': 'Normal', // 正常
+    'ABNORMAL': 'Abnormal', // 异常
+  },
   // 设备状态
   mes_equipment_status: {
     'RUNNING': 'Running', // 运行

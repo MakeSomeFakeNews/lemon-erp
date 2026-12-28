@@ -20,6 +20,15 @@ export default {
       sampleZone: 'A 区',
       sampleWarehouse: '深圳成品仓'
     },
+    equipment: {
+      name: '设备标签',
+      fieldName: '设备名称',
+      fieldCode: '设备编码',
+      fieldModel: '型号',
+      fieldLocation: '安装位置',
+      sampleName: '冲床',
+      sampleLocation: '冲压车间'
+    },
     box: {
       name: '箱标签',
       fieldBoxNo: '箱号',

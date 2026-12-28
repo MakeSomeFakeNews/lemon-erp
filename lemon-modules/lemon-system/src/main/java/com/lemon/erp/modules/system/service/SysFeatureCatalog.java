@@ -119,7 +119,7 @@ final class SysFeatureCatalog {
             f(Key.PRODUCTION, "system.label.production", "system.label.productionQuality", "system.label.productionPlanningMrpCapacitySchedulingWork",
                     List.of(921L, 922L, 970L, 166L, 167L), Key.INVENTORY, Key.PURCHASE),
             f(Key.ENGINEERING, "system.label.engineering", "system.label.productionQuality", "system.label.engineeringChangesTechnicalDocuments", List.of(305L, 306L), Key.PRODUCTION),
-            f(Key.EQUIPMENT, "system.label.equipment", "system.label.productionQuality", "system.label.equipmentLedgerMaintenanceOeeMoldsTooling", List.of(164L, 165L, 310L, 311L), Key.PRODUCTION),
+            f(Key.EQUIPMENT, "system.label.equipment", "system.label.productionQuality", "system.label.equipmentLedgerMaintenanceOeeMoldsTooling", List.of(164L, 165L, 310L, 311L, 484L), Key.PRODUCTION),
             f(Key.QUALITY, "system.label.quality", "system.label.productionQuality", "system.label.inspectionPlansInspectionsNonconformanceHandlingCapa", List.of(12L), Key.INVENTORY),
             // 财务
             f(Key.GL, "system.label.generalLedger", "system.label.finance", "system.label.vouchersLedgersFinancialStatementsPeriodClose", List.of(931L, 936L)),

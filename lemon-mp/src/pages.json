@@ -97,6 +97,8 @@
         { "path": "task/index", "style": { "navigationBarTitleText": "我的任务", "enablePullDownRefresh": true } },
         { "path": "task/report", "style": { "navigationBarTitleText": "报工" } },
         { "path": "equipment/index", "style": { "navigationBarTitleText": "设备", "enablePullDownRefresh": true } },
+        { "path": "check/index", "style": { "navigationBarTitleText": "设备点检", "enablePullDownRefresh": true } },
+        { "path": "check/form", "style": { "navigationBarTitleText": "点检" } },
         { "path": "equipment/detail", "style": { "navigationBarTitleText": "设备详情" } },
         { "path": "maintenance/index", "style": { "navigationBarTitleText": "保养维修", "enablePullDownRefresh": true } },
         { "path": "maintenance/detail", "style": { "navigationBarTitleText": "维护单" } },
