@@ -9,8 +9,4 @@
         </foreach>
     </insert>
 
-    <delete id="deleteOrphans">
-        DELETE FROM sys_dict_data WHERE dict_type NOT IN (SELECT type FROM sys_dict_type)
-    </delete>
-
 </mapper>

@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.system.service;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.common.enums.EnableStatus;
 import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.framework.cache.CacheService;
@@ -11,11 +12,13 @@ import com.lemon.erp.modules.system.dto.MiniappLoginResult.MiniappTenant;
 import com.lemon.erp.modules.system.entity.SysMiniappUser;
 import com.lemon.erp.modules.system.entity.SysTenant;
 import com.lemon.erp.modules.system.entity.SysUser;
+import com.lemon.erp.modules.system.mapper.SysMiniappUserMapper;
 import com.lemon.erp.modules.system.mapper.SysTenantMapper;
 import com.lemon.erp.modules.system.mapper.SysUserMapper;
 import com.lemon.erp.modules.system.miniapp.WeChatMiniClient;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -38,7 +41,7 @@ public class SysMiniappAuthService {
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final WeChatMiniClient client;
-    private final SysMiniappBindings bindings;
+    private final SysMiniappUserMapper miniappUserMapper;
     private final SysUserMapper userMapper;
     private final SysTenantMapper tenantMapper;
     private final SysTenantLookup tenantLookup;
@@ -72,27 +75,31 @@ public class SysMiniappAuthService {
         return issue(c);
     }
 
-    /**
-     * 账号密码登录，成功后绑定当前微信（替换该微信在本租户的绑定、该用户之前绑定的微信）
-     */
+    /** 账号密码登录，成功后绑定当前微信（替换该微信在本租户的绑定、该用户之前绑定的微信） */
+    @Transactional
     public MiniappLoginResult bind(MiniappBindRequest req) {
         String openid = requireOpenid(req.key());
         SysUser user = authService.authenticate(req.toLogin());
         // 门户账号、停用账号在这里报错，不会绑定
         MiniappLoginResult result = MiniappLoginResult.of(authService.loginAs(user, LOGIN_LABEL));
-        bindings.bind(user.getId(), openid);
+        miniappUserMapper.delete(Wrappers.<SysMiniappUser>lambdaQuery()
+                .and(w -> w.eq(SysMiniappUser::getOpenid, openid).or().eq(SysMiniappUser::getUserId, user.getId())));
+        SysMiniappUser binding = new SysMiniappUser();
+        binding.setUserId(user.getId());
+        binding.setOpenid(openid);
+        miniappUserMapper.insert(binding);
         cache.delete(SESSION_KEY + req.key());
         return result;
     }
 
     /** 当前用户解除微信绑定（小程序中退出时可选） */
     public void unbindMine() {
-        bindings.unbind(List.of(SecurityUtils.getUserId()));
+        miniappUserMapper.delete(Wrappers.<SysMiniappUser>lambdaQuery().eq(SysMiniappUser::getUserId, SecurityUtils.getUserId()));
     }
 
     private List<Candidate> candidates(String openid) {
         List<Candidate> list = new ArrayList<>();
-        for (SysMiniappUser b : bindings.findByOpenid(openid)) {
+        for (SysMiniappUser b : miniappUserMapper.selectByOpenid(openid)) {
             if (!TenantContext.callAs(TenantContext.PLATFORM_TENANT_ID, () -> tenantLookup.isActive(b.getTenantId()))) {
                 continue;
             }

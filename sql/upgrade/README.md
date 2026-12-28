@@ -60,7 +60,6 @@
 | `20261224_project_tax.sql` | 项目税率取消固定的 6% 默认值，已有项目保留原值（#200）。[PostgreSQL 脚本](postgresql/20261224_project_tax.sql) |
 | `20261224_material_stock.sql` | 增加独立库存属性，原有物料保持库存型（#202）。[PostgreSQL 脚本](postgresql/20261224_material_stock.sql) |
 | `20261226_sku_inherit.sql` | 已生成的多规格 SKU 补上款式的品牌、产品类型、单位重量和体积，只填空值（#206）。[PostgreSQL 脚本](postgresql/20261226_sku_inherit.sql) |
-| `20261227_tenant_database.sql` | 租户独立数据库：`sys_tenant` 增加 `isolation`（已有租户为共享数据库），新建连接信息表 `sys_tenant_database`。[PostgreSQL 脚本](postgresql/20261227_tenant_database.sql) |
 
 之后的变更按 `YYYYMMDD_名称.sql`（变更当天的日期）新增，并在上表中登记。
 
@@ -81,16 +80,6 @@ docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" lemon_
 4. 在「系统监控 → 缓存监控」中清空「用户权限」「字典数据」「系统参数」缓存（或删除 Redis 中 `login:perms:*`、`dict:*` 开头的键和 `settings:all`），使新的菜单、权限、字典立即生效。
 
 Flowable 的 `ACT_*` 表不需要处理，后端启动时自动升级。
-
-### 使用独立数据库的租户
-
-开通过独立数据库的租户时，第 2 步的脚本要在平台库和每个租户库中各执行一次（先平台库），全部完成后再启动新版本；备份也要包含租户库。用下面的语句列出租户库（`host` 为空表示与平台库在同一台服务器）：
-
-```sql
-SELECT t.id, t.name, d.host, d.port, d.db_name FROM sys_tenant_database d JOIN sys_tenant t ON t.id = d.id;
-```
-
-菜单、系统字典等平台数据在启动时自动从平台库同步到租户库。
 
 ## 编写约定
 

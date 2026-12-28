@@ -17,5 +17,5 @@ export const setCurrentStorage = (id) => request.put(`/system/storage/${id}/curr
 export const useLocalStorage = () => request.put('/system/storage/local')
 /** 本地磁盘中待迁移的文件：{ attachments, images, current } */
 export const migrationSummary = () => request.get('/system/storage/migration')
-/** 迁移一批本地文件：{ databaseTenantId, attachmentAfter, imageAfter } → { migrated, missing, databaseTenantId, attachmentAfter, imageAfter, done } */
+/** 迁移一批本地文件：{ attachmentAfter, imageAfter } → { migrated, missing, attachmentAfter, imageAfter, done } */
 export const migrateStorage = (cursor) => request.post('/system/storage/migration', cursor, { timeout: 300000 })

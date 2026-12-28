@@ -1,7 +1,5 @@
 package com.lemon.erp.framework.data;
 
-import com.lemon.erp.framework.tenant.TenantContext;
-import com.lemon.erp.framework.tenant.database.TenantDataSources;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -21,23 +19,17 @@ import java.util.List;
 public class SearchKeyBackfill {
 
     private final List<SearchKeyTable<?>> tables;
-    private final TenantDataSources tenantDataSources;
 
     @EventListener(ApplicationReadyEvent.class)
     public void onReady() {
-        // 平台库中的全部租户，以及各个独立数据库的租户
-        tenantDataSources.forEachDatabase(this::backfill);
-    }
-
-    private void backfill() {
         for (SearchKeyTable<?> table : tables) {
             try {
                 int count = table.backfill();
                 if (count > 0) {
-                    log.info("Backfilled search_key of {} rows in {} (database of tenant {})", count, table.name(), TenantContext.get());
+                    log.info("Backfilled search_key of {} rows in {}", count, table.name());
                 }
             } catch (RuntimeException e) {
-                log.warn("Failed to backfill search_key in {} (database of tenant {})", table.name(), TenantContext.get(), e);
+                log.warn("Failed to backfill search_key in {}", table.name(), e);
             }
         }
     }

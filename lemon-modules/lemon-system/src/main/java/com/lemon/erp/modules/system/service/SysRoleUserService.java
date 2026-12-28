@@ -67,7 +67,7 @@ public class SysRoleUserService {
     public void removeUsers(Long roleId, List<Long> userIds) {
         SysRole role = getRole(roleId);
         checkRoleAssignable(role);
-        if (PermissionService.ADMIN_ROLE.equals(role.getCode()) && userIds.stream().anyMatch(SysUserService::isSuperAdmin)) {
+        if (PermissionService.ADMIN_ROLE.equals(role.getCode()) && userIds.contains(SysUserService.SUPER_ADMIN_ID)) {
             throw new BizException("system.error.superAdministratorRoleCannotRemovedBuilt");
         }
         userService.checkOperable(userIds);

@@ -103,7 +103,7 @@ const pages = computed(() => {
 })
 const pageByPath = computed(() => new Map(pages.value.map((p) => [p.path, p])))
 
-const recentKey = computed(() => `lemon_erp_recent_pages_${userStore.tenantName ?? ''}_${userStore.user?.id ?? ''}`)
+const recentKey = computed(() => `lemon_erp_recent_pages_${userStore.user?.id ?? ''}`)
 const recent = ref([])
 watch(recentKey, (k) => (recent.value = load(k, [])), { immediate: true })
 watch(

@@ -7,8 +7,6 @@ import com.lemon.erp.framework.crypto.SecretCipher;
 import com.lemon.erp.framework.file.FileStorageService;
 import com.lemon.erp.framework.file.StorageConfig;
 import com.lemon.erp.framework.file.StorageConfigProvider;
-import com.lemon.erp.framework.tenant.TenantContext;
-import com.lemon.erp.framework.tenant.database.TenantDataSources;
 import com.lemon.erp.modules.system.dto.StorageFileCount;
 import com.lemon.erp.modules.system.entity.SysStorageConfig;
 import com.lemon.erp.modules.system.mapper.SysAttachmentMapper;
@@ -57,7 +55,6 @@ public class SysStorageConfigService implements StorageConfigProvider {
     /** FileStorageService 经 ObjectProvider 延迟取得本类（StorageConfigProvider），不构成循环依赖 */
     private final FileStorageService fileStorageService;
     private final TransactionTemplate transactionTemplate;
-    private final TenantDataSources tenantDataSources;
 
     // ---------------------------------------------------------------- StorageConfigProvider
 
@@ -67,9 +64,7 @@ public class SysStorageConfigService implements StorageConfigProvider {
         if (cached != null) {
             return Arrays.asList(cached);
         }
-        // 平台级配置，始终从平台库读取
-        List<StorageConfig> list = TenantContext.callAs(TenantContext.PLATFORM_TENANT_ID,
-                        () -> configMapper.selectList(Wrappers.<SysStorageConfig>lambdaQuery().orderByAsc(SysStorageConfig::getId)))
+        List<StorageConfig> list = configMapper.selectList(Wrappers.<SysStorageConfig>lambdaQuery().orderByAsc(SysStorageConfig::getId))
                 .stream().map(SysStorageConfigService::toConfig).toList();
         cache.set(CACHE_KEY, list.toArray(StorageConfig[]::new), CACHE_TTL);
         return list;
@@ -77,9 +72,8 @@ public class SysStorageConfigService implements StorageConfigProvider {
 
     @Override
     public void markUsed(Long id) {
-        int n = TenantContext.callAs(TenantContext.PLATFORM_TENANT_ID, () -> configMapper.update(
-                Wrappers.<SysStorageConfig>lambdaUpdate().set(SysStorageConfig::getUsed, true)
-                        .eq(SysStorageConfig::getId, id).eq(SysStorageConfig::getUsed, false)));
+        int n = configMapper.update(Wrappers.<SysStorageConfig>lambdaUpdate().set(SysStorageConfig::getUsed, true)
+                .eq(SysStorageConfig::getId, id).eq(SysStorageConfig::getUsed, false));
         if (n > 0) {
             evict();
         }
@@ -95,9 +89,8 @@ public class SysStorageConfigService implements StorageConfigProvider {
 
     /** 全部配置：SecretKey 为掩码，附带各配置中的附件数 */
     public List<SysStorageConfig> list() {
-        Map<Long, Long> counts = tenantDataSources.queryEachDatabase(attachmentMapper::selectStorageCounts).stream()
-                .flatMap(List::stream)
-                .collect(Collectors.toMap(StorageFileCount::storageId, StorageFileCount::fileCount, Long::sum));
+        Map<Long, Long> counts = attachmentMapper.selectStorageCounts().stream()
+                .collect(Collectors.toMap(StorageFileCount::storageId, StorageFileCount::fileCount));
         List<SysStorageConfig> list = configMapper.selectList(Wrappers.<SysStorageConfig>lambdaQuery().orderByAsc(SysStorageConfig::getId));
         list.forEach(c -> {
             mask(c);

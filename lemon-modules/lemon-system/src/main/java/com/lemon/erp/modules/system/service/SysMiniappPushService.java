@@ -1,8 +1,10 @@
 package com.lemon.erp.modules.system.service;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.framework.message.MessageSender;
 import com.lemon.erp.modules.system.entity.SysMiniappUser;
 import com.lemon.erp.modules.system.im.MessageSentEvent;
+import com.lemon.erp.modules.system.mapper.SysMiniappUserMapper;
 import com.lemon.erp.modules.system.miniapp.MiniappProperties;
 import com.lemon.erp.modules.system.miniapp.WeChatMiniClient;
 import lombok.RequiredArgsConstructor;
@@ -33,7 +35,7 @@ public class SysMiniappPushService {
 
     private final MiniappProperties properties;
     private final WeChatMiniClient client;
-    private final SysMiniappBindings miniappBindings;
+    private final SysMiniappUserMapper miniappUserMapper;
 
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -44,7 +46,8 @@ public class SysMiniappPushService {
                 || e.userIds().isEmpty()) {
             return;
         }
-        List<SysMiniappUser> bindings = miniappBindings.findByUsers(e.userIds());
+        List<SysMiniappUser> bindings = miniappUserMapper.selectList(Wrappers.<SysMiniappUser>lambdaQuery()
+                .in(SysMiniappUser::getUserId, e.userIds()));
         Map<String, String> data = Map.of(
                 s.getTitleField(), thing(m.title()),
                 s.getContentField(), thing(StringUtils.hasText(m.content()) ? m.content() : m.title()),

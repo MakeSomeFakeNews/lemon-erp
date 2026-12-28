@@ -6,64 +6,66 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.lemon.erp.common.enums.EnableStatus;
 import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.common.result.PageResult;
+import com.lemon.erp.framework.security.PermissionService;
 import com.lemon.erp.framework.security.TokenService;
+import com.lemon.erp.framework.security.datascope.DataScopeType;
 import com.lemon.erp.framework.tenant.TenantContext;
-import com.lemon.erp.framework.tenant.database.TenantDataSources;
-import com.lemon.erp.framework.tenant.database.TenantDatabase;
-import com.lemon.erp.framework.tenant.database.TenantSchemaInstaller;
+import com.lemon.erp.framework.tenant.TenantInitializer;
 import com.lemon.erp.modules.system.dto.TenantAccountCount;
-import com.lemon.erp.modules.system.dto.TenantDatabaseInfo;
-import com.lemon.erp.modules.system.dto.TenantMigrationInfo;
+import com.lemon.erp.modules.system.entity.SysDept;
+import com.lemon.erp.modules.system.entity.SysRole;
+import com.lemon.erp.modules.system.entity.SysRoleMenu;
 import com.lemon.erp.modules.system.entity.SysTenant;
 import com.lemon.erp.modules.system.entity.SysTenantPackage;
 import com.lemon.erp.modules.system.entity.SysUser;
+import com.lemon.erp.modules.system.mapper.SysDeptMapper;
+import com.lemon.erp.modules.system.mapper.SysRoleMapper;
+import com.lemon.erp.modules.system.mapper.SysRoleMenuMapper;
 import com.lemon.erp.modules.system.mapper.SysTenantMapper;
 import com.lemon.erp.modules.system.mapper.SysTenantPackageMapper;
 import com.lemon.erp.modules.system.mapper.SysUserMapper;
-import com.lemon.erp.modules.system.model.TenantIsolation;
+import com.lemon.erp.modules.system.mapper.SysUserRoleMapper;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
+
 /**
- * 租户管理（SaaS 模式）：租户资料、开通、停用、删除。租户 1 是平台租户，不受套餐限制、不能停用删除。
- * 组织与角色见 {@link SysTenantOrganization}，独立数据库的连接见 {@link SysTenantDatabaseService}、
- * 同步见 {@link SysTenantSyncService}、迁移见 {@link SysTenantMigrationService}
+ * 租户管理（SaaS 模式）。租户 1 是平台租户，不受套餐限制、不能停用删除；
+ * 新建租户时开通根部门、租户管理员（角色编码 admin，菜单随套餐同步），复制平台的内置岗位角色，
+ * 再由各模块的 {@link TenantInitializer} 初始化基础数据
  */
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class SysTenantService extends ServiceImpl<SysTenantMapper, SysTenant> {
 
+    /** 新租户从平台复制的内置岗位角色（菜单取与套餐的交集） */
+    static final List<String> BUILT_IN_ROLES = List.of(
+            "common", "gm", "purchaser", "sales", "sales_mgr", "warehouse", "planner", "workshop", "quality", "accountant", "cashier", "hr", "pm",
+            "staff", "supplier", "dealer");
+
     private final SysTenantLookup lookup;
     private final SysFeatureService featureService;
     private final SysTenantPackageMapper packageMapper;
+    private final SysDeptMapper deptMapper;
+    private final SysRoleMapper roleMapper;
+    private final SysRoleMenuMapper roleMenuMapper;
     private final SysUserMapper userMapper;
+    private final SysUserRoleMapper userRoleMapper;
+    private final PasswordEncoder passwordEncoder;
     private final PasswordPolicy passwordPolicy;
     private final TokenService tokenService;
-    private final SysTenantOrganization organization;
-    private final SysTenantSyncService syncService;
-    private final SysTenantMigrationService migrationService;
-    private final SysTenantDatabaseService databaseService;
-    private final SysTenantReplicator replicator;
-    private final TenantDataSources dataSources;
-    private final TransactionTemplate transactionTemplate;
-    private final ApplicationEventPublisher publisher;
-    private final AsyncTaskExecutor applicationTaskExecutor;
+    private final ObjectProvider<TenantInitializer> initializers;
 
     public PageResult<SysTenant> page(long current, long size, String name, EnableStatus status) {
         requireEnabled();
@@ -80,68 +82,15 @@ public class SysTenantService extends ServiceImpl<SysTenantMapper, SysTenant> {
         SysTenant tenant = getExisting(id);
         fill(List.of(tenant));
         if (tenant.getAdminUserId() != null) {
-            SysUser admin = readTenant(tenant, () -> userMapper.selectById(tenant.getAdminUserId()));
+            SysUser admin = TenantContext.callAs(id, () -> userMapper.selectById(tenant.getAdminUserId()));
             tenant.setAdminUsername(admin == null ? null : admin.getUsername());
         }
-        tenant.setDatabase(databaseService.info(id));
         return tenant;
     }
 
-    /**
-     * 开通租户。共享数据库的在一个事务中完成；独立数据库的跨两个库，先建表，再登记为停用的租户，
-     * 初始化成功后才启用，失败时删除登记（租户库中已建的表需要手工清理，程序不删除任何库表）
-     */
+    @Transactional
     public void create(SysTenant tenant) {
         requireEnabled();
-        if (tenant.getIsolation() == TenantIsolation.DATABASE) {
-            createDedicated(tenant);
-        } else {
-            tenant.setIsolation(TenantIsolation.SHARED);
-            transactionTemplate.executeWithoutResult(status -> {
-                Set<Long> menuIds = register(tenant);
-                Long adminUserId = TenantContext.callAs(tenant.getId(), () -> organization.initialize(tenant, menuIds));
-                activate(tenant.getId(), adminUserId, tenant.getStatus());
-            });
-        }
-    }
-
-    private void createDedicated(SysTenant tenant) {
-        // 建表耗时较长，先检查其他输入
-        checkNameUnique(tenant);
-        passwordPolicy.check(tenant.getAdminPassword());
-        if (tenant.getMenuIds() == null || tenant.getMenuIds().isEmpty() || tenant.getPackageId() != null) {
-            checkPackage(tenant.getPackageId());
-        }
-        TenantDatabase database = databaseService.install(tenant.getDatabase());
-        EnableStatus status = tenant.getStatus() == null ? EnableStatus.ENABLED : tenant.getStatus();
-        tenant.setStatus(EnableStatus.DISABLED);
-        Set<Long> menuIds = transactionTemplate.execute(s -> {
-            Set<Long> ids = register(tenant);
-            databaseService.insert(tenant.getId(), database);
-            return ids;
-        });
-        Long id = tenant.getId();
-        try {
-            dataSources.refresh(id);
-            databaseService.migrate(id);
-            replicator.replicate(id);
-            Long adminUserId = TenantContext.callAs(id, () -> transactionTemplate.execute(s -> organization.initialize(tenant, menuIds)));
-            activate(id, adminUserId, status);
-        } catch (RuntimeException e) {
-            log.error("Failed to initialize the database of tenant {}", tenant.getName(), e);
-            transactionTemplate.executeWithoutResult(s -> {
-                removeById(id);
-                databaseService.remove(id);
-            });
-            dataSources.refresh(id);
-            throw e instanceof BizException ? e
-                    : new BizException("system.error.tenantDatabaseInitFailed", TenantSchemaInstaller.rootMessage(e));
-        }
-        publisher.publishEvent(new PlatformDataChangedEvent());
-    }
-
-    /** 检查输入、确定套餐并保存租户记录，返回套餐的菜单 */
-    private Set<Long> register(SysTenant tenant) {
         checkNameUnique(tenant);
         // 按功能模块开通：匹配菜单相同的套餐，没有时新建
         if (tenant.getPackageId() == null && tenant.getMenuIds() != null && !tenant.getMenuIds().isEmpty()) {
@@ -153,60 +102,21 @@ public class SysTenantService extends ServiceImpl<SysTenantMapper, SysTenant> {
         tenant.setAdminUserId(null);
         if (tenant.getStatus() == null) tenant.setStatus(EnableStatus.ENABLED);
         save(tenant);
-        return menuIds;
-    }
-
-    private void activate(Long tenantId, Long adminUserId, EnableStatus status) {
-        update(Wrappers.<SysTenant>lambdaUpdate().set(SysTenant::getAdminUserId, adminUserId)
-                .set(SysTenant::getStatus, status).eq(SysTenant::getId, tenantId));
-    }
-
-    /** 修改独立数据库的连接信息 */
-    public void updateDatabase(Long id, TenantDatabaseInfo info) {
-        requireEnabled();
-        migrationService.checkNotRunning(id);
-        databaseService.update(getExisting(id), info);
-    }
-
-    /** 从共享数据库迁移到独立数据库（后台执行） */
-    public void migrate(Long id, TenantDatabaseInfo info) {
-        requireEnabled();
-        migrationService.start(getExisting(id), info);
-    }
-
-    public TenantMigrationInfo migration(Long id) {
-        requireEnabled();
-        return migrationService.info(getExisting(id));
-    }
-
-    /** 迁移完成后清理共享数据库中的旧数据（后台执行） */
-    public void purgeMigrated(Long id) {
-        requireEnabled();
-        migrationService.purge(getExisting(id));
-    }
-
-    /** 立即把平台数据同步到租户的独立数据库（之前同步失败、数据库恢复之后） */
-    public void sync(Long id) {
-        requireEnabled();
-        SysTenant tenant = getExisting(id);
-        if (tenant.getIsolation() != TenantIsolation.DATABASE) {
-            throw new BizException("system.error.tenantNotDedicated", tenant.getName());
-        }
-        try {
-            databaseService.migrate(id);
-            syncService.sync(id);
-        } catch (RuntimeException e) {
-            log.warn("Failed to synchronize the database of tenant {}", id, e);
-            throw new BizException("system.error.tenantDatabaseSyncFailed", tenant.getName(), TenantSchemaInstaller.rootMessage(e));
-        }
-        tokenService.evictAllLoginUsers();
+        TenantContext.runAs(tenant.getId(), () -> {
+            Map<Long, Long> roleIdMap = new HashMap<>();
+            Long adminUserId = initOrganization(tenant, menuIds, roleIdMap);
+            update(Wrappers.<SysTenant>lambdaUpdate().set(SysTenant::getAdminUserId, adminUserId)
+                    .eq(SysTenant::getId, tenant.getId()));
+            TenantInitializer.Context context = new TenantInitializer.Context(tenant.getId(), tenant.getName(),
+                    Set.copyOf(menuIds), Map.copyOf(roleIdMap), tenant.getBaseCurrency());
+            initializers.orderedStream().forEach(i -> i.initialize(context));
+        });
     }
 
     @Transactional
     public void update(SysTenant tenant) {
         requireEnabled();
         SysTenant old = getExisting(tenant.getId());
-        migrationService.checkNotRunning(tenant.getId());
         checkNameUnique(tenant);
         if (old.isPlatform()) {
             // 平台租户不受套餐、到期时间、账号数限制，也不能停用
@@ -217,17 +127,10 @@ public class SysTenantService extends ServiceImpl<SysTenantMapper, SysTenant> {
         } else {
             checkPackage(tenant.getPackageId());
         }
-        if (tenant.getStatus() == EnableStatus.ENABLED && old.getStatus() != EnableStatus.ENABLED) {
-            databaseService.checkSettled(tenant.getId());
-        }
         tenant.setAdminUserId(null);
-        // 隔离方式不能修改：为空时 updateById 不更新该列
-        tenant.setIsolation(null);
         updateById(tenant);
-        if (old.getIsolation() == TenantIsolation.DATABASE) {
-            publisher.publishEvent(new PlatformDataChangedEvent());
-        } else if (!old.isPlatform() && !Objects.equals(old.getPackageId(), tenant.getPackageId())) {
-            organization.syncMenus(tenant.getId(), lookup.packageMenuIds(tenant.getPackageId()));
+        if (!old.isPlatform() && !Objects.equals(old.getPackageId(), tenant.getPackageId())) {
+            syncMenus(tenant.getId(), lookup.packageMenuIds(tenant.getPackageId()));
             tokenService.evictAllLoginUsers();
         }
         if (tenant.getStatus() == EnableStatus.DISABLED && old.getStatus() != EnableStatus.DISABLED) {
@@ -240,10 +143,6 @@ public class SysTenantService extends ServiceImpl<SysTenantMapper, SysTenant> {
         SysTenant tenant = getExisting(id);
         if (tenant.isPlatform() && status == EnableStatus.DISABLED) {
             throw new BizException("system.error.platformTenantCannotDisabled");
-        }
-        migrationService.checkNotRunning(id);
-        if (status == EnableStatus.ENABLED) {
-            databaseService.checkSettled(id);
         }
         update(Wrappers.<SysTenant>lambdaUpdate().set(SysTenant::getStatus, status)
                 .set(SysTenant::getUpdateTime, LocalDateTime.now()).eq(SysTenant::getId, id));
@@ -259,7 +158,6 @@ public class SysTenantService extends ServiceImpl<SysTenantMapper, SysTenant> {
         if (ids.contains(TenantContext.PLATFORM_TENANT_ID)) {
             throw new BizException("system.error.platformTenantCannotDeleted");
         }
-        ids.forEach(migrationService::checkNotRunning);
         List<SysTenant> tenants = listByIds(ids);
         if (tenants.stream().anyMatch(t -> t.getStatus() != EnableStatus.DISABLED)) {
             throw new BizException("system.error.disableTenantBeforeDeleting");
@@ -272,11 +170,8 @@ public class SysTenantService extends ServiceImpl<SysTenantMapper, SysTenant> {
      * 套餐菜单变化后同步使用该套餐的租户：租户管理员的菜单与套餐一致，其他角色去掉套餐之外的菜单
      */
     void syncPackageTenants(Long packageId, Set<Long> menuIds) {
-        list(Wrappers.<SysTenant>lambdaQuery().select(SysTenant::getId, SysTenant::getIsolation).eq(SysTenant::getPackageId, packageId))
-                .stream().filter(t -> t.getIsolation() != TenantIsolation.DATABASE)
-                .forEach(t -> organization.syncMenus(t.getId(), menuIds));
-        // 独立数据库的租户不能与套餐在同一事务内修改，提交后同步
-        publisher.publishEvent(new PlatformDataChangedEvent());
+        list(Wrappers.<SysTenant>lambdaQuery().select(SysTenant::getId).eq(SysTenant::getPackageId, packageId))
+                .forEach(t -> syncMenus(t.getId(), menuIds));
         tokenService.evictAllLoginUsers();
     }
 
@@ -289,6 +184,92 @@ public class SysTenantService extends ServiceImpl<SysTenantMapper, SysTenant> {
                 .stream().collect(Collectors.groupingBy(SysTenant::getPackageId, Collectors.counting()));
     }
 
+    private void syncMenus(Long tenantId, Set<Long> menuIds) {
+        TenantContext.runAs(tenantId, () -> {
+            List<SysRole> roles = roleMapper.selectList(Wrappers.<SysRole>lambdaQuery().select(SysRole::getId, SysRole::getCode));
+            if (roles.isEmpty()) {
+                return;
+            }
+            roleMenuMapper.delete(Wrappers.<SysRoleMenu>lambdaQuery()
+                    .in(SysRoleMenu::getRoleId, roles.stream().map(SysRole::getId).toList())
+                    .notIn(!menuIds.isEmpty(), SysRoleMenu::getMenuId, menuIds));
+            roles.stream().filter(r -> PermissionService.ADMIN_ROLE.equals(r.getCode())).forEach(r -> {
+                roleMenuMapper.delete(Wrappers.<SysRoleMenu>lambdaQuery().eq(SysRoleMenu::getRoleId, r.getId()));
+                if (!menuIds.isEmpty()) {
+                    roleMenuMapper.insertBatch(r.getId(), menuIds);
+                }
+            });
+        });
+    }
+
+    /** 新租户的根部门、租户管理员角色和账号、内置岗位角色；返回管理员用户 ID */
+    private Long initOrganization(SysTenant tenant, Set<Long> menuIds, Map<Long, Long> roleIdMap) {
+        SysDept dept = new SysDept();
+        dept.setParentId(0L);
+        dept.setName(tenant.getName());
+        dept.setSort(1);
+        dept.setStatus(EnableStatus.ENABLED);
+        deptMapper.insert(dept);
+
+        SysRole adminRole = new SysRole();
+        adminRole.setName("租户管理员"); // i18n-ignore 新租户的数据
+        adminRole.setCode(PermissionService.ADMIN_ROLE);
+        adminRole.setSort(1);
+        adminRole.setDataScope(DataScopeType.ALL.code());
+        adminRole.setStatus(EnableStatus.ENABLED);
+        adminRole.setRemark("拥有套餐内的全部权限，菜单随套餐自动调整"); // i18n-ignore 新租户的数据
+        roleMapper.insert(adminRole);
+        if (!menuIds.isEmpty()) {
+            roleMenuMapper.insertBatch(adminRole.getId(), menuIds);
+        }
+
+        SysUser admin = new SysUser();
+        admin.setDeptId(dept.getId());
+        admin.setUsername(tenant.getAdminUsername().trim());
+        admin.setNickname("管理员"); // i18n-ignore 新租户的数据
+        admin.setPassword(passwordEncoder.encode(tenant.getAdminPassword()));
+        admin.setPwdUpdateTime(LocalDateTime.now());
+        admin.setPwdReset(1);
+        admin.setStatus(EnableStatus.ENABLED);
+        admin.setPhone(tenant.getContactPhone());
+        userMapper.insert(admin);
+        userRoleMapper.insertBatch(admin.getId(), List.of(adminRole.getId()));
+
+        dept.setLeaderUserId(admin.getId());
+        deptMapper.updateById(dept);
+
+        copyBuiltInRoles(menuIds, roleIdMap);
+        return admin.getId();
+    }
+
+    private void copyBuiltInRoles(Set<Long> menuIds, Map<Long, Long> roleIdMap) {
+        record Template(SysRole role, List<Long> menuIds) {
+        }
+        List<Template> templates = TenantContext.callAs(TenantContext.PLATFORM_TENANT_ID, () -> {
+            List<SysRole> roles = roleMapper.selectList(Wrappers.<SysRole>lambdaQuery()
+                    .in(SysRole::getCode, BUILT_IN_ROLES).orderByAsc(SysRole::getSort));
+            Map<Long, List<Long>> menus = roles.isEmpty() ? Map.of() : roleMenuMapper.selectList(
+                            Wrappers.<SysRoleMenu>lambdaQuery().in(SysRoleMenu::getRoleId, roles.stream().map(SysRole::getId).toList()))
+                    .stream().collect(Collectors.groupingBy(SysRoleMenu::getRoleId,
+                            Collectors.mapping(SysRoleMenu::getMenuId, Collectors.toList())));
+            return roles.stream().map(r -> new Template(r, menus.getOrDefault(r.getId(), List.of()))).toList();
+        });
+        for (Template t : templates) {
+            Long platformRoleId = t.role().getId();
+            SysRole role = TenantInitializer.asNew(t.role());
+            // 自定义数据权限关联的是平台的部门，新租户改为本部门
+            if (Objects.equals(role.getDataScope(), DataScopeType.CUSTOM.code())) {
+                role.setDataScope(DataScopeType.DEPT.code());
+            }
+            roleMapper.insert(role);
+            roleIdMap.put(platformRoleId, role.getId());
+            List<Long> granted = t.menuIds().stream().filter(menuIds::contains).toList();
+            if (!granted.isEmpty()) {
+                roleMenuMapper.insertBatch(role.getId(), granted);
+            }
+        }
+    }
+
     private void fill(List<SysTenant> tenants) {
         if (tenants.isEmpty()) {
             return;
@@ -296,41 +277,12 @@ public class SysTenantService extends ServiceImpl<SysTenantMapper, SysTenant> {
         Set<Long> packageIds = tenants.stream().map(SysTenant::getPackageId).filter(Objects::nonNull).collect(Collectors.toSet());
         Map<Long, String> packageNames = packageIds.isEmpty() ? Map.of() : packageMapper.selectByIds(packageIds).stream()
                 .collect(Collectors.toMap(SysTenantPackage::getId, SysTenantPackage::getName));
-        List<Long> shared = tenants.stream().filter(t -> t.getIsolation() != TenantIsolation.DATABASE).map(SysTenant::getId).toList();
-        Map<Long, Long> counts = shared.isEmpty() ? Map.of() : baseMapper.selectAccountCounts(shared).stream()
+        Map<Long, Long> counts = baseMapper.selectAccountCounts(tenants.stream().map(SysTenant::getId).toList()).stream()
                 .collect(Collectors.toMap(TenantAccountCount::tenantId, TenantAccountCount::accountCount));
-        Map<Long, Long> dedicated = countDedicatedAccounts(tenants);
         tenants.forEach(t -> {
             t.setPackageName(t.getPackageId() == null ? null : packageNames.get(t.getPackageId()));
-            t.setAccountCount(t.getIsolation() == TenantIsolation.DATABASE
-                    ? dedicated.get(t.getId()) : counts.getOrDefault(t.getId(), 0L));
+            t.setAccountCount(counts.getOrDefault(t.getId(), 0L));
         });
-    }
-
-    /** 各租户库同时查询：有租户库不可用时，列表最多等待一次连接超时 */
-    private Map<Long, Long> countDedicatedAccounts(List<SysTenant> tenants) {
-        Map<Long, Long> counts = new ConcurrentHashMap<>();
-        CompletableFuture.allOf(tenants.stream().filter(t -> t.getIsolation() == TenantIsolation.DATABASE)
-                .map(t -> CompletableFuture.runAsync(() -> {
-                    Long count = readTenant(t, () -> userMapper.selectCount(Wrappers.emptyWrapper()));
-                    if (count != null) {
-                        counts.put(t.getId(), count);
-                    }
-                }, applicationTaskExecutor)).toArray(CompletableFuture[]::new)).join();
-        return counts;
-    }
-
-    /** 读取租户的数据用于展示；独立数据库无法连接时返回 null，不影响列表和修改连接信息 */
-    private <T> T readTenant(SysTenant tenant, Supplier<T> query) {
-        try {
-            return TenantContext.callAs(tenant.getId(), query);
-        } catch (RuntimeException e) {
-            if (tenant.getIsolation() != TenantIsolation.DATABASE) {
-                throw e;
-            }
-            log.warn("Failed to read the database of tenant {}", tenant.getId(), e);
-            return null;
-        }
     }
 
     private SysTenantPackage checkPackage(Long packageId) {

@@ -25,7 +25,7 @@
   - 角色管理：左侧角色列表（含成员数），右侧按「基本信息 / 菜单权限 / 数据权限 / 成员」分页签管理，未保存修改有提示
   - 账套初始化：管理员清空本租户试用、测试期间的数据（只清业务数据，或连同基础资料），输入确认文字（SaaS 模式为租户名称）和本人密码二次确认，执行时其他用户下线（见「平台功能」）
 - **流程中心**：仿钉钉的流程设计器（审批人 / 抄送人 / 条件分支 / 并行分支，依次审批、会签、或签）+ 表单设计，一键发布为 BPMN 流程；发起申请、我的待办 / 已办 / 申请、抄送我的、流程实例管理；同意、拒绝、转交、撤回、终止，审批记录与流程进度图。业务单据可通过 `FlowApi` 接入审批（见「工作流」）
-- **SaaS 多租户**（可选，`lemon.tenant.enabled`）：默认共享数据库按 `tenant_id` 隔离，也可以给单个租户使用独立数据库；租户、租户套餐（限定可用菜单，可按功能模块勾选）、按行业模板开通租户、到期时间与账号数量上限；新租户自动开通管理员并初始化基础数据（见「SaaS 多租户」）
+- **SaaS 多租户**（可选，`lemon.tenant.enabled`）：共享数据库按 `tenant_id` 隔离；租户、租户套餐（限定可用菜单，可按功能模块勾选）、按行业模板开通租户、到期时间与账号数量上限；新租户自动开通管理员并初始化基础数据（见「SaaS 多租户」）
 - **数据权限**：角色可配置 全部 / 自定义部门 / 本部门 / 本部门及以下 / 仅本人，多角色取并集；声明式注解，业务模块可直接复用
 - **系统监控**：在线用户（强制下线）、操作日志、登录日志（均带 IP 归属地）、服务监控（CPU/内存/JVM/磁盘）、缓存监控（Redis 指标、命令统计、缓存管理）、定时任务（Cron、启停、立即执行、执行日志）
 - **首页**：数据概览、通知公告（置顶优先、未读标记）、业务待办（各模块汇总的待处理事项）、近 7 天登录趋势、最近操作
@@ -65,7 +65,7 @@ Docker 部署：`docker/` 目录提供后端、前端（Nginx）镜像的 Docker
 | dev（默认） | `application-dev.yml` | 默认本机 MySQL，可切换 PostgreSQL | 本机 Redis |
 | prod | `application-prod.yml` | 全部取环境变量，无默认值 | Redis |
 
-切换环境：`--spring.profiles.active=prod`。常用环境变量：`DB_URL`、`DB_USERNAME`、`DB_PASSWORD`、`REDIS_HOST`、`REDIS_PORT`、`REDIS_PASSWORD`、`JWT_SECRET`（生产必须设置，至少 32 字节）、`LEMON_SECRET_KEY`（加密存储配置中的 SecretKey，可选，为空时用 `JWT_SECRET`）、`LEMON_TENANT_ENABLED`（SaaS 多租户）、`LEMON_TENANT_DB_POOL_SIZE`（每个租户独立数据库的最大连接数，默认 10）、`LEMON_DEMO_ENABLED`（演示模式）。
+切换环境：`--spring.profiles.active=prod`。常用环境变量：`DB_URL`、`DB_USERNAME`、`DB_PASSWORD`、`REDIS_HOST`、`REDIS_PORT`、`REDIS_PASSWORD`、`JWT_SECRET`（生产必须设置，至少 32 字节）、`LEMON_SECRET_KEY`（加密存储配置中的 SecretKey，可选，为空时用 `JWT_SECRET`）、`LEMON_TENANT_ENABLED`（SaaS 多租户）、`LEMON_DEMO_ENABLED`（演示模式）。
 
 **演示模式**（`lemon.demo.enabled`，环境变量 `LEMON_DEMO_ENABLED`，默认 `false`）：用于搭建对外演示环境。开启后所有用户只能查看，除 GET 以外的请求都会被 `framework/demo/DemoModeInterceptor` 拦截并提示「演示模式下不能新增、修改、删除数据」；登录、退出、标记消息已读，以及用 POST 传参的只读查询（多维分析、促销预览、上架建议、单据打印）在 `lemon.demo.allowed-paths` 白名单中放行。顶部导航和登录页显示「演示模式」提示（`GET /auth/config` 返回 `demoMode`）。定时任务不受影响。新增用 POST 传参的只读查询接口时，要把路径加到白名单。
 
@@ -157,7 +157,7 @@ npm run dev
 
 开关 `lemon.tenant.enabled`（环境变量 `LEMON_TENANT_ENABLED`，默认 `false`）。关闭时只有平台租户，行为与单租户系统完全一致；开启后：
 
-- **隔离方式**：每个租户在开通时选择共享数据库（默认）或独立数据库（见下方「租户独立数据库」），两种租户可以同时存在，业务代码相同。共享数据库的租户共用表，业务表都有 `tenant_id` 列（唯一约束为「原列 + tenant_id」，编码、单号在租户内唯一）。使用 MyBatis-Plus 的多租户插件 `TenantLineInnerInterceptor`，所有 SQL（包括 mapper XML 中的 JOIN、子查询、UNION）自动追加 `tenant_id = 当前租户`，INSERT 自动填充，业务代码不需要关心租户。插件只在开启时注册。
+- **隔离方式**：共享数据库、共享表，业务表都有 `tenant_id` 列（唯一约束为「原列 + tenant_id」，编码、单号在租户内唯一）。使用 MyBatis-Plus 的多租户插件 `TenantLineInnerInterceptor`，所有 SQL（包括 mapper XML 中的 JOIN、子查询、UNION）自动追加 `tenant_id = 当前租户`，INSERT 自动填充，业务代码不需要关心租户。插件只在开启时注册。
 - **字典**：分为系统字典和业务字典（`sys_dict_type.kind`）。**系统字典**的取值由程序内置（状态、单据类型、业务类型等，代码按取值判断），全平台共用一份（`sys_dict_data.tenant_id` = 1），平台在「字典管理」中只能修改名称、颜色、排序、备注，不能新增、删除取值或修改键值。**业务字典**是纯分类（客户等级、出入库类别、不良类型、品牌等），每个租户各自一份：新租户开通时由 `SysDictTenantInitializer` 从平台复制，之后由租户管理员在「系统管理 → 业务字典」（`sys:bizdict:*`）中新增、改名、停用（字典类型列表分页，issue #135：`GET /system/biz-dict/types` 返回分页，`keyword` 匹配名称、编码、备注，`types` 为前端按界面语言的字典名称译文匹配到的编码（英文界面按英文名称搜索），可按类型编码排序；字典管理的类型列表和两处字典数据本来就分页；前端取字典的 `/system/dict/data/type/{type}` 不变）；程序依赖的取值标记为内置（`builtin`，如职位类别的生产、假期类型的年假），不能删除、不能改键值。需要层级、在业务页面维护的分类（如物料分类）由业务模块建表，实现 framework 的 `DictSource` 后仍可按字典类型读取（`SysDictService` 优先取 `DictSource`，只读、不缓存，不出现在字典管理中）。字典类型的编码和种类保存后不能修改。字典数据表不由租户插件处理，由 `SysDictService` 按种类指定租户；按类型查询的缓存为 `dict:{type}`（系统）/ `dict:{租户}:{type}`（业务）。个别业务字典的取值需要附带一个数字时（如发票类型的税率），由使用它的模块声明 `framework/dict/DictExtension` Bean（字典类型、名称、小数位、范围），字典页面多显示一列「扩展值」并必填、按范围校验，存于 `sys_dict_data.ext_value`（新租户随业务字典复制），业务代码用 `DictLookup.extValues(字典)` 读取，前端字典数据带 `extValue`；没有声明的字典不保存扩展值。业务模块保存业务字典字段时用 framework 的 `DictLookup.check(字典, 值, 字段名称键)` 按当前租户的字典校验，不要在代码里写死允许的取值；mapper XML 中关联 `sys_dict_data` 取名称时要加租户条件（系统字典 `tenant_id = 1`，业务字典用 `TenantContext.currentOrPlatform()`，见 `BiScreenMapper.xml`）。
 - **平台共享的表**（没有 `tenant_id`）：菜单、字典类型（字典数据见上）、系统参数、存储配置、定时任务、租户与套餐，以及只以全局 ID 关联的用户角色 / 角色菜单 / 角色部门关系表，见 `TenantProperties.ignoreTables`。
 - **当前租户**：`framework/tenant/TenantContext`。已登录请求由 `JwtAuthenticationFilter` 按会话设置，登录接口按填写的租户名称设置，`@Async` 线程由 `TenantTaskDecorator` 传递，定时任务由调度器按租户逐个执行（日志汇总各租户结果）。没有租户上下文时访问租户表直接报错，避免漏加条件。需要切换时用 `TenantContext.callAs(tenantId, ...)`。
@@ -165,29 +165,11 @@ npm run dev
 - **租户套餐**：限定租户可用的菜单。其他租户的 `admin` 角色是租户管理员，菜单与套餐一致、随套餐修改自动同步；其他角色的权限也以套餐为上限。
 - **功能模块与行业模板**（`SysFeatureCatalog`）：把菜单归为约 25 个功能模块（采购、销售、库存、生产、质量、总账、应收应付、人事、薪酬等，基础平台必选），模块按菜单 ID 定义（含其下全部菜单），声明依赖的模块；行业模板（离散制造、流程加工、商贸批发、电商零售、工程项目、专业服务、全部功能）是模块的组合。新建租户可「按行业模板」开通：选择行业后勾选的模块可再调整，保存时使用菜单完全相同的已有套餐，没有时按行业名称新建套餐（`SysFeatureService.resolvePackage`）；编辑套餐时也可按模块勾选，再在菜单树中细调（前端 `components/system/FeaturePicker`）。**新增页面放在已有分组下会自动归入对应模块，放在新位置时需要在 `SysFeatureCatalog` 中登记**，`TenantTests.industryTemplate` 检查每个页面都属于某个模块。
 - **新建租户**：开通根部门、租户管理员账号（首次登录需改密码）、复制平台的内置岗位角色（菜单取与套餐的交集），再由各模块的 `TenantInitializer` 从平台复制基础数据：会计科目和币种、班次、预警规则、流程模型（未发布的草稿，审批角色换成新租户中的角色）。
-- **租户生命周期**（独立数据库的租户删除后，数据库和连接信息都保留）：停用或到期后无法登录，已登录的会话立即失效；删除只删除租户记录（业务数据保留）；账号数量达到上限后不能再新增用户或录用开通账号。租户管理员可在「系统管理 → 账套初始化」中清空本租户的业务数据（可连同基础资料）重新开始，租户、账号、套餐不变，见「平台功能」中的「账套初始化」。
+- **租户生命周期**：停用或到期后无法登录，已登录的会话立即失效；删除只删除租户记录（业务数据保留）；账号数量达到上限后不能再新增用户或录用开通账号。租户管理员可在「系统管理 → 账套初始化」中清空本租户的业务数据（可连同基础资料）重新开始，租户、账号、套餐不变，见「平台功能」中的「账套初始化」。
 - **工作流**：流程定义按租户部署（`tenantId`），同一流程标识在各租户独立编号版本；流程实例查询都带租户条件。
 - **登录**：开启后登录页显示「租户」输入框（`GET /auth/config` 返回 `tenantEnabled`），用户名只在租户内唯一。
 
-### 租户独立数据库
-
-新建租户时「数据隔离」选择「独立数据库」（`sys_tenant.isolation` = `DATABASE`，开通后不能修改），该租户的账号、业务数据、流程（`ACT_*` 表）都在自己的库中。连接信息存于平台库的 `sys_tenant_database`（密码用 `SecretCipher` 加密，不返回前端，更换 `lemon.secret-key` 后需重新填写）。
-
-- **数据库**：类型必须与平台库相同（MySQL 或 PostgreSQL），可以在另一台服务器；只填写服务器、端口、库名、账号，连接参数沿用平台库的 `DB_URL`，服务器和账号为空表示与平台库相同。必须是空库；MySQL 账号有 `CREATE` 权限时自动建库，PostgreSQL 需要先建好。
-- **开通**（`SysTenantService.createDedicated`）：`TenantSchemaInstaller` 执行 jar 中 `db/init.sql` 的建表、建索引语句（不执行初始数据）→ 登记租户（停用）→ 建流程引擎的表（`TenantDatabaseMigration`）→ 复制平台数据 → 与共享租户相同的初始化 → 启用。跨两个库，不是一个事务：失败时删除登记的租户，已建的表需手工清空后重试，程序不删除库表。PostgreSQL 的建表脚本是生成的，打包前要先运行 `python3 scripts/generate_postgresql.py > sql/init-postgresql.sql`，或用 `lemon.tenant.database.schema-location` 指定文件。
-- **数据源路由**（`framework/tenant/database`）：`TenantRoutingDataSource` 包装 `dataSource`，按 `TenantContext` 取连接，没有租户上下文时为平台库，租户不存在或连接信息缺失时报错，不会当作共享租户；`TenantDataSources` 管理各租户的连接池（首次访问时建立、空闲时释放连接），请求线程只读内存，连接信息由后台线程每分钟重新读取。总连接数约为「租户库数 × `lemon.tenant.database.max-pool-size` × 后端实例数」。租户库仍保留 `tenant_id` 列和租户条件，SQL 和表结构与共享库完全一致。
-- **事务**：一个事务只在一个库中，没有分布式事务。事务中 `TenantContext.callAs` 到另一个库的租户时，自动挂起当前事务、在目标库中另开一个，**先提交，外层回滚时不会一起回滚**；事务中直接 `TenantContext.set` 到另一个库的租户会报错（`TenantDatabaseGuard`）。
-- **平台数据的副本**（`SysTenantReplicator`）：菜单、套餐、字典类型、平台的字典数据和本租户的 `sys_tenant` 记录复制到租户库，供 SQL 关联查询，平台库是唯一来源。平台修改后发布 `PlatformDataChangedEvent`，提交后异步同步（`SysTenantSyncService`）；启动时同步一次，之后每 10 分钟对账一次，补上失败的同步，也可在租户管理的「数据库」中手动同步。系统参数、存储配置、定时任务、租户状态不复制，在平台租户中读取。微信小程序绑定（`SysMiniappBindings`）在登录前按 openid 查找租户，所有租户都存在平台库。
-- **租户库不可用**：该租户的请求在 5 秒内失败，平台和其他租户不受影响（租户列表的账号数显示 `-`）。
-- **升级**：升级脚本要在平台库和**每个**租户库中各执行一次，见 `sql/upgrade/README.md`；`ACT_*` 表在启动时自动升级。
-- **备份、更换服务器**：按库备份。更换服务器或库名时先停用租户、复制数据库，再在「数据库」中修改连接（会核对该库是这个租户的独立数据库），约 2 分钟后（等所有实例都换用新连接）才能启用；只改账号密码不需要停用。
-- **已有的共享租户迁移到独立数据库**（租户管理 →「迁移到独立数据库」，`SysTenantMigrationService`）：在后台执行 停用租户并踢下线 → 建表 → 复制（主键、流程实例 ID 不变，未完成的审批可以继续）→ 核对行数 → 切换 → 恢复启用，全程租户不可用，切换后还要等约 2 分钟。共享库中的数据不修改，切换前任何一步失败都恢复原状态，目标库清空后可重试；执行中后端被重启时租户可能停在停用状态，确认「数据隔离」后手工启用即可（仍为共享时数据没有变化）。确认使用正常后在「数据库」中「清理旧数据」，之后不能再退回，迁移前创建的投屏链接需要重新生成。要复制的表来自各模块的 `TenantDataCleaner.tables()`，新表按约定登记后自动包含；没有 `tenant_id` 的关联表和流程引擎的表由模块实现 `TenantDataTransfer`。
-
 写新代码时注意：
-- 不同租户库中的 ID 会重复：缓存键、进程内的锁和集合、需要跨租户唯一的标识用到 ID 时都要带上租户 ID。
-- 不加租户条件的跨租户处理（`callIgnore`、`@InterceptorIgnore(tenantLine)`）只覆盖一个库，要用 `TenantDataSources.forEachDatabase`（失败时抛出）或 `queryEachDatabase`（统计展示，跳过不可用的库）逐库执行，并在 `TenantDatabaseTests.crossTenantAccessIsReviewed` 中登记。免登录、不知道租户的入口要能确定租户（示例 `BiScreenShareService` 在令牌中带租户 ID）。
-- 新增平台共享的表时：会与租户表在 SQL 中关联的，加入 `SysTenantReplicator` 并在修改后发布 `PlatformDataChangedEvent`；只由 Service 读取的，用 `TenantContext.callAs(PLATFORM_TENANT_ID, ...)` 读取。
-- 新增没有 `tenant_id`、只以 ID 关联租户数据的表时，在 `SysTenantDataTransfer`（或本模块的 `TenantDataTransfer`）中登记，否则迁移会遗漏。
 - 新建业务表都要加 `tenant_id BIGINT NOT NULL DEFAULT 1`，唯一约束末尾加 `tenant_id`；平台共享的表登记到 `TenantProperties.ignoreTables`。
 - 不要写 `INSERT ... SELECT`：插件对它的处理不完整（SELECT 有 JOIN 时追加的列名有歧义，UNION 不加条件），先查询再批量 `INSERT ... VALUES`（示例 `BiEtlService`）。
 - 不要用 `TRUNCATE`，开启 SaaS 时改用带条件的 `DELETE`（示例 `SysOperLogService.clean`）。

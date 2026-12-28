@@ -83,10 +83,7 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v5
       - name: 构建后端 jar
-        # PostgreSQL 建表脚本先生成，随 jar 打包（租户独立数据库建表用）
-        run: |
-          python3 scripts/generate_postgresql.py > sql/init-postgresql.sql
-          ./gradlew --no-daemon :lemon-admin:bootJar
+        run: ./gradlew --no-daemon :lemon-admin:bootJar
       - uses: actions/setup-node@v5
         with:
           node-version: 22

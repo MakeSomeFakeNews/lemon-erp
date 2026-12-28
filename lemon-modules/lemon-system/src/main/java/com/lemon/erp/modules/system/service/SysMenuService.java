@@ -12,7 +12,6 @@ import com.lemon.erp.modules.system.entity.SysRoleMenu;
 import com.lemon.erp.modules.system.mapper.SysMenuMapper;
 import com.lemon.erp.modules.system.mapper.SysRoleMenuMapper;
 import lombok.RequiredArgsConstructor;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,7 +26,6 @@ public class SysMenuService extends ServiceImpl<SysMenuMapper, SysMenu> {
     private final SysRoleMenuMapper roleMenuMapper;
     private final TokenService tokenService;
     private final SysTenantLookup tenantLookup;
-    private final ApplicationEventPublisher publisher;
 
     /**
      * 菜单树（菜单管理、角色授权使用）。其他租户只能看到套餐内的菜单；未开启 SaaS 模式时不显示租户管理菜单
@@ -47,7 +45,6 @@ public class SysMenuService extends ServiceImpl<SysMenuMapper, SysMenu> {
         menu.setId(null);
         save(menu);
         tokenService.evictAllLoginUsers();
-        publisher.publishEvent(new PlatformDataChangedEvent());
     }
 
     public void update(SysMenu menu) {
@@ -61,7 +58,6 @@ public class SysMenuService extends ServiceImpl<SysMenuMapper, SysMenu> {
         normalize(menu);
         updateById(menu);
         tokenService.evictAllLoginUsers();
-        publisher.publishEvent(new PlatformDataChangedEvent());
     }
 
     @Transactional
@@ -72,7 +68,6 @@ public class SysMenuService extends ServiceImpl<SysMenuMapper, SysMenu> {
         removeById(id);
         roleMenuMapper.delete(Wrappers.<SysRoleMenu>lambdaQuery().eq(SysRoleMenu::getMenuId, id));
         tokenService.evictAllLoginUsers();
-        publisher.publishEvent(new PlatformDataChangedEvent());
     }
 
     private void normalize(SysMenu menu) {

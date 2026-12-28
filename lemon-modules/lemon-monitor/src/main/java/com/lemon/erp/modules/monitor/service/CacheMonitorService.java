@@ -15,7 +15,6 @@ import com.lemon.erp.modules.system.service.PasswordPolicy;
 import com.lemon.erp.modules.system.service.SysBizRuleService;
 import com.lemon.erp.modules.system.service.SysCompanyService;
 import com.lemon.erp.modules.system.service.SysStorageConfigService;
-import com.lemon.erp.modules.system.service.SysTenantMigrationService;
 import com.lemon.erp.modules.system.service.SysConfigService;
 import com.lemon.erp.modules.system.service.SysDictService;
 import com.lemon.erp.modules.system.service.SysImAuthService;
@@ -58,8 +57,7 @@ public class CacheMonitorService {
             new CacheName(SysImAuthService.STATE_KEY, "monitor.label.thirdPartyAuthorization", "monitor.label.stateDingtalkWecomFeishuLoginBinding", 0),
             new CacheName(WeChatMiniClient.TOKEN_KEY, "monitor.label.miniappToken", "monitor.label.miniappTokenDesc", 0),
             new CacheName(SysMiniappAuthService.SESSION_KEY, "monitor.label.miniappSession", "monitor.label.miniappSessionDesc", 0),
-            new CacheName(TenantResetGuard.KEY, "monitor.label.tenantResetting", "monitor.label.tenantResettingDesc", 0),
-            new CacheName(SysTenantMigrationService.STATE_KEY, "monitor.label.tenantMigration", "monitor.label.tenantMigrationDesc", 0));
+            new CacheName(TenantResetGuard.KEY, "monitor.label.tenantResetting", "monitor.label.tenantResettingDesc", 0));
     /** 单次最多返回的 key 数量，避免一次性返回过多 */
     private static final int MAX_KEYS = 1000;
 

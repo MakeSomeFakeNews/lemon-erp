@@ -9,9 +9,6 @@ import com.lemon.erp.common.base.BaseEntity;
 import com.lemon.erp.common.enums.EnableStatus;
 import com.lemon.erp.common.validation.Create;
 import com.lemon.erp.framework.tenant.TenantContext;
-import com.lemon.erp.modules.system.dto.TenantDatabaseInfo;
-import com.lemon.erp.modules.system.model.TenantIsolation;
-import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -60,14 +57,6 @@ public class SysTenant extends BaseEntity {
     @Size(max = 255, message = "{system.valid.remarkCannotExceedCharacters}")
     private String remark;
 
-    /** 数据隔离方式，新建时选择（默认共享数据库），之后不能修改 */
-    private TenantIsolation isolation;
-
-    /** 独立数据库的连接信息：新建时填写，详情中返回（不含密码），用单独的接口修改 */
-    @Valid
-    @TableField(exist = false)
-    private TenantDatabaseInfo database;
-
     /** 仅初始化时指定，未传时沿用平台本位币。 */
     @TableField(exist = false)
     private String baseCurrency;
@@ -95,7 +84,7 @@ public class SysTenant extends BaseEntity {
     @TableField(exist = false)
     private String templateName;
 
-    /** 已开通的账号数，租户的独立数据库无法连接时为空 */
+    /** 已开通的账号数 */
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @TableField(exist = false)
     private Long accountCount;

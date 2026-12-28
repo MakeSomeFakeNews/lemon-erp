@@ -6,8 +6,6 @@ import com.lemon.erp.framework.file.ImageRef;
 import com.lemon.erp.framework.file.ImageReferences;
 import com.lemon.erp.framework.file.StorageConfig;
 import com.lemon.erp.framework.file.StoredFile;
-import com.lemon.erp.framework.tenant.TenantContext;
-import com.lemon.erp.framework.tenant.database.TenantDataSources;
 import com.lemon.erp.modules.system.dto.LocalAttachment;
 import com.lemon.erp.modules.system.dto.StorageMigrateRequest;
 import com.lemon.erp.modules.system.dto.StorageMigrateResult;
@@ -43,33 +41,18 @@ public class SysStorageMigrationService {
     private final SysAttachmentMapper attachmentMapper;
     private final List<ImageReferences> imageReferences;
     private final TransactionTemplate transactionTemplate;
-    private final TenantDataSources tenantDataSources;
 
     public StorageMigrateSummary summary() {
         StorageConfig current = fileStorageService.currentConfig();
         String prefix = fileStorageService.localImagePrefix();
-        long attachments = tenantDataSources.queryEachDatabase(attachmentMapper::countLocal).stream().mapToLong(Long::longValue).sum();
-        long images = tenantDataSources.queryEachDatabase(() -> countImages(prefix)).stream().mapToLong(Long::longValue).sum();
-        return new StorageMigrateSummary(attachments, images, current == null ? null : current.name());
+        return new StorageMigrateSummary(attachmentMapper.countLocal(), countImages(prefix), current == null ? null : current.name());
     }
 
-    /** 迁移一批：逐个数据库（平台库、各租户的独立数据库），每个库先附件后图片，从请求中上一批的位置继续 */
+    /** 迁移一批：先附件后图片，从请求中上一批的位置继续 */
     public StorageMigrateResult migrate(StorageMigrateRequest request) {
         if (fileStorageService.currentConfig() == null) {
             throw new BizException("framework.error.storageMigrateNeedsObjectStorage");
         }
-        List<Long> scopes = tenantDataSources.scopes();
-        Long scope = request == null || request.databaseTenantId() == null ? scopes.get(0) : request.databaseTenantId();
-        if (!scopes.contains(scope)) {
-            throw new BizException("system.error.tenantDoesNotExist");
-        }
-        StorageMigrateResult result = TenantContext.callAs(scope, () -> migrateBatch(scope, request));
-        int next = scopes.indexOf(scope) + 1;
-        return result.done() && next < scopes.size()
-                ? new StorageMigrateResult(result.migrated(), result.missing(), scopes.get(next), 0, "", false) : result;
-    }
-
-    private StorageMigrateResult migrateBatch(Long scope, StorageMigrateRequest request) {
         long attachmentAfter = request == null || request.attachmentAfter() == null ? 0 : request.attachmentAfter();
         String imageAfter = request == null || request.imageAfter() == null ? "" : request.imageAfter();
         int migrated = 0;
@@ -86,7 +69,7 @@ public class SysStorageMigrationService {
             attachmentAfter = a.id();
         }
         if (attachments.size() >= BATCH) {
-            return new StorageMigrateResult(migrated, missing, scope, attachmentAfter, imageAfter, false);
+            return new StorageMigrateResult(migrated, missing, attachmentAfter, imageAfter, false);
         }
         int limit = BATCH - attachments.size();
         List<ImageRef> images = listImages(fileStorageService.localImagePrefix(), imageAfter, limit);
@@ -100,7 +83,7 @@ public class SysStorageMigrationService {
             }
             imageAfter = image.url();
         }
-        return new StorageMigrateResult(migrated, missing, scope, attachmentAfter, imageAfter, images.size() < limit);
+        return new StorageMigrateResult(migrated, missing, attachmentAfter, imageAfter, images.size() < limit);
     }
 
     /** 各模块的图片 URL 合并去重、按 URL 排序后取前 limit 个 */

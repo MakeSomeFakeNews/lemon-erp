@@ -14,7 +14,6 @@ import com.lemon.erp.framework.security.SecurityUtils;
 import com.lemon.erp.framework.security.datascope.LazyDataPermissionInterceptor;
 import com.lemon.erp.framework.tenant.LemonTenantLineHandler;
 import com.lemon.erp.framework.tenant.TenantProperties;
-import com.lemon.erp.framework.tenant.database.TenantDatabaseGuard;
 import org.apache.ibatis.executor.Executor;
 import org.apache.ibatis.mapping.DatabaseIdProvider;
 import org.apache.ibatis.mapping.MappedStatement;
@@ -88,7 +87,6 @@ public class MybatisPlusConfig {
         MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
         // SaaS 模式：租户条件最先追加，数据权限、分页 count、防全表更新都基于带租户条件的 SQL
         if (tenantProperties.isEnabled()) {
-            interceptor.addInnerInterceptor(new TenantDatabaseGuard());
             interceptor.addInnerInterceptor(new TenantLineInnerInterceptor(
                     new LemonTenantLineHandler(tenantProperties.getIgnoreTables())));
         }

@@ -8,8 +8,6 @@ import com.lemon.erp.common.validation.Create;
 import com.lemon.erp.common.validation.Update;
 import com.lemon.erp.framework.log.OperLog;
 import com.lemon.erp.framework.log.OperType;
-import com.lemon.erp.modules.system.dto.TenantDatabaseInfo;
-import com.lemon.erp.modules.system.dto.TenantMigrationInfo;
 import com.lemon.erp.modules.system.entity.SysTenant;
 import com.lemon.erp.modules.system.service.SysTenantService;
 import jakarta.validation.Valid;
@@ -67,48 +65,6 @@ public class SysTenantController {
     public R<Void> update(@PathVariable Long id, @Validated(Update.class) @RequestBody SysTenant tenant) {
         tenant.setId(id);
         tenantService.update(tenant);
-        return R.ok();
-    }
-
-    /** 修改独立数据库的连接信息 */
-    @PutMapping("/{id}/database")
-    @PreAuthorize("@ss.hasPerm('sys:tenant:edit')")
-    @OperLog(title = "租户管理-修改数据库连接", type = OperType.UPDATE) // i18n-ignore 操作日志存库
-    public R<Void> updateDatabase(@PathVariable Long id, @Valid @RequestBody TenantDatabaseInfo info) {
-        tenantService.updateDatabase(id, info);
-        return R.ok();
-    }
-
-    /** 从共享数据库迁移到独立数据库，在后台执行，期间租户停用 */
-    @PostMapping("/{id}/migration")
-    @PreAuthorize("@ss.hasPerm('sys:tenant:edit')")
-    @OperLog(title = "租户管理-迁移到独立数据库", type = OperType.UPDATE) // i18n-ignore 操作日志存库
-    public R<Void> migrate(@PathVariable Long id, @Valid @RequestBody TenantDatabaseInfo info) {
-        tenantService.migrate(id, info);
-        return R.ok();
-    }
-
-    @GetMapping("/{id}/migration")
-    @PreAuthorize("@ss.hasPerm('sys:tenant:list')")
-    public R<TenantMigrationInfo> migration(@PathVariable Long id) {
-        return R.ok(tenantService.migration(id));
-    }
-
-    /** 清理迁移后留在共享数据库中的旧数据 */
-    @DeleteMapping("/{id}/migration/source")
-    @PreAuthorize("@ss.hasPerm('sys:tenant:remove')")
-    @OperLog(title = "租户管理-清理迁移前的数据", type = OperType.CLEAN) // i18n-ignore 操作日志存库
-    public R<Void> purgeMigrated(@PathVariable Long id) {
-        tenantService.purgeMigrated(id);
-        return R.ok();
-    }
-
-    /** 把菜单、字典、套餐等平台数据同步到租户的独立数据库 */
-    @PostMapping("/{id}/sync")
-    @PreAuthorize("@ss.hasPerm('sys:tenant:edit')")
-    @OperLog(title = "租户管理-同步平台数据", type = OperType.UPDATE) // i18n-ignore 操作日志存库
-    public R<Void> sync(@PathVariable Long id) {
-        tenantService.sync(id);
         return R.ok();
     }
 

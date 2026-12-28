@@ -21,7 +21,6 @@ import com.lemon.erp.modules.system.mapper.SysDictTypeMapper;
 import com.lemon.erp.modules.system.model.DictKind;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -59,7 +58,6 @@ public class SysDictService implements DictLookup {
     private final SysDictTypeMapper typeMapper;
     private final SysDictDataMapper dataMapper;
     private final CacheService cache;
-    private final ApplicationEventPublisher publisher;
     private final ObjectProvider<DictSource> sources;
     /** 业务模块声明的字典扩展值（如开票类型的税率） */
     private final ObjectProvider<DictExtension> extensions;
@@ -156,7 +154,6 @@ public class SysDictService implements DictLookup {
         if (type.getKind() == null) type.setKind(DictKind.BUSINESS);
         if (type.getStatus() == null) type.setStatus(EnableStatus.ENABLED);
         typeMapper.insert(type);
-        publisher.publishEvent(new PlatformDataChangedEvent());
     }
 
     /** 字典类型编码和种类不能修改：程序按编码读取，种类决定数据归属的租户 */
@@ -165,7 +162,6 @@ public class SysDictService implements DictLookup {
         type.setType(old.getType());
         type.setKind(old.getKind());
         typeMapper.updateById(type);
-        publisher.publishEvent(new PlatformDataChangedEvent());
     }
 
     /** 只能删除没有内置取值的字典类型（全部租户的数据一并删除） */
@@ -183,7 +179,6 @@ public class SysDictService implements DictLookup {
             dataMapper.delete(Wrappers.<SysDictData>lambdaQuery().eq(SysDictData::getDictType, t.getType()));
         }
         evictNowAndAfterCommit(() -> cache.deleteByPrefix(CACHE_KEY));
-        publisher.publishEvent(new PlatformDataChangedEvent());
     }
 
     private void checkTypeUnique(SysDictType type) {
@@ -227,13 +222,12 @@ public class SysDictService implements DictLookup {
         if (cached != null) {
             return Arrays.asList(cached);
         }
-        // 系统字典的缓存由所有租户共用，从平台库读取；业务字典在租户自己的库中
-        List<SysDictData> list = TenantContext.callAs(tenantId, () -> dataMapper.selectList(Wrappers.<SysDictData>lambdaQuery()
+        List<SysDictData> list = dataMapper.selectList(Wrappers.<SysDictData>lambdaQuery()
                 .eq(SysDictData::getDictType, dictType)
                 .eq(SysDictData::getTenantId, tenantId)
                 .eq(SysDictData::getStatus, EnableStatus.ENABLED)
                 .orderByAsc(SysDictData::getSort)
-                .orderByAsc(SysDictData::getId)));
+                .orderByAsc(SysDictData::getId));
         cache.set(key, list, CACHE_TTL);
         return list;
     }
@@ -302,7 +296,6 @@ public class SysDictService implements DictLookup {
         if (data.getStatus() == null) data.setStatus(EnableStatus.ENABLED);
         if (data.getSort() == null) data.setSort(0);
         dataMapper.insert(data);
-        publishIfPlatform();
         evict(type);
     }
 
@@ -328,7 +321,6 @@ public class SysDictService implements DictLookup {
         }
         checkValueUnique(data);
         dataMapper.updateById(data);
-        publishIfPlatform();
         evict(type);
     }
 
@@ -340,7 +332,6 @@ public class SysDictService implements DictLookup {
             }
         }
         dataMapper.deleteByIds(ids);
-        publishIfPlatform();
         list.stream().map(SysDictData::getDictType).distinct().map(this::requireType).forEach(this::evict);
     }
 
@@ -430,13 +421,6 @@ public class SysDictService implements DictLookup {
 
     private static String cacheKey(SysDictType type, Long tenantId) {
         return type.getKind() == DictKind.BUSINESS ? CACHE_KEY + tenantId + ":" + type.getType() : CACHE_KEY + type.getType();
-    }
-
-    /** 平台的字典数据有变化时，同步到使用独立数据库的租户 */
-    private void publishIfPlatform() {
-        if (TenantContext.PLATFORM_TENANT_ID.equals(TenantContext.currentOrPlatform())) {
-            publisher.publishEvent(new PlatformDataChangedEvent());
-        }
     }
 
     private void evict(SysDictType type) {

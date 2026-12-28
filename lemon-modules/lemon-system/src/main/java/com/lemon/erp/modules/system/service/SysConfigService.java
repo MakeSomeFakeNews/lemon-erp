@@ -9,7 +9,6 @@ import com.lemon.erp.framework.setting.PasswordComplexity;
 import com.lemon.erp.framework.setting.Setting;
 import com.lemon.erp.framework.setting.SettingService;
 import com.lemon.erp.framework.setting.SettingType;
-import com.lemon.erp.framework.tenant.TenantContext;
 import com.lemon.erp.modules.system.dto.SettingItem;
 import com.lemon.erp.modules.system.entity.SysConfig;
 import com.lemon.erp.modules.system.mapper.SysConfigMapper;
@@ -148,9 +147,7 @@ public class SysConfigService implements SettingService {
             return cached;
         }
         Map<String, String> loaded = new HashMap<>();
-        // 平台级参数，缓存由所有租户共用，始终从平台库读取
-        TenantContext.callAs(TenantContext.PLATFORM_TENANT_ID, () -> configMapper.selectList(null))
-                .forEach(c -> loaded.put(c.getConfigKey(), c.getConfigValue()));
+        configMapper.selectList(null).forEach(c -> loaded.put(c.getConfigKey(), c.getConfigValue()));
         cache.set(CACHE_KEY, loaded, CACHE_TTL);
         return loaded;
     }
