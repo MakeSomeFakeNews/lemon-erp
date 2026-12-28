@@ -261,6 +261,7 @@ DROP TABLE IF EXISTS sys_menu;
 DROP TABLE IF EXISTS sys_role;
 DROP TABLE IF EXISTS sys_user;
 DROP TABLE IF EXISTS sys_dept;
+DROP TABLE IF EXISTS sys_tenant_database;
 DROP TABLE IF EXISTS sys_tenant;
 DROP TABLE IF EXISTS sys_code_rule;
 DROP TABLE IF EXISTS sys_biz_rule;
@@ -303,6 +304,7 @@ CREATE TABLE sys_tenant (
     expire_time   DATETIME              DEFAULT NULL COMMENT '到期时间，为空不限',
     account_limit INT                   DEFAULT NULL COMMENT '账号数量上限，为空不限',
     admin_user_id BIGINT                DEFAULT NULL COMMENT '租户管理员（创建租户时开通）',
+    isolation     VARCHAR(16)  NOT NULL DEFAULT 'SHARED' COMMENT '数据隔离方式 SHARED共享数据库（按 tenant_id 隔离） DATABASE独立数据库（连接信息见 sys_tenant_database），开通后不能修改',
     status        TINYINT      NOT NULL DEFAULT 1 COMMENT '状态 1启用 0停用',
     remark        VARCHAR(255)          DEFAULT NULL COMMENT '备注',
     create_time   DATETIME              DEFAULT NULL COMMENT '创建时间',
@@ -311,6 +313,20 @@ CREATE TABLE sys_tenant (
     UNIQUE KEY uk_tenant_name (name),
     KEY idx_tenant_package (package_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '租户';
+
+-- 租户独立数据库的连接信息（只在平台库中使用）：数据库类型、连接参数与平台库相同
+CREATE TABLE sys_tenant_database (
+    id          BIGINT       NOT NULL COMMENT '租户ID',
+    host        VARCHAR(255) NOT NULL DEFAULT '' COMMENT '服务器地址，空字符串表示与平台库在同一台服务器',
+    port        INT          NOT NULL DEFAULT 0 COMMENT '端口，0 为默认端口',
+    db_name     VARCHAR(64)  NOT NULL COMMENT '数据库名',
+    username    VARCHAR(64)           DEFAULT NULL COMMENT '账号，为空时用平台库的账号和密码',
+    password    VARCHAR(512)          DEFAULT NULL COMMENT '密码（加密，SecretCipher）',
+    create_time DATETIME              DEFAULT NULL COMMENT '创建时间',
+    update_time DATETIME              DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_tenant_database (host, port, db_name)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '租户独立数据库';
 
 -- 编码规则：租户修改过的单据编号规则，未修改的单据使用各模块声明的默认规则（DocNoCatalog）
 CREATE TABLE sys_code_rule (

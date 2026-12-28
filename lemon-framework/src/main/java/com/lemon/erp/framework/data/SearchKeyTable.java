@@ -34,7 +34,7 @@ public record SearchKeyTable<T extends Searchable>(String name, BaseMapper<T> ma
     }
 
     /**
-     * 回填检索列为 NULL 的行（全部租户），按主键分批，可重复执行
+     * 回填检索列为 NULL 的行（当前租户所在数据库中的全部租户），按主键分批，可重复执行
      *
      * @return 回填的行数
      */

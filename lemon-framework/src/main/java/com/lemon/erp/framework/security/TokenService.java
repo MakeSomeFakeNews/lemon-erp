@@ -25,7 +25,7 @@ import java.util.UUID;
  * 登录会话与登录用户权限缓存管理
  * <ul>
  *     <li>login:token:{tokenId} → OnlineSession，TTL 与 JWT 过期时间一致，删除即注销/强退</li>
- *     <li>login:perms:{userId} → LoginUser（角色+权限+数据权限），30 分钟，用户/角色/菜单/部门变更提交后清理</li>
+ *     <li>login:perms:{租户ID}:{userId} → LoginUser（角色+权限+数据权限），30 分钟，用户/角色/菜单/部门变更提交后清理</li>
  * </ul>
  */
 @Service
@@ -49,7 +49,7 @@ public class TokenService {
         resetGuard.checkNotResetting(TenantContext.require());
         if (settings.getBool(Setting.SESSION_SINGLE)) {
             listSessions().stream()
-                    .filter(s -> Objects.equals(s.userId(), userId))
+                    .filter(s -> isCurrentTenantUser(s, userId))
                     .forEach(s -> removeSession(s.tokenId()));
         }
         Duration expire = Duration.ofHours(settings.getInt(Setting.SESSION_EXPIRE_HOURS));
@@ -106,22 +106,31 @@ public class TokenService {
                 .toList();
         sessions.forEach(s -> {
             removeSession(s.tokenId());
-            evictLoginUser(s.userId());
+            evictLoginUser(tenantId, s.userId());
         });
         return sessions.size();
     }
 
-    /** 踢掉指定用户的全部会话 */
+    /** 踢掉当前租户中指定用户的全部会话 */
     public void kickUser(Long userId) {
         listSessions().stream()
-                .filter(s -> Objects.equals(s.userId(), userId))
+                .filter(s -> isCurrentTenantUser(s, userId))
                 .forEach(s -> removeSession(s.tokenId()));
         evictLoginUser(userId);
     }
 
-    /** 加载登录用户（带缓存）；用户不存在或停用返回 null */
+    /** 使用独立数据库的租户各自编号，不同租户的用户 ID 会相同，必须同时比较租户 */
+    private static boolean isCurrentTenantUser(OnlineSession s, Long userId) {
+        return Objects.equals(s.userId(), userId) && TenantContext.currentOrPlatform().equals(s.tenantId());
+    }
+
+    private static String permsKey(Long tenantId, Long userId) {
+        return PERMS_KEY + tenantId + ":" + userId;
+    }
+
+    /** 加载当前租户的登录用户（带缓存）；用户不存在或停用返回 null */
     public LoginUser getLoginUser(Long userId) {
-        String key = PERMS_KEY + userId;
+        String key = permsKey(TenantContext.currentOrPlatform(), userId);
         LoginUser cached = cache.get(key, LoginUser.class);
         // dataScope / tenantId 为 null 说明是升级前缓存的旧结构，重新加载
         if (cached != null && cached.dataScope() != null && cached.tenantId() != null) {
@@ -134,8 +143,14 @@ public class TokenService {
         return loaded;
     }
 
+    /** 清理当前租户中指定用户的权限缓存 */
     public void evictLoginUser(Long userId) {
-        afterCommit(() -> cache.delete(PERMS_KEY + userId));
+        evictLoginUser(TenantContext.currentOrPlatform(), userId);
+    }
+
+    private void evictLoginUser(Long tenantId, Long userId) {
+        String key = permsKey(tenantId, userId);
+        afterCommit(() -> cache.delete(key));
     }
 
     /** 角色、菜单变更影响面广，直接清空全部权限缓存 */

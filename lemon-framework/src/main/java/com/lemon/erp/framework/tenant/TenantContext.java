@@ -42,6 +42,7 @@ public final class TenantContext {
         return PLATFORM_TENANT_ID.equals(TENANT.get());
     }
 
+    /** 设置当前租户，不能在事务中切换到使用另一个数据库的租户（执行 SQL 时会报错），事务中用 {@link #callAs} */
     public static void set(Long tenantId) {
         TENANT.set(tenantId);
     }
@@ -56,12 +57,16 @@ public final class TenantContext {
         return Boolean.TRUE.equals(IGNORE.get());
     }
 
-    /** 以指定租户执行，结束后恢复原来的租户 */
+    /**
+     * 以指定租户执行，结束后恢复原来的租户。
+     * 事务中切换到使用另一个数据库的租户（独立数据库）时，在目标库中用独立的事务执行：先于外层事务提交，外层回滚时不会一起回滚
+     */
     public static <T> T callAs(Long tenantId, Supplier<T> action) {
         Long previous = TENANT.get();
         TENANT.set(tenantId);
         try {
-            return action.get();
+            TenantTransactionScope.Transaction tx = TenantTransactionScope.current();
+            return tx == null || tx.covers(tenantId) ? action.get() : tx.callDetached(action);
         } finally {
             restore(TENANT, previous);
         }
@@ -74,7 +79,10 @@ public final class TenantContext {
         });
     }
 
-    /** 不加租户条件执行，只用于平台的跨租户统计、清理等，结束后恢复 */
+    /**
+     * 不加租户条件执行，只用于平台的跨租户统计、清理等，结束后恢复。
+     * 只涉及当前租户所在的数据库；还要处理独立数据库的租户时，用 {@code TenantDataSources.forEachDatabase / queryEachDatabase}
+     */
     public static <T> T callIgnore(Supplier<T> action) {
         Boolean previous = IGNORE.get();
         IGNORE.set(true);

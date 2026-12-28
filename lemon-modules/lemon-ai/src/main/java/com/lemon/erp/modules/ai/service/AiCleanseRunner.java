@@ -10,6 +10,7 @@ import com.lemon.erp.framework.ai.AiCleanseRecord;
 import com.lemon.erp.framework.ai.AiCleanseSource;
 import com.lemon.erp.framework.ai.AiCleanseSupport;
 import com.lemon.erp.framework.ai.AiSchema;
+import com.lemon.erp.framework.tenant.TenantContext;
 import com.lemon.erp.modules.ai.AiProperties;
 import com.lemon.erp.modules.ai.client.LlmException;
 import com.lemon.erp.modules.ai.client.LlmJsonResult;
@@ -83,8 +84,8 @@ public class AiCleanseRunner {
     private final AiProperties props;
     private final ObjectMapper objectMapper;
     private final ThreadPoolExecutor executor;
-    /** 本实例正在执行的任务（判断进行中的任务是否已中断） */
-    private final Set<Long> active = ConcurrentHashMap.newKeySet();
+    /** 本实例正在执行的任务（判断进行中的任务是否已中断），独立数据库的租户任务 ID 会相同，带上租户 */
+    private final Set<String> active = ConcurrentHashMap.newKeySet();
 
     public AiCleanseRunner(AiCleanseTaskMapper taskMapper, AiCleanseSuggestionMapper suggestionMapper, AiModelService modelService,
                            AiProperties props, ObjectMapper objectMapper) {
@@ -110,7 +111,11 @@ public class AiCleanseRunner {
 
     /** 任务是否正在本实例中执行 */
     boolean isActive(Long taskId) {
-        return active.contains(taskId);
+        return active.contains(activeKey(taskId));
+    }
+
+    private static String activeKey(Long taskId) {
+        return TenantContext.currentOrPlatform() + ":" + taskId;
     }
 
     /**
@@ -119,17 +124,18 @@ public class AiCleanseRunner {
      * @throws java.util.concurrent.RejectedExecutionException 排队已满
      */
     void submit(Long taskId, AiCleanseSource source, String keyword) {
-        active.add(taskId);
+        String key = activeKey(taskId);
+        active.add(key);
         try {
             executor.execute(AiAsyncContext.capture().wrap(() -> {
                 try {
                     run(taskId, source, keyword);
                 } finally {
-                    active.remove(taskId);
+                    active.remove(key);
                 }
             }));
         } catch (RuntimeException e) {
-            active.remove(taskId);
+            active.remove(key);
             throw e;
         }
     }

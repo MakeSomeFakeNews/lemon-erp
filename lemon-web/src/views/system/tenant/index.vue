@@ -32,6 +32,7 @@
           <template v-if="column.key === 'name'">
             <span>{{ record.name }}</span>
             <a-tag v-if="record.platform" color="gold" class="platform-tag">{{ $t('system.tenant.platform') }}</a-tag>
+            <a-tag v-if="record.isolation === TenantIsolation.DATABASE" color="blue" class="platform-tag">{{ $t('system.tenant.dedicated') }}</a-tag>
           </template>
           <template v-else-if="column.key === 'packageName'">
             {{ record.platform ? $t('system.tenant.unlimited') : record.packageName || '-' }}
@@ -41,7 +42,7 @@
             <div class="sub-text">{{ record.contactPhone }}</div>
           </template>
           <template v-else-if="column.key === 'account'">
-            <span :class="{ over: record.accountLimit != null && record.accountCount >= record.accountLimit }">{{ record.accountCount }}</span>
+            <span :class="{ over: record.accountLimit != null && record.accountCount >= record.accountLimit }">{{ record.accountCount ?? '-' }}</span>
             <span class="sub-text"> / {{ record.accountLimit ?? $t('system.tenant.unlimited') }}</span>
           </template>
           <template v-else-if="column.key === 'expireTime'">
@@ -61,6 +62,22 @@
             <TableActions
               :actions="[
                 { type: 'edit', perm: 'sys:tenant:edit', onClick: () => drawer.openEdit(record) },
+                {
+                  key: 'database',
+                  label: $t('system.tenant.database'),
+                  icon: DatabaseOutlined,
+                  show: record.isolation === TenantIsolation.DATABASE,
+                  perm: 'sys:tenant:edit',
+                  onClick: () => databaseModal.open(record)
+                },
+                {
+                  key: 'migrate',
+                  label: $t('system.tenant.migrate'),
+                  icon: DatabaseOutlined,
+                  show: !record.platform && record.isolation !== TenantIsolation.DATABASE,
+                  perm: 'sys:tenant:edit',
+                  onClick: () => migrationModal.open(record)
+                },
                 {
                   type: 'delete',
                   show: !record.platform,
@@ -136,6 +153,15 @@
           </a-col>
           <template v-if="!form.id">
             <a-col :span="24">
+              <a-form-item :label="$t('system.tenant.isolation')" name="isolation" :extra="$t(dedicated ? 'system.tenant.dedicatedTip' : 'system.tenant.sharedTip')">
+                <a-radio-group v-model:value="form.isolation" button-style="solid">
+                  <a-radio-button :value="TenantIsolation.SHARED">{{ $t('system.tenant.shared') }}</a-radio-button>
+                  <a-radio-button :value="TenantIsolation.DATABASE">{{ $t('system.tenant.dedicated') }}</a-radio-button>
+                </a-radio-group>
+              </a-form-item>
+            </a-col>
+            <DatabaseFields v-if="dedicated" :model="form.database" :path="['database']" />
+            <a-col :span="24">
               <a-form-item :label="t('fin.currencyPage.baseCurrency')" name="baseCurrency" :extra="t('system.tenant.baseCurrencyTip')">
                 <a-select v-model:value="form.baseCurrency" :options="currencyOptions(currencyList)" show-search option-filter-prop="label" />
               </a-form-item>
@@ -162,14 +188,20 @@
         </a-row>
       </a-form>
     </FormDrawer>
+    <DatabaseModal ref="databaseModal" />
+    <MigrationModal ref="migrationModal" @done="load" />
   </div>
 </template>
 
 <script setup>
 import { BASE_CURRENCY, currencyOptions, useCurrencies } from '@/components/fin/currency'
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { PlusOutlined } from '@ant-design/icons-vue'
+import { DatabaseOutlined, PlusOutlined } from '@ant-design/icons-vue'
+import DatabaseFields from './DatabaseFields.vue'
+import DatabaseModal from './DatabaseModal.vue'
+import MigrationModal from './MigrationModal.vue'
+import { emptyDatabase } from './database'
 import FormDrawer from '@/components/FormDrawer.vue'
 import FeaturePicker from '@/components/system/FeaturePicker.vue'
 import SearchForm from '@/components/SearchForm.vue'
@@ -195,15 +227,18 @@ import { useUserStore } from '@/store/user'
 import { toOptions } from '@/utils/dict'
 import { useAction } from '@/composables/useAction'
 import { STATUS_ENABLED } from '@/utils/constants'
+import { TenantIsolation } from '@/constants/enums'
 
 const { t } = useI18n()
 const currencyList = useCurrencies(true)
 const userStore = useUserStore()
 const dict = useDict('sys_common_status')
 const showSearch = ref(true)
+const databaseModal = ref()
+const migrationModal = ref()
 
 const columns = [
-  { title: t('system.tenant.name'), key: 'name', width: 200 },
+  { title: t('system.tenant.name'), key: 'name', width: 240 },
   { title: t('system.tenant.package'), key: 'packageName', width: 140 },
   { title: t('system.tenant.contact'), key: 'contact', width: 150 },
   { title: t('system.tenant.accountCol'), key: 'account', width: 130, align: 'right' },
@@ -211,7 +246,7 @@ const columns = [
   { title: t('common.field.remark'), dataIndex: 'remark', width: 200, ellipsis: true },
   { title: t('common.field.createTime'), dataIndex: 'createTime', width: 170 },
   { title: t('common.field.status'), key: 'status', width: 90 },
-  actionColumn(2, [t('common.action.edit')])
+  actionColumn(3, [t('common.action.edit'), t('system.tenant.database')])
 ]
 const { checked, visibleColumns, scrollX } = useColumns(columns, 'system-tenant')
 
@@ -258,21 +293,24 @@ const drawer = useFormDrawer({
     platform: false,
     mode: 'template',
     menuIds: [],
-    templateName: ''
+    templateName: '',
+    isolation: TenantIsolation.SHARED,
+    database: emptyDatabase()
   }),
   beforeOpen: loadPackages,
   fetch: (record) => getTenant(record.id),
   create: addTenant,
   update: updateTenant,
-  toPayload: ({ id, platform, packageName, accountCount, adminUserId, adminUsername, adminPassword, baseCurrency, mode, menuIds, templateName, ...rest }) => {
+  toPayload: ({ id, platform, packageName, accountCount, adminUserId, adminUsername, adminPassword, baseCurrency, mode, menuIds, templateName, isolation, database, ...rest }) => {
     if (id) return rest
-    const payload = { ...rest, adminUsername, adminPassword, baseCurrency }
+    const payload = { ...rest, adminUsername, adminPassword, baseCurrency, isolation, database: isolation === TenantIsolation.DATABASE ? database : null }
     // 按行业模板：不传套餐，后端按菜单匹配或新建套餐
     return mode === 'template' ? { ...payload, packageId: null, menuIds, templateName: templateName || t('system.tenant.custom') } : payload
   },
   onSuccess: load
 })
 const { formRef, form } = drawer
+const dedicated = computed(() => form.value.isolation === TenantIsolation.DATABASE)
 
 const remove = useAction(deleteTenant, { successKey: 'common.msg.deleteSuccess', reload: () => load() })
 </script>

@@ -9,7 +9,6 @@ import com.lemon.erp.framework.tenant.reset.TenantTable;
 import com.lemon.erp.modules.system.entity.SysAttachment;
 import com.lemon.erp.modules.system.entity.SysDept;
 import com.lemon.erp.modules.system.entity.SysImUser;
-import com.lemon.erp.modules.system.entity.SysMiniappUser;
 import com.lemon.erp.modules.system.entity.SysRoleDept;
 import com.lemon.erp.modules.system.entity.SysUser;
 import com.lemon.erp.modules.system.entity.SysUserRole;
@@ -17,7 +16,6 @@ import com.lemon.erp.modules.system.entity.SysUserSetting;
 import com.lemon.erp.modules.system.mapper.SysAttachmentMapper;
 import com.lemon.erp.modules.system.mapper.SysDeptMapper;
 import com.lemon.erp.modules.system.mapper.SysImUserMapper;
-import com.lemon.erp.modules.system.mapper.SysMiniappUserMapper;
 import com.lemon.erp.modules.system.mapper.SysRoleDeptMapper;
 import com.lemon.erp.modules.system.mapper.SysTenantDataMapper;
 import com.lemon.erp.modules.system.mapper.SysUserMapper;
@@ -58,7 +56,7 @@ public class SysTenantDataCleaner implements TenantDataCleaner {
     private final SysUserRoleMapper userRoleMapper;
     private final SysRoleDeptMapper roleDeptMapper;
     private final SysImUserMapper imUserMapper;
-    private final SysMiniappUserMapper miniappUserMapper;
+    private final SysMiniappBindings miniappBindings;
     private final SysUserSettingMapper userSettingMapper;
     private final FileStorageService fileStorageService;
     private final TransactionTemplate transactionTemplate;
@@ -125,8 +123,7 @@ public class SysTenantDataCleaner implements TenantDataCleaner {
             transactionTemplate.executeWithoutResult(s -> {
                 userRoleMapper.delete(Wrappers.<SysUserRole>lambdaQuery().in(SysUserRole::getUserId, batch));
                 context.count("sys_im_user", imUserMapper.delete(Wrappers.<SysImUser>lambdaQuery().in(SysImUser::getUserId, batch)));
-                context.count("sys_miniapp_user", miniappUserMapper.delete(
-                        Wrappers.<SysMiniappUser>lambdaQuery().in(SysMiniappUser::getUserId, batch)));
+                context.count("sys_miniapp_user", miniappBindings.unbind(batch));
                 context.count("sys_user_setting", userSettingMapper.delete(
                         Wrappers.<SysUserSetting>lambdaQuery().in(SysUserSetting::getUserId, batch)));
                 context.count("sys_user", userMapper.deleteByIds(batch));

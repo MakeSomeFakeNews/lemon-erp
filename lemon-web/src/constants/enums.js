@@ -1835,6 +1835,22 @@ export const TaxpayerType = Object.freeze({
   SMALL: 'SMALL', // 小规模纳税人
 })
 
+/** com.lemon.erp.modules.system.model.TenantIsolation */
+export const TenantIsolation = Object.freeze({
+  SHARED: 'SHARED', // 共享数据库
+  DATABASE: 'DATABASE', // 独立数据库
+})
+
+/** com.lemon.erp.modules.system.model.TenantMigrationStatus */
+export const TenantMigrationStatus = Object.freeze({
+  PREPARING: 'PREPARING', // 停用租户
+  COPYING: 'COPYING', // 复制数据
+  SWITCHING: 'SWITCHING', // 复制完成
+  PURGING: 'PURGING', // 清理共享数据库中的旧数据
+  DONE: 'DONE',
+  FAILED: 'FAILED', // 失败
+})
+
 /** com.lemon.erp.framework.tenant.reset.TenantResetScope */
 export const TenantResetScope = Object.freeze({
   BUSINESS: 'BUSINESS', // 只清业务数据

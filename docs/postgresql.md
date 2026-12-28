@@ -57,6 +57,14 @@ docker compose -f docker-compose.yml -f docker-compose.postgresql.yml up -d --bu
 
 使用发布包时去掉 `--build`。后续查看日志、停止或更新时也要带上相同的两个 `-f` 参数。`POSTGRES_PASSWORD` 属于数据库管理员，后端使用普通账号 `lemon` 和 `DB_PASSWORD`。初始化仅在独立的 `postgres-data` 空卷上执行。若数据库已有数据，修改环境变量不会自动修改库内密码。
 
+## 租户独立数据库
+
+开启 SaaS 模式后，租户可以使用独立的 PostgreSQL 数据库（见 [租户独立数据库](development.md#租户独立数据库)）。先由管理员建好空库并授予建表权限，再在「租户管理」中新建租户。后端需要能读到 PostgreSQL 建表脚本：源码打包前先生成 `sql/init-postgresql.sql`（会打进 jar）；使用 Docker Compose 时已挂载该文件，不用处理。
+
+```bash
+createdb -h localhost -U postgres -O lemon -E UTF8 -T template0 lemon_tenant_a
+```
+
 ## 维护与验证
 
 - 表结构和种子数据统一维护在 `sql/init.sql`。生成器转换字段类型、索引、注释和自增序列，并保留菜单等预留编号。请勿手工维护生成文件。

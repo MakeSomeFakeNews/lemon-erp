@@ -83,7 +83,7 @@ async function start() {
       const r = await migrateStorage(cursor)
       migrated.value += r.migrated
       missing.value += r.missing
-      cursor = { attachmentAfter: r.attachmentAfter, imageAfter: r.imageAfter }
+      cursor = { databaseTenantId: r.databaseTenantId, attachmentAfter: r.attachmentAfter, imageAfter: r.imageAfter }
       if (r.done) {
         finished.value = true
         emit('done')

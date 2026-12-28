@@ -10,4 +10,8 @@
         GROUP BY tenant_id
     </select>
 
+    <select id="lockById" resultType="java.lang.Long">
+        SELECT id FROM sys_tenant WHERE id = #{id} FOR UPDATE
+    </select>
+
 </mapper>

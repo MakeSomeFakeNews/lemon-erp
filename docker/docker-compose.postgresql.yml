@@ -34,6 +34,15 @@ services:
         condition: service_healthy
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/lemon_erp
+      # 给租户开通独立数据库时的建表脚本（镜像中只有 MySQL 的）
+      LEMON_TENANT_DATABASE_SCHEMALOCATION: file:/sql/init-postgresql.sql
+    volumes:
+      - type: bind
+        source: ../sql/init-postgresql.sql
+        target: /sql/init-postgresql.sql
+        read_only: true
+        bind:
+          create_host_path: false
 
 volumes:
   postgres-data:

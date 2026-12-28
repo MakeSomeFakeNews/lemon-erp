@@ -73,7 +73,7 @@ public class SysOrgSyncService implements UserAccountProvisioner {
 
     @EventListener
     public void onEmployeeLeft(EmployeeLeftEvent e) {
-        if (e.userId() == null || e.userId() == SysUserService.SUPER_ADMIN_ID) {
+        if (e.userId() == null || SysUserService.isSuperAdmin(e.userId())) {
             return;
         }
         userMapper.update(Wrappers.<SysUser>lambdaUpdate().set(SysUser::getStatus, EnableStatus.DISABLED)

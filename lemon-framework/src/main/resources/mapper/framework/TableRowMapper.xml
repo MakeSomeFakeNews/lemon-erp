@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lemon.erp.framework.tenant.database.TableRowMapper">
+    <!-- ${} 只接收程序中的常量和数据库返回的列名 -->
+    <select id="select" resultType="java.util.LinkedHashMap" useCache="false" flushCache="true">
+        SELECT * FROM ${table}
+        <where>
+            <if test="column != null">${column} = #{value}</if>
+            <if test="after != null">AND ${key} &gt; #{after}</if>
+        </where>
+        <if test="key != null">ORDER BY ${key} LIMIT #{limit}</if>
+    </select>
+
+    <select id="selectIn" resultType="java.util.LinkedHashMap" useCache="false" flushCache="true">
+        SELECT * FROM ${table} WHERE ${column} IN (<foreach collection="values" item="v" separator=", ">#{v}</foreach>)
+    </select>
+
+    <select id="count" resultType="long" useCache="false" flushCache="true">
+        SELECT COUNT(*) FROM ${table} WHERE ${column} = #{value}
+    </select>
+
+    <!-- 列名可能是保留字，加引号；ObjectTypeHandler 原样写回驱动返回的值，不经过业务的类型转换（如 PostgreSQL 的 Boolean 转 0/1） -->
+    <insert id="insert">
+        INSERT INTO ${table} (<foreach collection="columns" item="c" separator=", "><choose><when test="_databaseId == 'postgresql'">"${c}"</when><otherwise>`${c}`</otherwise></choose></foreach>) VALUES
+        <foreach collection="rows" item="row" separator=", ">
+            (<foreach collection="row" item="v" separator=", "><choose><when test="v != null">#{v, typeHandler=org.apache.ibatis.type.ObjectTypeHandler}</when><otherwise>NULL</otherwise></choose></foreach>)
+        </foreach>
+    </insert>
+
+    <delete id="delete">
+        DELETE FROM ${table}
+        <if test="column != null">WHERE ${column} = #{value}</if>
+    </delete>
+
+    <delete id="deleteBatch">
+        DELETE FROM ${table} WHERE ${column} = #{value}
+        <choose>
+            <when test="_databaseId == 'postgresql'">AND ctid IN (SELECT ctid FROM ${table} WHERE ${column} = #{value} LIMIT #{limit})</when>
+            <otherwise>LIMIT #{limit}</otherwise>
+        </choose>
+    </delete>
+
+    <delete id="deleteIn">
+        DELETE FROM ${table} WHERE ${column} IN (<foreach collection="values" item="v" separator=", ">#{v}</foreach>)
+    </delete>
+
+    <select id="resetSequence" resultType="java.lang.Long">
+        SELECT 0
+    </select>
+
+    <select id="resetSequence" resultType="java.lang.Long" databaseId="postgresql">
+        SELECT setval(pg_get_serial_sequence('${table}', 'id'),
+                      GREATEST(COALESCE(MAX(id), 0) + 1, nextval(pg_get_serial_sequence('${table}', 'id'))), false) FROM ${table}
+    </select>
+</mapper>

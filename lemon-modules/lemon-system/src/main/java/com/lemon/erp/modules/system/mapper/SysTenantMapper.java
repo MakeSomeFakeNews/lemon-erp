@@ -14,4 +14,7 @@ public interface SysTenantMapper extends BaseMapper<SysTenant> {
     /** 各租户的账号数（跨租户统计，不加租户条件） */
     @InterceptorIgnore(tenantLine = "true")
     List<TenantAccountCount> selectAccountCounts(@Param("tenantIds") Collection<Long> tenantIds);
+
+    /** 锁定租户记录直到事务结束，用于同一租户的操作在多个实例之间排队 */
+    Long lockById(@Param("id") Long id);
 }

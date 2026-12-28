@@ -16,6 +16,7 @@ import com.lemon.erp.framework.security.TokenService;
 import com.lemon.erp.framework.security.datascope.DataPermission;
 import com.lemon.erp.framework.security.datascope.DataScopes;
 import com.lemon.erp.framework.security.datascope.DataPermissionRule;
+import com.lemon.erp.framework.tenant.TenantContext;
 import com.lemon.erp.modules.system.dto.UserQuery;
 import com.lemon.erp.modules.system.entity.SysRole;
 import com.lemon.erp.modules.system.entity.SysUser;
@@ -44,6 +45,11 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUser> {
 
     /** 内置超级管理员，不允许删除/停用 */
     public static final long SUPER_ADMIN_ID = 1L;
+
+    /** 平台的超级管理员；使用独立数据库的租户也有 ID 为 1 的用户，要同时判断租户 */
+    static boolean isSuperAdmin(Long userId) {
+        return Objects.equals(SUPER_ADMIN_ID, userId) && TenantContext.PLATFORM_TENANT_ID.equals(TenantContext.currentOrPlatform());
+    }
 
     /**
      * 用户的数据权限：按所属部门过滤；「仅本人」时只能访问自己。
@@ -157,7 +163,7 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUser> {
 
     @Transactional
     public void delete(List<Long> ids) {
-        if (ids.contains(SUPER_ADMIN_ID)) {
+        if (ids.stream().anyMatch(SysUserService::isSuperAdmin)) {
             throw new BizException("system.error.superAdministratorCannotDeleted");
         }
         if (ids.contains(SecurityUtils.getUserId())) {
@@ -267,7 +273,7 @@ public class SysUserService extends ServiceImpl<SysUserMapper, SysUser> {
         if (status != EnableStatus.DISABLED) {
             return;
         }
-        if (id == SUPER_ADMIN_ID) {
+        if (isSuperAdmin(id)) {
             throw new BizException("system.error.superAdministratorCannotDisabled");
         }
         if (id.equals(SecurityUtils.getUserId())) {

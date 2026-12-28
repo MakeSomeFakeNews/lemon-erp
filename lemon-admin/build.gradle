@@ -32,6 +32,14 @@ tasks.named('bootRun') {
     workingDir = rootProject.projectDir
 }
 
+// 建表脚本打进 jar：给租户开通独立数据库时用它建表（init-postgresql.sql 由 scripts/generate_postgresql.py 生成，没有时不包含）
+tasks.named('processResources') {
+    from(rootProject.file('sql')) {
+        include 'init.sql', 'init-postgresql.sql'
+        into 'db'
+    }
+}
+
 tasks.named('bootJar') {
     archiveFileName = 'lemon-erp.jar'
 }
