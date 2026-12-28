@@ -58,6 +58,7 @@ public class WoReportService {
     private final MesMoldService moldService;
     private final MesWoDocMapper woDocMapper;
     private final MesInspectionTaskService taskService;
+    private final MesStockCosts stockCosts;
     private final CompanyProfileProvider companyProfile;
     private final ApplicationEventPublisher eventPublisher;
     private final BizPeriodGuard periodGuard;
@@ -67,8 +68,11 @@ public class WoReportService {
     public void report(Long id, ReportRequest req) {
         MesWorkOrder wo = workOrderService.getExecutable(id);
         Long operator = req.operatorId() != null ? req.operatorId() : SecurityUtils.getUserId();
-        // 操作员有这道工序的派工时计入派工
-        Long dispatchId = dispatchMapper.selectMatch(req.opId(), operator).stream().findFirst().orElse(null);
+        // 操作员有这道工序的派工时计入派工：填写了班次的只计入该班次或没有指定班次的，没有填写的优先当前班次
+        MesWoOp op = woOpMapper.selectById(req.opId());
+        Long shiftId = op == null ? null : shiftService.resolve(req.shiftId(), null, op.getWorkCenterId(), req.reportDate());
+        Long dispatchId = dispatchMapper.selectMatch(req.opId(), operator, req.reportDate(), shiftId, req.shiftId() != null)
+                .stream().findFirst().orElse(null);
         doReport(wo, req, dispatchId == null ? null : dispatchMapper.selectById(dispatchId));
     }
 
@@ -135,7 +139,7 @@ public class WoReportService {
         if (dispatchId != null) {
             dispatchMapper.addDone(dispatchId, req.goodQty(), scrap, req.hours());
         }
-        afterReport(wo, op, ops, req.goodQty(), scrap, true);
+        afterReport(wo, op, ops, report.getId(), req.goodQty(), scrap, true);
     }
 
     /**
@@ -195,15 +199,16 @@ public class WoReportService {
             eventPublisher.publishEvent(new OpOutsourceAcceptedEvent(report.getId(), source.orderNo(), source.supplierId(), date, amount, tax,
                     "工序委外加工费 工单 " + wo.getWoNo() + " " + op.getName() + " 合格 " + plain(good))); // i18n-ignore
         }
-        afterReport(wo, op, ops, good, scrap, false);
+        afterReport(wo, op, ops, report.getId(), good, scrap, false);
     }
 
-    /** 撤销工序委外的收回：撤销它生成的全部报工，限制与撤销报工相同 */
+    /** 撤销工序委外的收回：撤销它生成的全部报工，限制与撤销报工相同；已转入完工产品的加工费一并冲减 */
     @Transactional
     public void revokeOutsource(MesWorkOrder wo, Long logId) {
         workOrderService.lockForRevoke(wo.getId());
         reportMapper.selectList(Wrappers.<MesReport>lambdaQuery().eq(MesReport::getOutsourceLogId, logId))
                 .forEach(r -> doRevoke(workOrderService.reload(wo.getId()), r));
+        stockCosts.afterOutsourceRevoked(workOrderService.reload(wo.getId()));
     }
 
     private void doRevoke(MesWorkOrder wo, MesReport report) {
@@ -235,14 +240,14 @@ public class WoReportService {
         workOrderService.revokeScrap(id, report.getScrapQty());
         moldService.undoUse(report.getId());
         if (isLast(op, ops)) {
-            taskService.onReportRevoked(id, report.getGoodQty());
+            taskService.onReportRevoked(wo, report, op.getGoodQty().subtract(report.getGoodQty()));
         }
     }
 
     /** 报工之后：工单开工、生成检验任务，报废累计到工单并检查是否完工 */
-    private void afterReport(MesWorkOrder wo, MesWoOp op, List<MesWoOp> ops, BigDecimal good, BigDecimal scrap, boolean firstArticle) {
+    private void afterReport(MesWorkOrder wo, MesWoOp op, List<MesWoOp> ops, Long reportId, BigDecimal good, BigDecimal scrap, boolean firstArticle) {
         workOrderService.markStarted(wo.getId());
-        taskService.onReport(wo, op, isLast(op, ops), firstArticle, good, scrap);
+        taskService.onReport(wo, op, reportId, isLast(op, ops), firstArticle, good, scrap);
         // 报废的产品不会再生产出来：完工 + 报废达到工单数量时完工
         if (scrap.signum() > 0) {
             workOrderService.addScrap(wo.getId(), scrap);

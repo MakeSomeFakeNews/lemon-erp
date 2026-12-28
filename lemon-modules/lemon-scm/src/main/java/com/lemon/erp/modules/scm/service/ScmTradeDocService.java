@@ -236,6 +236,11 @@ public class ScmTradeDocService {
         List<ScmOrderItem> giftItems = orderItems.subList(normal.size(), orderItems.size()).stream()
                 .filter(i -> Integer.valueOf(1).equals(i.getGift())).toList();
         items.addAll(directGifts.lines(giftItems, giftReqs, req.warehouseId()));
+        if (kind == TradeKind.SALES_OUT) {
+            // 按促销规则自动补上的赠品不在请求中，按实际出库的订单明细再校验
+            Set<Long> shipped = orderItems.stream().map(ScmOrderItem::getMaterialId).collect(Collectors.toSet());
+            inspections.ifAvailable(i -> i.checkDirect(shipped));
+        }
         return create(kind, new TradeDocRequest(order.getId(), req.warehouseId(), req.bizDate(), req.remark(), false, items,
                 null, null, null, req.freight(), req.freightBearer(), req.carrierSupplierId(), null, null, req.freightSettle(),
                 req.freightAccountId()), order, origin);

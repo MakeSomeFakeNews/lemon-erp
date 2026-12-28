@@ -51,6 +51,10 @@ public class MesReport extends BaseEntity {
     /** 对应的派工，没有派工时为空 */
     private Long dispatchId;
 
+    /** 末道工序报工的合格数量由哪张成品检验单检验，撤销报工时据此作废相应的合格数量 */
+    @JsonIgnore
+    private Long fqcInspectionId;
+
     /** 工序委外收回生成的报工：收发记录，没有工时、操作员和计件工资 */
     private Long outsourceLogId;
 

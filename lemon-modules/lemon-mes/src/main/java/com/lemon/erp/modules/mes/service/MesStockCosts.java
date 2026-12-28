@@ -160,6 +160,39 @@ public class MesStockCosts {
         return new BigDecimal[] {reduce.negate(), applied};
     }
 
+    /**
+     * 撤销工序委外收回之后：已转入产品的加工费超过剩下的加工费时冲减已完工产品的成本，只冲减仍在库的部分；
+     * 完工入库单记录的加工费同时扣减（从最近的一张起），之后的完工按扣减后的计算。按标准成本完工的不处理
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void afterOutsourceRevoked(MesWorkOrder wo) {
+        if (wo.getFinishedQty().signum() <= 0) {
+            return;
+        }
+        Absorbed absorbed = absorbed(wo.getId());
+        if (absorbed.standard()) {
+            return;
+        }
+        BigDecimal over = absorbed.conversion().outsource()
+                .subtract(WoConversionCost.incurred(ops(wo.getId()), wo.getFinishedQty()).outsource());
+        if (over.compareTo(CENT) < 0) {
+            return;
+        }
+        BigDecimal left = over;
+        for (MesWoDoc doc : docMapper.selectList(Wrappers.<MesWoDoc>lambdaQuery().select(MesWoDoc::getId, MesWoDoc::getOutsourceCost)
+                .eq(MesWoDoc::getWoId, wo.getId()).eq(MesWoDoc::getKind, WoDocKind.FINISH).gt(MesWoDoc::getOutsourceCost, 0)
+                .orderByDesc(MesWoDoc::getId))) {
+            BigDecimal take = left.min(doc.getOutsourceCost());
+            if (take.signum() <= 0) {
+                break;
+            }
+            docMapper.update(Wrappers.<MesWoDoc>lambdaUpdate().set(MesWoDoc::getOutsourceCost, doc.getOutsourceCost().subtract(take))
+                    .eq(MesWoDoc::getId, doc.getId()));
+            left = left.subtract(take);
+        }
+        toStock(wo, over.negate());
+    }
+
     /** 关闭工单前预览：尚未转入产品的成本 */
     public CloseCost closeCost(MesWorkOrder wo) {
         Absorbed absorbed = absorbed(wo.getId());

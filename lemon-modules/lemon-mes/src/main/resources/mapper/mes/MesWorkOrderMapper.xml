@@ -102,10 +102,11 @@
         WHERE m.id IN <foreach collection="materialIds" item="id" open="(" separator="," close=")">#{id}</foreach>
     </select>
 
-    <!-- 完工入库满数量，或已有完工入库且 完工 + 报工报废 达到工单数量（报废的不会再生产出来） -->
+    <!-- 完工入库满数量，或已有完工入库且 完工 + 报工报废 达到工单数量（报废的不会再生产出来）；还有在制品在加工商处或收回待检的不完工 -->
     <update id="markCompleted">
         UPDATE mes_work_order SET status = 'COMPLETED', finish_time = NOW(), update_time = NOW()
         WHERE id = #{id} AND status IN ('RELEASED', 'STARTED') AND finished_qty &gt; 0 AND finished_qty + scrap_qty &gt;= qty
+          AND NOT EXISTS (SELECT 1 FROM mes_wo_op p WHERE p.wo_id = #{id} AND p.outsource_open_qty &gt; 0)
     </update>
 
     <update id="lockExecutable">

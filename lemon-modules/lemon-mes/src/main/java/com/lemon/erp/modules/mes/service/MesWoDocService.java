@@ -3,6 +3,7 @@ package com.lemon.erp.modules.mes.service;
 import java.util.ArrayList;
 import java.time.LocalDate;
 import com.lemon.erp.modules.mes.dto.BackflushLine;
+import com.lemon.erp.modules.mes.dto.FqcCredit;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
@@ -324,12 +325,13 @@ public class MesWoDocService {
     }
 
     /**
-     * 完工入库累计数量的上限：使用了报工的工单不超过末道工序的累计合格数；产品设置了「完工需成品检验」时不超过已确认的成品检验合格数
+     * 完工入库累计数量的上限：使用了报工、或有在制品正在委外（含收回待检）的工单不超过末道工序的累计合格数；产品设置了「完工需成品检验」时不超过已确认的成品检验合格数
      */
     private void checkFinishLimit(MesWorkOrder wo, BigDecimal qty) {
         BigDecimal after = wo.getFinishedQty().add(qty);
         List<MesWoOp> ops = woOpMapper.selectByWo(wo.getId());
-        if (!ops.isEmpty() && ops.stream().anyMatch(op -> op.getGoodQty().signum() > 0 || op.getScrapQty().signum() > 0)) {
+        if (!ops.isEmpty() && ops.stream().anyMatch(op -> op.getGoodQty().signum() > 0 || op.getScrapQty().signum() > 0
+                || op.getOutsourceOpenQty().signum() > 0)) {
             MesWoOp last = ops.stream().max(Comparator.comparing(MesWoOp::getSeq)).orElseThrow();
             if (after.compareTo(last.getGoodQty()) > 0) {
                 throw new BizException("mes.error.completedQuantityExceedsCumulativeGoodQuantity", last.getName(), plain(last.getGoodQty()), plain(wo.getFinishedQty()));
@@ -337,7 +339,7 @@ public class MesWoDocService {
         }
         MesMaterialPlan plan = materialPlanService.plans(Set.of(wo.getMaterialId())).get(wo.getMaterialId());
         if (plan != null && Integer.valueOf(1).equals(plan.getFqcRequired())) {
-            BigDecimal passed = Decimals.nz(inspectionMapper.sumFqcPassed(wo.getId()));
+            BigDecimal passed = Decimals.sum(inspectionMapper.selectFqcCredits(wo.getId()), FqcCredit::credit);
             if (after.compareTo(passed) > 0) {
                 throw new BizException("mes.error.productRequiresFinalInspectionBeforeCompletion", plain(passed), plain(wo.getFinishedQty()));
             }

@@ -198,7 +198,7 @@
           <a-descriptions-item :label="$t('mes.wo.material')">{{ detail.materialCode }} {{ detail.materialName }}</a-descriptions-item>
           <a-descriptions-item :label="$t('mes.woDocForm.batch')">{{ detail.batchNo || '-' }}</a-descriptions-item>
           <a-descriptions-item :label="$t('mes.wo.op')">{{ detail.opName || '-' }}</a-descriptions-item>
-          <a-descriptions-item :label="$t('common.field.quantity')">{{ $t('mes.inspection.inspectSampleDefect', { inspect: formatQty(detail.inspectQty), sample: formatQty(detail.sampleQty), defect: formatQty(detail.defectQty) }) }}</a-descriptions-item>
+          <a-descriptions-item :label="$t('common.field.quantity')">{{ $t('mes.inspection.inspectSampleDefect', { inspect: formatQty(detail.inspectQty), sample: formatQty(detail.sampleQty), defect: formatQty(detail.defectQty) }) }}<span v-if="Number(detail.revokedQty)" class="danger">{{ $t('mes.inspection.revokedQty', { n: formatQty(detail.revokedQty) }) }}</span></a-descriptions-item>
           <a-descriptions-item :label="$t('mes.inspection.plan')">
             {{ detail.planName || $t('mes.inspection.manual') }}
             <span v-if="detail.rejectQty != null" class="sub-text">{{ detail.sampleCode ? $t('mes.inspection.codePrefix', { code: detail.sampleCode }) : '' }}Ac {{ detail.acceptQty }} / Re {{ detail.rejectQty }}</span>

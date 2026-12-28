@@ -434,9 +434,15 @@ public class QmsNcrService {
         }
     }
 
-    /** 放行冻结库存：处置的是全部不合格数量时，该来源的冻结库存全部放行，否则按数量放行 */
+    /**
+     * 放行冻结库存。来料按入库单冻结，处置的是全部不合格数量时全部放行，否则按数量放行；
+     * 出货检验按检验单冻结，同一发货通知、物料、批次可能有多张，只放行本处理单的检验单冻结的数量
+     */
     private List<HoldLine> releaseHolds(QmsNcr ncr, BigDecimal qty, String remark) {
-        return holdService.releaseBySource(ncr.getSourceNo(), ncr.getMaterialId(), ncr.getBatchNo(),
+        if (ncr.getInspType() == QcType.OQC) {
+            return holdService.releaseBySource(ncr.getSourceNo(), ncr.getMaterialId(), ncr.getBatchNo(), ncr.getInspNo(), qty, remark);
+        }
+        return holdService.releaseBySource(ncr.getSourceNo(), ncr.getMaterialId(), ncr.getBatchNo(), null,
                 qty.compareTo(ncr.getQty()) == 0 ? null : qty, remark);
     }
 

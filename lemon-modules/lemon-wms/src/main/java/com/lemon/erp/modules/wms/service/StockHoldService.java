@@ -138,15 +138,17 @@ public class StockHoldService {
     /**
      * 不合格品处置（让步接收、报废、挑选合格）：放行来源单据该物料（批次）的待检、不合格冻结库存
      *
+     * @param inspNo 只放行该检验单冻结的库存，为空时不限
      * @param qty 放行的数量，为空时全部放行；冻结的数量不足时按实际冻结的放行
      * @return 放行的库存位置和数量（报废时据此生成报废出库单）
      */
     @Transactional
-    public List<HoldLine> releaseBySource(String sourceNo, Long materialId, String batchNo, BigDecimal qty, String remark) {
+    public List<HoldLine> releaseBySource(String sourceNo, Long materialId, String batchNo, String inspNo, BigDecimal qty, String remark) {
         List<WmsStockHold> holds = holdMapper.selectList(Wrappers.<WmsStockHold>lambdaQuery()
                 .eq(WmsStockHold::getSourceNo, sourceNo)
                 .eq(WmsStockHold::getMaterialId, materialId)
                 .eq(StringUtils.hasText(batchNo), WmsStockHold::getBatchNo, batchNo)
+                .eq(inspNo != null, WmsStockHold::getInspNo, inspNo)
                 .in(WmsStockHold::getStatus, HoldStatus.HOLDING)
                 .orderByAsc(WmsStockHold::getId));
         List<HoldLine> released = new ArrayList<>();

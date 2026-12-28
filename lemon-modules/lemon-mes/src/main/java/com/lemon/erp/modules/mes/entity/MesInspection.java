@@ -58,6 +58,10 @@ public class MesInspection extends BaseEntity {
 
     private BigDecimal inspectQty;
 
+    /** 成品检验：送检后又撤销报工的数量，不再用于完工入库 */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private BigDecimal revokedQty;
+
     private BigDecimal sampleQty;
 
     private BigDecimal defectQty;

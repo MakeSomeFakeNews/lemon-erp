@@ -26,8 +26,14 @@ public interface MesDispatchMapper extends BaseMapper<MesDispatch> {
     List<DispatchCandidate> selectCandidates(@Param("keyword") String keyword, @Param("workCenterId") Long workCenterId,
                                              @Param("opIds") Collection<Long> opIds, @Param("limit") int limit);
 
-    /** 直接按工单报工时对应的派工：派给操作员本人的优先，其次是所在班组的，按计划日期 */
-    List<Long> selectMatch(@Param("opId") Long opId, @Param("userId") Long userId);
+    /**
+     * 直接按工单报工时对应的派工：派给操作员本人的优先，其次是所在班组的；再依次按计划日期与报工日期相同、班次相同、计划日期先后
+     *
+     * @param shiftId     报工的班次，不分班次时为空
+     * @param shiftStrict 班次由报工人指定：不计入其他班次的派工（没有指定班次的派工不受限制）
+     */
+    List<Long> selectMatch(@Param("opId") Long opId, @Param("userId") Long userId, @Param("date") LocalDate date,
+                           @Param("shiftId") Long shiftId, @Param("shiftStrict") boolean shiftStrict);
 
     /** 锁定并读取最新的派工，只含本表字段 */
     MesDispatch selectForUpdate(@Param("id") Long id);

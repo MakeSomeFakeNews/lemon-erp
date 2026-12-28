@@ -117,7 +117,10 @@
         JOIN sys_user u ON u.id = #{userId}
         WHERE d.op_id = #{opId} AND d.status = 'PENDING'
           AND (d.user_id = u.id OR (d.user_id IS NULL AND d.dept_id = u.dept_id))
-        ORDER BY CASE WHEN d.user_id IS NULL THEN 1 ELSE 0 END, CASE WHEN d.plan_date IS NULL THEN 1 ELSE 0 END, d.plan_date, d.id
+          <if test="shiftStrict">AND (d.shift_id IS NULL OR d.shift_id = #{shiftId})</if>
+        ORDER BY CASE WHEN d.user_id IS NULL THEN 1 ELSE 0 END, CASE WHEN d.plan_date = #{date} THEN 0 ELSE 1 END,
+                 <if test="shiftId != null">CASE WHEN d.shift_id = #{shiftId} THEN 0 WHEN d.shift_id IS NULL THEN 1 ELSE 2 END,</if>
+                 CASE WHEN d.plan_date IS NULL THEN 1 ELSE 0 END, d.plan_date, d.id
     </select>
 
     <!-- 状态写在数量之前：MySQL 按顺序赋值，之后的表达式会读到新值 -->
