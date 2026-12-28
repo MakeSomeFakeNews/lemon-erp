@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,28 +35,46 @@ public class MesShipmentInspection implements ShipmentInspection {
 
     private final MesInspectionMapper inspectionMapper;
     private final MesInspectionTaskService taskService;
+    private final InspectionTasks inspectionTasks;
     private final OqcCoverageService oqcService;
     private final MesMaterialService materialPlanService;
     private final WmsMaterialService materialService;
 
     @Override
     public void onPicked(String deliveryNo, Collection<Lot> lots) {
-        deletePending(deliveryNo);
-        Map<Key, BigDecimal> required = required(lots);
-        if (required.isEmpty()) {
+        refreshTasks(deliveryNo);
+    }
+
+    /**
+     * 按现在的拣货重新核算检验任务：拣货数量 − 已有检验结论的 − 已经录入、还没有确认的检验单（录入后拣货变化的无效）。
+     * 拣货、新建、修改、删除检验单后调用，每个物料、批次一张。发货通知已经出库、取消的不处理
+     */
+    void refreshTasks(String deliveryNo) {
+        Map<Key, BigDecimal> need = oqcService.uninspected(deliveryNo);
+        if (need.isEmpty()) {
             return;
         }
-        Map<Key, BigDecimal> covered = oqcService.passed(deliveryNo);
-        // 已经录入、还没有确认的检验单继续有效，拣货的库位、数量已经变化的除外
-        inspectionMapper.selectList(Wrappers.<MesInspection>lambdaQuery().eq(MesInspection::getType, QcType.OQC)
-                        .eq(MesInspection::getSourceNo, deliveryNo).eq(MesInspection::getStatus, InspectionStatus.DRAFT)).stream().filter(oqcService::matchesPick)
-                .forEach(i -> covered.merge(Key.of(i.getMaterialId(), i.getBatchNo()), i.getInspectQty(), BigDecimal::add));
-        required.forEach((k, qty) -> {
-            BigDecimal need = qty.subtract(covered.getOrDefault(k, BigDecimal.ZERO));
-            if (need.signum() > 0) {
-                taskService.createForDelivery(deliveryNo, k.materialId(), k.batchNo().isEmpty() ? null : k.batchNo(), need);
+        need.keySet().removeIf(k -> requiredMaterials(Set.of(k.materialId())).isEmpty());
+        Map<Key, MesInspection> tasks = new HashMap<>();
+        for (MesInspection i : inspectionMapper.selectList(Wrappers.<MesInspection>lambdaQuery().eq(MesInspection::getType, QcType.OQC)
+                .eq(MesInspection::getSourceNo, deliveryNo).in(MesInspection::getStatus, InspectionStatus.PENDING, InspectionStatus.DRAFT))) {
+            Key key = Key.of(i.getMaterialId(), i.getBatchNo());
+            if (i.getStatus() == InspectionStatus.PENDING) {
+                tasks.put(key, i);
+            } else if (oqcService.matchesPick(i)) {
+                need.computeIfPresent(key, (k, qty) -> qty.subtract(i.getInspectQty()));
+            }
+        }
+        need.forEach((k, qty) -> {
+            MesInspection task = tasks.remove(k);
+            if (task == null && qty.signum() > 0) {
+                taskService.createForDelivery(deliveryNo, k.materialId(), k.batchNo().isEmpty() ? null : k.batchNo(), qty);
+            } else if (task != null && task.getInspectQty().compareTo(qty) != 0) {
+                inspectionTasks.changeQty(task, qty);
             }
         });
+        // 换下的批次
+        tasks.values().forEach(t -> inspectionTasks.changeQty(t, BigDecimal.ZERO));
     }
 
     @Override

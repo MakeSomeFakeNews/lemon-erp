@@ -4,6 +4,7 @@ import com.lemon.erp.modules.scm.model.DeliveryStatus;
 import com.lemon.erp.modules.scm.mapper.ScmDeliveryMapper;
 import com.lemon.erp.modules.scm.entity.ScmDelivery;
 import com.lemon.erp.modules.wms.model.HoldLine;
+import com.lemon.erp.modules.wms.model.WmsConstants;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.modules.scm.dto.OpenReceipt;
@@ -137,11 +138,16 @@ public class ScmQueryService {
     }
 
     /** 已拣货、还没有出库的发货通知的拣货明细（出货检验），单据不存在或不是已拣货时为空 */
-    public List<HoldLine> pickedLines(String deliveryNo) {
+    public List<PickedLine> pickedLines(String deliveryNo) {
         ScmDelivery d = deliveryMapper.selectOne(Wrappers.<ScmDelivery>lambdaQuery()
                 .eq(ScmDelivery::getDeliveryNo, deliveryNo).eq(ScmDelivery::getStatus, DeliveryStatus.PICKED));
         return d == null ? List.of() : deliveryMapper.selectPicks(d.getId()).stream()
-                .map(p -> new HoldLine(d.getWarehouseId(), p.getLocationId(), p.getMaterialId(), p.getBatchNo(), p.getQty())).toList();
+                .map(p -> new PickedLine(new HoldLine(d.getWarehouseId(), p.getLocationId(), p.getMaterialId(), p.getBatchNo(), p.getQty()),
+                        WmsConstants.splitSerials(p.getSerialNos()))).toList();
+    }
+
+    /** @param serials 序列号，未启用序列号管理为空 */
+    public record PickedLine(HoldLine stock, List<String> serials) {
     }
 
     private Map<Long, BigDecimal> openQty(OrderKind kind, Collection<Long> materialIds) {

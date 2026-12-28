@@ -93,12 +93,6 @@ public class MesInspectionTaskService {
     void replacedBy(MesInspection i) {
         if (i.getType() == QcType.FQC && i.getWoId() != null) {
             fqcService.onCreated(i);
-        } else if (i.getType() == QcType.OQC && i.getSourceNo() != null) {
-            inspectionMapper.selectList(Wrappers.<MesInspection>lambdaQuery()
-                            .eq(MesInspection::getStatus, InspectionStatus.PENDING).eq(MesInspection::getType, QcType.OQC)
-                            .eq(MesInspection::getSourceNo, i.getSourceNo()).eq(MesInspection::getMaterialId, i.getMaterialId())
-                            .eq(i.getBatchNo() != null, MesInspection::getBatchNo, i.getBatchNo()))
-                    .stream().findFirst().ifPresent(p -> tasks.changeQty(p, p.getInspectQty().subtract(i.getInspectQty())));
         } else if (i.getType() == QcType.IQC && i.getSourceNo() != null || i.getType() == QcType.FAI) {
             inspectionMapper.delete(Wrappers.<MesInspection>lambdaQuery()
                     .eq(MesInspection::getStatus, InspectionStatus.PENDING)

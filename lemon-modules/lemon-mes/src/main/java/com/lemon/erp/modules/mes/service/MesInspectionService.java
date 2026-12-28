@@ -97,6 +97,7 @@ public class MesInspectionService {
     private final MesInspectionTaskService taskService;
     private final FqcCoverageService fqcService;
     private final OqcCoverageService oqcService;
+    private final MesShipmentInspection shipmentInspection;
     private final MesOpOutsourceService outsourceService;
 
     public PageResult<MesInspection> page(long current, long size, InspectionQuery query) {
@@ -138,6 +139,7 @@ public class MesInspectionService {
         saveItems(inspection.getId(), p.items());
         saveDefects(inspection.getId(), p.defects());
         taskService.replacedBy(inspection);
+        refreshShipmentTasks(List.of(inspection));
         return inspection.getId();
     }
 
@@ -188,10 +190,7 @@ public class MesInspectionService {
                 defectMapper::insertBatch);
         MesInspection now = get(id);
         fqcService.onUpdated(old, now);
-        if (!pending && now.getType() == QcType.OQC && !Objects.equals(old.getPickSnapshot(), now.getPickSnapshot())) {
-            // 重新拣货后重新录入：替代重新生成的检验任务
-            taskService.replacedBy(now);
-        }
+        refreshShipmentTasks(List.of(old, now));
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -205,6 +204,8 @@ public class MesInspectionService {
         itemMapper.delete(Wrappers.<QmsInspectionItem>lambdaQuery().in(QmsInspectionItem::getInspectionId, ids));
         defectMapper.delete(Wrappers.<QmsInspectionDefect>lambdaQuery().in(QmsInspectionDefect::getInspectionId, ids));
         olds.forEach(fqcService::onDeleted);
+        // 删除待检任务的，不再自动生成
+        refreshShipmentTasks(olds.stream().filter(i -> i.getStatus() == InspectionStatus.DRAFT).toList());
     }
 
     /**
@@ -315,6 +316,12 @@ public class MesInspectionService {
     }
 
     // ---------------------------------------------------------------- 内部
+
+    /** 出货检验单变化后，重新核算发货通知的检验任务 */
+    private void refreshShipmentTasks(List<MesInspection> changed) {
+        changed.stream().filter(i -> i.getType() == QcType.OQC && i.getSourceNo() != null).map(MesInspection::getSourceNo).distinct()
+                .forEach(shipmentInspection::refreshTasks);
+    }
 
     private record Prepared(MesInspection inspection, List<QmsInspectionItem> items, List<QmsInspectionDefect> defects) {
     }

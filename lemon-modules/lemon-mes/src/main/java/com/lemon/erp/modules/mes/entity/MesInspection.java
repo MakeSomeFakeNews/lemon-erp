@@ -57,7 +57,7 @@ public class MesInspection extends BaseEntity {
 
     private String batchNo;
 
-    /** 出货检验：录入时该批次各库位的拣货数量（库位:数量，逗号分隔）。与现在的拣货不一致的，检验的已经不是现在拣出的产品 */
+    /** 出货检验：录入时该批次各库位的拣货数量（第一行，库位:数量，逗号分隔）和序列号（之后每行一个）。与现在的拣货不一致的，检验的已经不是现在拣出的产品 */
     @JsonIgnore
     private String pickSnapshot;
 
