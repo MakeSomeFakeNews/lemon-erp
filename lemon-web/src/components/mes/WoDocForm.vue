@@ -98,11 +98,26 @@
           </template>
         </template>
       </a-table>
+
+      <template v-if="kind === 'finish' && backflush.length">
+        <div class="section-title">{{ $t('mes.woDocForm.backflushTitle') }}</div>
+        <a-alert v-if="backflushShort" type="error" show-icon class="tip" :message="$t('mes.woDocForm.backflushShort')" />
+        <a-table row-key="materialId" size="small" :columns="backflushColumns" :data-source="backflush" :pagination="false" :scroll="{ x: 640 }">
+          <template #bodyCell="{ column, record }">
+            <template v-if="column.key === 'material'">{{ record.materialCode }} {{ record.materialName }}</template>
+            <template v-else-if="column.key === 'qty'">{{ formatQty(record.qty) }} {{ record.unit }}</template>
+            <template v-else-if="column.key === 'available'">
+              <span :class="{ danger: isShort(record) }">{{ formatQty(record.available) }}</span>
+            </template>
+          </template>
+        </a-table>
+      </template>
+      <div v-if="kind === 'issue' && backflushSkipped" class="sub-text backflush-note">{{ $t('mes.woDocForm.backflushSkipped', { n: backflushSkipped }) }}</div>
     </a-form>
     <template #footer>
       <div class="drawer-footer">
         <a-button @click="emit('update:open', false)">{{ $t('common.action.cancel') }}</a-button>
-        <a-button type="primary" :loading="saving" :disabled="!form.items.length" @click="submit">{{ $t('mes.woDocForm.confirmKind', { label: KINDS[kind].label }) }}</a-button>
+        <a-button type="primary" :loading="saving" :disabled="!form.items.length || (kind === 'finish' && backflushShort)" @click="submit">{{ $t('mes.woDocForm.confirmKind', { label: KINDS[kind].label }) }}</a-button>
       </div>
     </template>
   </SubPage>
@@ -111,7 +126,7 @@
 <script setup>
 import { baseMoney } from '@/utils/baseCurrency'
 import SubPage from '@/components/SubPage.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Modal, message } from 'ant-design-vue'
 import { DeleteOutlined, SplitCellsOutlined } from '@ant-design/icons-vue'
 import { useI18n } from 'vue-i18n'
@@ -119,7 +134,7 @@ import StockSlotSelect from '@/components/scm/StockSlotSelect.vue'
 import LocationSelect from '@/components/wms/LocationSelect.vue'
 import SerialInput from '@/components/wms/SerialInput.vue'
 import WarehouseSelect from '@/components/wms/WarehouseSelect.vue'
-import { addWoDoc, getWoFinishCheck, issueSupplement } from '@/api/mes/wo'
+import { addWoDoc, getWoBackflush, getWoFinishCheck, issueSupplement } from '@/api/mes/wo'
 import { FinishKitCheck } from '@/constants/enums'
 import { unitCosts } from '@/api/wms/stock'
 import { useUserStore } from '@/store/user'
@@ -226,7 +241,9 @@ function buildRows() {
         ]
       : []
   }
+  // 倒冲的用料完工时自动扣，不在领料单中列出
   return wo.materials
+    .filter((m) => props.kind !== 'issue' || m.backflush !== 1)
     .map((m) => {
       const issued = Number(m.issuedQty)
       const supplement = Number(m.supplementQty || 0)
@@ -319,6 +336,35 @@ function confirmKit() {
   })
 }
 
+// ---------------------------------------------------------------- 完工时自动扣料（倒冲）
+const backflush = ref([])
+const isShort = (r) => Number(r.available) < Number(r.qty)
+const backflushShort = computed(() => backflush.value.some(isShort))
+const backflushSkipped = computed(() => (props.wo?.materials || []).filter((m) => m.backflush === 1).length)
+const backflushColumns = [
+  { title: t('mes.woDocForm.material'), key: 'material', width: 260 },
+  { title: t('mes.woDocForm.warehouse'), dataIndex: 'warehouseName', width: 140 },
+  { title: t('mes.woDocForm.backflushQty'), key: 'qty', width: 120, align: 'right' },
+  { title: t('mes.woDocForm.backflushAvailable'), key: 'available', width: 120, align: 'right' }
+]
+let backflushTimer
+watch(
+  () => [props.open, props.kind, props.wo?.id, totalQty.value],
+  ([open, kind, id, qty]) => {
+    clearTimeout(backflushTimer)
+    if (!open || kind !== 'finish' || !backflushSkipped.value || !(qty > 0)) {
+      backflush.value = []
+      return
+    }
+    // 输入数量时停顿后再查询；返回时数量已改变的结果丢弃
+    backflushTimer = setTimeout(async () => {
+      const rows = await getWoBackflush(id, qty).catch(() => [])
+      if (props.open && props.wo?.id === id && totalQty.value === qty) backflush.value = rows
+    }, 300)
+  }
+)
+onBeforeUnmount(() => clearTimeout(backflushTimer))
+
 function onWarehouseChange(id) {
   form.value.warehouseId = id
   form.value.items.forEach((i) => Object.assign(i, { slot: undefined, locationId: null, available: undefined, serialNos: undefined }))
@@ -369,6 +415,16 @@ async function submit() {
 </script>
 
 <style scoped>
+.section-title {
+  margin: 16px 0 8px;
+  font-weight: 600;
+}
+.danger {
+  color: var(--status-critical);
+}
+.backflush-note {
+  margin-top: 8px;
+}
 .tip {
   margin-bottom: 16px;
 }

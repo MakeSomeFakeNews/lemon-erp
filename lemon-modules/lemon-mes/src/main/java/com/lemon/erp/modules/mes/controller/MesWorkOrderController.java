@@ -1,5 +1,7 @@
 package com.lemon.erp.modules.mes.controller;
 
+import java.math.BigDecimal;
+import com.lemon.erp.modules.mes.dto.BackflushLine;
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.common.result.R;
 import com.lemon.erp.framework.data.SortParam;
@@ -143,6 +145,13 @@ public class MesWorkOrderController {
     @PreAuthorize("@ss.hasPerm('mes:wo:finish')")
     public R<WoFinishCheckView> finishCheck(@PathVariable Long id) {
         return R.ok(docService.finishCheck(id));
+    }
+
+    /** 完工入库时自动扣料（倒冲）的预览：本次完工 qty 需要扣的数量和倒冲仓库的可用数量 */
+    @GetMapping("/{id}/backflush")
+    @PreAuthorize("@ss.hasPerm('mes:wo:finish')")
+    public R<List<BackflushLine>> backflush(@PathVariable Long id, @RequestParam BigDecimal qty) {
+        return R.ok(docService.backflushPreview(id, qty));
     }
 
     @GetMapping("/docs")

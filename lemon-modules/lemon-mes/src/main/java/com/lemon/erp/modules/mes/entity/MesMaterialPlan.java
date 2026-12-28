@@ -35,4 +35,10 @@ public class MesMaterialPlan extends BaseEntity {
 
     /** 完工需成品检验：完工入库累计不超过已确认的成品检验合格数 */
     private Integer fqcRequired;
+
+    /** 1 倒冲：作为工单用料时不需要领料，完工入库时从倒冲仓库自动扣减 */
+    private Integer backflush;
+
+    /** 倒冲仓库（线边仓） */
+    private Long backflushWarehouseId;
 }

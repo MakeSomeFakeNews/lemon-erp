@@ -340,6 +340,20 @@
                   {{ $t('wms.material.fqcRequired') }}<span class="option-desc">{{ $t('wms.material.fqcDesc') }}</span>
                 </a-checkbox>
               </a-col>
+              <a-col :span="24" class="backflush">
+                <a-checkbox
+                  :checked="form.backflush === 1"
+                  :disabled="form.serialEnabled === 1 || form.supplyType === SupplyType.PHANTOM"
+                  @change="(e) => (form.backflush = e.target.checked ? 1 : 0)"
+                >
+                  {{ $t('wms.material.backflush') }}<span class="option-desc">{{ $t('wms.material.backflushDesc') }}</span>
+                </a-checkbox>
+              </a-col>
+              <a-col v-if="form.backflush === 1" :xs="24" :sm="8">
+                <a-form-item :label="$t('wms.material.backflushWarehouse')" name="backflushWarehouseId" :rules="[{ required: true, message: $t('wms.material.backflushWarehouseRequired') }]">
+                  <WarehouseSelect v-model:value="form.backflushWarehouseId" :exclude-types="[WarehouseType.DEFECT, WarehouseType.CONSIGN_OUT, WarehouseType.CONSIGN_IN]" />
+                </a-form-item>
+              </a-col>
             </a-row>
 
             <div class="sub-title">
@@ -433,6 +447,7 @@
                 <a-descriptions-item :label="$t('wms.material.lotRule')">{{ planRule(detail).join($t('wms.material.listSep')) || '-' }}</a-descriptions-item>
                 <a-descriptions-item :label="$t('wms.material.overIssue')">{{ formatQty(detail.overIssueRate) }}%</a-descriptions-item>
                 <a-descriptions-item v-if="detail.fqcRequired === 1" :label="$t('wms.material.fqc')">{{ $t('wms.material.fqcYes') }}</a-descriptions-item>
+                <a-descriptions-item v-if="detail.backflush === 1" :label="$t('wms.material.backflush')">{{ detail.backflushWarehouseName }}</a-descriptions-item>
                 <a-descriptions-item v-if="detail.planner" :label="$t('wms.material.planner')">{{ detail.planner }}</a-descriptions-item>
               </template>
             </a-descriptions>
@@ -549,7 +564,7 @@ import MaterialStockLimits from './MaterialStockLimits.vue'
 import StockLimitBatchModal from './StockLimitBatchModal.vue'
 import MaterialImages from '@/components/wms/MaterialImages.vue'
 
-import { CostMethod, StockAlertMode, SupplyType } from '@/constants/enums'
+import { CostMethod, StockAlertMode, SupplyType, WarehouseType } from '@/constants/enums'
 import AiExtractButton from '@/components/ai/AiExtractButton.vue'
 import AiPrefillAlert from '@/components/ai/AiPrefillAlert.vue'
 import { useAiPrefill } from '@/composables/useAiPrefill'
@@ -804,6 +819,8 @@ const drawerOptions = cf.wrap({
     lotMultiple: null,
     overIssueRate: 0,
     fqcRequired: 0,
+    backflush: 0,
+    backflushWarehouseId: null,
     planner: '',
     substitutes: [],
     copyFrom: undefined
@@ -822,6 +839,8 @@ const drawerOptions = cf.wrap({
         lotMultiple: num(p.lotMultiple),
         overIssueRate: Number(p.overIssueRate),
         fqcRequired: p.fqcRequired || 0,
+        backflush: p.backflush || 0,
+        backflushWarehouseId: p.backflushWarehouseId,
         planner: p.planner || '',
         substitutes: p.substitutes.map((s) => ({
           key: rowKey(),
@@ -872,6 +891,10 @@ const drawerOptions = cf.wrap({
           lotMultiple: f.lotMultiple || null,
           overIssueRate: f.overIssueRate ?? 0,
           fqcRequired: f.fqcRequired || 0,
+          // 启用序列号、改为虚拟件后不能倒冲
+          ...(f.backflush === 1 && f.serialEnabled !== 1 && f.supplyType !== SupplyType.PHANTOM
+            ? { backflush: 1, backflushWarehouseId: f.backflushWarehouseId }
+            : { backflush: 0, backflushWarehouseId: null }),
           planner: f.planner || null,
           substitutes:
             f.supplyType === SupplyType.PHANTOM
@@ -992,6 +1015,9 @@ function openLabels() {
 </script>
 
 <style scoped>
+.backflush {
+  margin: 8px 0;
+}
 .sub-text {
   color: var(--app-text-3);
   font-size: 12px;

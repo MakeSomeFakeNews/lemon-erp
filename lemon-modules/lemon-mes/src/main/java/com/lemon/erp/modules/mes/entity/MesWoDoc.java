@@ -56,6 +56,9 @@ public class MesWoDoc extends BaseEntity {
     /** 退料冲减已完工产品成本中计入库存的部分（负数），其余对应已出库的产品 */
     private BigDecimal stockCostAdjust;
 
+    /** 倒冲领料：由哪张完工入库单自动生成，手工领料为空 */
+    private Long backflushDocId;
+
     private String remark;
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)

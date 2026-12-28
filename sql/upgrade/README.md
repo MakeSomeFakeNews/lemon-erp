@@ -65,6 +65,7 @@
 | `20261227_qms_task_trace.sql` | 检验单增加「待检」状态（采购入库、报工后自动生成检验任务，`mes_inspection.result` 可空，工单、来源单号索引），已有检验单不变；菜单「质量 → 批次追溯」（480，`qms:trace:list`），包含 SPC 控制图的套餐加入，质量工程师、总经理、普通用户和租户管理员授权。[PostgreSQL 脚本](postgresql/20261227_qms_task_trace.sql) |
 | `20261227_wo_op_outsource.sql` | 工序委外：工艺路线、工单工序增加委外设置（`mes_bom_op`、`mes_wo_op` 的 `outsource*`），新表 `mes_op_outsource`、`mes_op_outsource_item`、`mes_op_outsource_log`，报工和检验单关联收回记录；加工费计入报工、完工入库、工单成本和标准成本（`outsource_cost`，已有数据为 0），应付来源字典增加「工序委外」；菜单「生产制造 → 车间执行 → 工序委外」（481，`mes:opOutsource:list/add/move`），包含生产工单的套餐加入，生产计划员、车间主管、总经理、普通用户和租户管理员按职责授权。已有工艺路线不受影响。[PostgreSQL 脚本](postgresql/20261227_wo_op_outsource.sql) |
 | `20261227_mrp_bucket.sql` | MRP 分时段计算：`mes_mrp_run.bucket`（已有运算为合并计算），`mes_mrp_result` 增加晚于需求到货、需要催交的在途（`late_qty`、`late_date`、`late_docs`） |
+| `20261227_wo_backflush.sql` | 倒冲领料：`mes_material_plan` 增加 `backflush`、`backflush_warehouse_id`（已有物料不倒冲），`mes_wo_doc.backflush_doc_id` 记录自动领料来源的完工入库单 |
 
 之后的变更按 `YYYYMMDD_名称.sql`（变更当天的日期）新增，并在上表中登记。
 

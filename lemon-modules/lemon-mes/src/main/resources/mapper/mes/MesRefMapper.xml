@@ -33,6 +33,7 @@
     <select id="findWarehouse" resultType="java.lang.String">
         SELECT CASE
             WHEN EXISTS (SELECT 1 FROM mes_work_order WHERE warehouse_id = #{id}) THEN 'mes.label.workOrder'
+            WHEN EXISTS (SELECT 1 FROM mes_material_plan WHERE backflush_warehouse_id = #{id}) THEN 'mes.label.backflushWarehouse'
             WHEN EXISTS (SELECT 1 FROM mes_wo_doc WHERE warehouse_id = #{id}) THEN 'mes.label.workOrderIssueCompletionDocument'
         END
     </select>

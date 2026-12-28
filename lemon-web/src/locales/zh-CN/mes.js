@@ -819,6 +819,8 @@ export default {
     material: '物料',
     unitQty: '单位用量（含损耗）',
     issueProgress: '领料进度',
+    backflush: '倒冲',
+    backflushTip: '不需要领料，完工入库时自动从 {w} 扣减',
     opSeq: '工序号',
     op: '工序',
     workCenter: '工作中心',
@@ -882,6 +884,11 @@ export default {
     reportSuccess: '报工成功'
   },
   woDocForm: {
+    backflushTitle: '完工时自动扣料（倒冲）',
+    backflushShort: '倒冲仓库的库存不足，请先调拨补足再完工',
+    backflushQty: '本次扣减',
+    backflushAvailable: '可用',
+    backflushSkipped: '另有 {n} 种倒冲物料不需要领料，完工入库时自动扣减',
     warehouse: '仓库',
     warehouseRequired: '请选择仓库',
     scrapWarehousePh: '请选择不良品仓',

@@ -35,6 +35,9 @@ public interface MesWoMaterialMapper extends BaseMapper<MesWoMaterial> {
     List<KitLineView> selectOpenLines(@Param("statuses") Collection<WorkOrderStatus> statuses,
                                       @Param("materialIds") Collection<Long> materialIds);
 
+    /** 锁定工单用料（倒冲扣料），只含本表字段 */
+    List<MesWoMaterial> selectForUpdate(@Param("woId") Long woId);
+
     /**
      * 未结束工单尚未领用的数量，按物料和用料日期（计划开工，没有时取计划完工，都没有为空）（MRP 已分配）
      *

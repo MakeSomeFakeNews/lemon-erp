@@ -1,5 +1,10 @@
 package com.lemon.erp.modules.mes.service;
 
+import com.lemon.erp.modules.wms.service.WmsWarehouseService;
+import com.lemon.erp.modules.wms.model.WarehouseType;
+import com.lemon.erp.modules.wms.entity.WmsWarehouse;
+import com.lemon.erp.modules.wms.entity.WmsMaterial;
+import com.lemon.erp.common.enums.EnableStatus;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.common.util.Decimals;
@@ -34,6 +39,7 @@ import java.util.stream.Collectors;
  *   <li>物料属性：自制 / 采购 / 委外 / 虚拟件，未设置时有默认 BOM 为自制、否则为采购</li>
  *   <li>提前期、最小批量、批量倍数：MRP 和缺料下单计算建议数量与日期</li>
  *   <li>允许超领比例：工单领料的上限，超出部分须走补料申请</li>
+ *   <li>倒冲：完工入库时从倒冲仓库自动扣料，不需要逐单领料（{@link WoBackflushService}）</li>
  *   <li>替代料：齐套分析中缺料时可以切换</li>
  * </ul>
  */
@@ -44,6 +50,7 @@ public class MesMaterialService {
     private final MesMaterialPlanMapper planMapper;
     private final MesMaterialSubstituteMapper substituteMapper;
     private final WmsMaterialService materialService;
+    private final WmsWarehouseService warehouseService;
 
     /** 一组物料的计划属性摘要，最多 500 个 */
     public List<MaterialPlanView> views(List<Long> ids) {
@@ -70,7 +77,8 @@ public class MesMaterialService {
     /** 保存计划属性和替代料（替代料整体替换） */
     @Transactional
     public void savePlan(Long id, MaterialPlanRequest req) {
-        WmsMaterialService.checkStockable(materialService.get(id));
+        WmsMaterial material = materialService.get(id);
+        WmsMaterialService.checkStockable(material);
         List<SubstituteRequest> subs = req.substitutes() == null ? List.of() : req.substitutes();
         Set<Long> seen = new HashSet<>();
         for (SubstituteRequest s : subs) {
@@ -96,6 +104,12 @@ public class MesMaterialService {
         plan.setOverIssueRate(Decimals.nz(req.overIssueRate()));
         plan.setPlanner(req.planner() == null || req.planner().isBlank() ? null : req.planner().trim());
         plan.setFqcRequired(Integer.valueOf(1).equals(req.fqcRequired()) ? 1 : 0);
+        boolean backflush = Integer.valueOf(1).equals(req.backflush());
+        if (backflush) {
+            checkBackflush(material, type, req.backflushWarehouseId());
+        }
+        plan.setBackflush(backflush ? 1 : 0);
+        plan.setBackflushWarehouseId(backflush ? req.backflushWarehouseId() : null);
         MesMaterialPlan old = planMapper.selectOne(Wrappers.<MesMaterialPlan>lambdaQuery().eq(MesMaterialPlan::getMaterialId, id));
         if (old == null) {
             planMapper.insert(plan);
@@ -109,6 +123,8 @@ public class MesMaterialService {
                     .set(MesMaterialPlan::getOverIssueRate, plan.getOverIssueRate())
                     .set(MesMaterialPlan::getPlanner, plan.getPlanner())
                     .set(MesMaterialPlan::getFqcRequired, plan.getFqcRequired())
+                    .set(MesMaterialPlan::getBackflush, plan.getBackflush())
+                    .set(MesMaterialPlan::getBackflushWarehouseId, plan.getBackflushWarehouseId())
                     .set(MesMaterialPlan::getUpdateTime, LocalDateTime.now())
                     .eq(MesMaterialPlan::getId, old.getId()));
         }
@@ -121,6 +137,23 @@ public class MesMaterialService {
             x.setRemark(s.remark());
             return x;
         }).toList(), MesMaterialSubstitute::setMaterialId, substituteMapper::insertBatch);
+    }
+
+    /** 倒冲：序列号物料要逐个指定序列号、虚拟件不入库，不能倒冲；仓库须启用，不能是不良品仓、寄售仓 */
+    private void checkBackflush(WmsMaterial material, SupplyType type, Long warehouseId) {
+        if (material.isSerialManaged()) {
+            throw new BizException("mes.error.backflushSerialNotAllowed");
+        }
+        if (type == SupplyType.PHANTOM) {
+            throw new BizException("mes.error.phantomItemsNeitherStockedNorIssued");
+        }
+        if (warehouseId == null) {
+            throw new BizException("mes.error.backflushWarehouseRequired");
+        }
+        WmsWarehouse warehouse = warehouseService.get(warehouseId);
+        if (warehouse.getStatus() != EnableStatus.ENABLED || WarehouseType.UNAVAILABLE.contains(warehouse.getType())) {
+            throw new BizException("mes.error.backflushWarehouseInvalid", warehouse.getName());
+        }
     }
 
     // ---------------------------------------------------------------- 供 MRP、工单、齐套分析使用

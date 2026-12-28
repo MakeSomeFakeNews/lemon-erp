@@ -41,6 +41,10 @@ public class MaterialPlanView {
     private BigDecimal overIssueRate;
     private String planner;
     private Integer fqcRequired;
+    /** 1 倒冲，完工入库时从倒冲仓库自动扣料 */
+    private Integer backflush;
+    private Long backflushWarehouseId;
+    private String backflushWarehouseName;
 
     private Long bomId;
     private String bomVersion;

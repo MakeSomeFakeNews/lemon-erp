@@ -1,5 +1,8 @@
 package com.lemon.erp.modules.mes.service;
 
+import java.util.ArrayList;
+import java.time.LocalDate;
+import com.lemon.erp.modules.mes.dto.BackflushLine;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
@@ -63,6 +66,8 @@ import static com.lemon.erp.modules.wms.model.WmsConstants.splitSerials;
  *   <li>补料：补料申请审批通过后发料，不受领料上限限制，同时计入已领和已补料</li>
  *   <li>完工入库：物料为工单产品，累计不超过工单数量，满数量（或 完工 + 报工报废 达到工单数量）后工单自动完工；
  *       按业务参数校验累计完工不超过按净领料计算的齐套数量（{@link WoKitQty}）</li>
+ *   <li>倒冲：完工入库时自动从倒冲仓库领用设为倒冲的用料（{@link WoBackflushService}），每个仓库生成一张领料单，库存不足不能完工；
+ *       先扣料再计算完工成本，成本口径与手工领料相同</li>
  *   <li>报废入库：工单产品入不良品仓，累计不超过报工报废数；完工 + 报废达到数量而完工的工单仍可报废入库</li>
  * </ul>
  */
@@ -85,6 +90,7 @@ public class MesWoDocService {
     private final MesStockCosts stockCosts;
     private final PermissionService permissionService;
     private final BizRules bizRules;
+    private final WoBackflushService backflushService;
 
     public PageResult<MesWoDoc> page(long current, long size, Long woId, WoDocKind kind) {
         if (woId != null) {
@@ -127,6 +133,7 @@ public class MesWoDocService {
         MesWorkOrder wo = kind == WoDocKind.SCRAP ? workOrderService.getScrapReceivable(woId) : workOrderService.getExecutable(woId);
         Map<Long, WmsMaterial> materials = materialService.mapByIds(req.items().stream().map(WoDocItemRequest::materialId).toList());
         BigDecimal total = Decimals.sum(req.items(), WoDocItemRequest::qty);
+        List<Long> backflushIds = List.of();
 
         if (kind == WoDocKind.FINISH) {
             if (req.items().stream().anyMatch(i -> !i.materialId().equals(wo.getMaterialId()))) {
@@ -138,6 +145,7 @@ public class MesWoDocService {
                 throw new BizException("mes.error.completedQuantityExceedsUnfinishedQuantity", remaining.stripTrailingZeros().toPlainString());
             }
             checkFinishLimit(wo, total);
+            backflushIds = backflush(woId, req.bizDate());
         } else if (kind == WoDocKind.SCRAP) {
             checkScrap(wo, req, total);
         } else {
@@ -210,6 +218,9 @@ public class MesWoDocService {
         docMapper.insert(doc);
         items.forEach(i -> i.setDocId(doc.getId()));
         itemMapper.insertBatch(items);
+        if (!backflushIds.isEmpty()) {
+            docMapper.update(Wrappers.<MesWoDoc>lambdaUpdate().set(MesWoDoc::getBackflushDocId, doc.getId()).in(MesWoDoc::getId, backflushIds));
+        }
         if (kind == WoDocKind.RETURN) {
             // 完工后退料：冲减已完工产品的成本
             BigDecimal[] adjust = stockCosts.afterReturn(wo);
@@ -224,6 +235,21 @@ public class MesWoDocService {
             workOrderService.markCompleted(woId);
         }
         return doc.getId();
+    }
+
+    /** 倒冲扣料：按累计完工数量（已含本次）生成领料单，每个仓库一张，返回单据 ID */
+    private List<Long> backflush(Long woId, LocalDate bizDate) {
+        MesWorkOrder current = workOrderMapper.selectById(woId);
+        List<Long> ids = new ArrayList<>();
+        backflushService.pick(current, current.getFinishedQty()).forEach((warehouseId, items) ->
+                ids.add(save(woId, WoDocKind.ISSUE, new WoDocRequest(warehouseId, bizDate, "完工倒冲", items)))); // i18n-ignore
+        return ids;
+    }
+
+    /** 本次完工 qty 时会自动扣的料和倒冲仓库的可用数量（完工入库表单预览） */
+    public List<BackflushLine> backflushPreview(Long woId, BigDecimal qty) {
+        MesWorkOrder wo = workOrderService.getAccessible(woId);
+        return backflushService.lines(wo, wo.getFinishedQty().add(Decimals.nz(qty).max(BigDecimal.ZERO)));
     }
 
     /** 完工入库的领料校验：可完工的齐套数量（按净领料计算）与校验方式 */
@@ -241,8 +267,9 @@ public class MesWoDocService {
         return bizRules.option(MesBizRules.FINISH_KIT_CHECK, FinishKitCheck.class);
     }
 
-    /** 工单用料按净领料能支持的齐套数量（替代料与主料合并计算），见 {@link WoKitQty} */
-    private WoKitQty.Result kitQty(List<MesWoMaterial> materials) {
+    /** 工单用料按净领料能支持的齐套数量（替代料与主料合并计算），见 {@link WoKitQty}；倒冲的用料完工时才领，不参与 */
+    private WoKitQty.Result kitQty(List<MesWoMaterial> all) {
+        List<MesWoMaterial> materials = all.stream().filter(m -> !m.isBackflushed()).toList();
         if (materials.isEmpty()) {
             return WoKitQty.Result.UNLIMITED;
         }

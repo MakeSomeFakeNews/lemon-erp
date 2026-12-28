@@ -1,7 +1,10 @@
 <template>
   <a-table row-key="id" size="small" :columns="columns" :data-source="docs" :pagination="false" :scroll="{ x: scrollX }">
     <template #bodyCell="{ column, record }">
-      <template v-if="column.key === 'kind'"><DictTag type="mes_wo_doc_kind" :value="record.kind" /></template>
+      <template v-if="column.key === 'kind'">
+        <DictTag type="mes_wo_doc_kind" :value="record.kind" />
+        <a-tag v-if="record.backflushDocId" color="cyan" :bordered="false" class="basis">{{ $t('mes.wo.backflush') }}</a-tag>
+      </template>
       <template v-else-if="column.key === 'totalQty'">{{ formatQty(record.totalQty) }}</template>
       <template v-else-if="column.key === 'cost'">
         <template v-if="record.kind === WoDocKind.FINISH && record.costBasis">

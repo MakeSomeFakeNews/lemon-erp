@@ -819,6 +819,8 @@ export default {
     material: 'Material',
     unitQty: 'Unit Qty (incl. loss)',
     issueProgress: 'Issue Progress',
+    backflush: 'Backflush',
+    backflushTip: 'No issue needed; deducted from {w} automatically on completion receipt',
     opSeq: 'Op No.',
     op: 'Operation',
     workCenter: 'Work Center',
@@ -882,6 +884,11 @@ export default {
     reportSuccess: 'Reported successfully'
   },
   woDocForm: {
+    backflushTitle: 'Materials Deducted on Completion (Backflush)',
+    backflushShort: 'Stock in the backflush warehouse is short; transfer stock in before completing',
+    backflushQty: 'To Deduct',
+    backflushAvailable: 'Available',
+    backflushSkipped: '{n} more backflushed materials need no issue; they are deducted on completion receipt',
     warehouse: 'Warehouse',
     warehouseRequired: 'Please select a warehouse',
     scrapWarehousePh: 'Select a defective goods warehouse',
