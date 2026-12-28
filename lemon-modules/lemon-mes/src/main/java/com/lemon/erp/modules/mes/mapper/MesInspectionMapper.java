@@ -33,4 +33,11 @@ public interface MesInspectionMapper extends BaseMapper<MesInspection> {
 
     /** 工单可完工入库的成品数量：已确认合格 / 让步接收的成品检验，加上检验不合格后评审让步接收、挑选合格的数量 */
     BigDecimal sumFqcPassed(@Param("woId") Long woId);
+
+    /**
+     * 发货通知的出货检验合格数量：已确认且不是不合格的，加上不合格品处置中让步接收、挑选合格的
+     *
+     * @return [{materialId, batchNo, qty}]
+     */
+    List<Map<String, Object>> selectOqcPassed(@Param("deliveryNo") String deliveryNo);
 }

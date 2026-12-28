@@ -386,6 +386,8 @@ export default {
     resultRequired: 'Please select the conclusion',
     inspectDateRequired: 'Please select the inspection date',
     extraIqc: 'Supplier is filled automatically; stock is frozen when failed',
+    extraOqc: 'Inspected after picking; picked stock is frozen when failed',
+    deliveryNo: 'Delivery Notice No.',
     extraFai: 'When the operation requires first article inspection, only 1 piece can be reported before it passes',
     extraWo: 'Related work order',
     opFai: '{seq} {name} (first article required)',

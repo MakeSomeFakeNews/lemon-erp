@@ -274,6 +274,7 @@ export default {
     'IPQC': 'In-process Inspection', // 过程检验
     'FQC': 'Final Inspection', // 成品检验
     'FAI': 'First Article Inspection', // 首件检验
+    'OQC': 'Shipment Inspection', // 出货检验
   },
   // 检验结论
   mes_qc_result: {

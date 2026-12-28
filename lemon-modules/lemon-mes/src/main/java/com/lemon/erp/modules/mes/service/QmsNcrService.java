@@ -61,6 +61,7 @@ import java.util.stream.Collectors;
  *     <li>让步接收：来料放行冻结库存</li>
  *     <li>报废：来料放行冻结库存并生成报废出库单（草稿，仓库确认）</li>
  *     <li>返工：产品已入库的按工单产品生成返工工单（草稿），还没有入库的在原工单内返工、返工后重新检验</li>
+ *     <li>出货检验不合格的已冻结拣出的库存：让步、挑选合格的放行，报废同来料，返工放行后生成返工工单领出</li>
  *     <li>退货：来料保持冻结，通知采购办理采购退货；工序委外收回检验的，退回加工商重做</li>
  *     <li>挑选：待挑选，录入结果后合格的放行，不合格的退回待评审继续处置</li>
  * </ul>
@@ -108,7 +109,7 @@ public class QmsNcrService {
     /** 检验不合格确认时生成：来料、成品按送检批量，过程、首件按不良数（没有时按送检数量） */
     @Transactional
     public Long createFromInspection(MesInspection i) {
-        boolean lot = i.getType() == QcType.IQC || i.getType() == QcType.FQC || i.getOutsourceLogId() != null;
+        boolean lot = i.getType() == QcType.IQC || i.getType() == QcType.FQC || i.getType() == QcType.OQC || i.getOutsourceLogId() != null;
         BigDecimal qty = lot || i.getDefectQty() == null || i.getDefectQty().signum() == 0 ? i.getInspectQty() : i.getDefectQty();
         QmsNcr ncr = newNcr(NcrSource.INSPECTION, i.getMaterialId(), i.getBatchNo(), qty);
         ncr.setInspectionId(i.getId());
@@ -212,7 +213,7 @@ public class QmsNcrService {
         BigDecimal bad = line.getQty().subtract(goodQty);
         line.setGoodQty(goodQty);
         String note = "挑选：合格 " + plain(goodQty) + "，不合格 " + plain(bad); // i18n-ignore
-        if (incoming(ncr) && goodQty.signum() > 0) {
+        if (held(ncr) && goodQty.signum() > 0) {
             note += "，" + releaseIncoming(ncr, goodQty, "挑选合格"); // i18n-ignore
         } else if (ncr.getOutsourceLogId() != null && goodQty.signum() > 0) {
             outsourceService.acceptChecked(ncr.getOutsourceLogId(), goodQty, LocalDate.now());
@@ -278,8 +279,13 @@ public class QmsNcrService {
         return ncr;
     }
 
-    private boolean incoming(QmsNcr ncr) {
+    private static boolean incoming(QmsNcr ncr) {
         return ncr.getSupplierId() != null && ncr.getSourceNo() != null && ncr.getWoId() == null;
+    }
+
+    /** 有冻结库存的：来料、出货检验不合格 */
+    private static boolean held(QmsNcr ncr) {
+        return incoming(ncr) || ncr.getInspType() == QcType.OQC;
     }
 
     /** 已经执行过部分处置（挑选后重新评审）的不能取消、删除 */
@@ -334,7 +340,7 @@ public class QmsNcrService {
             if (ncr.getOutsourceLogId() != null) {
                 throw new BizException("mes.error.outsourceNcrNoRework");
             }
-            if (ncr.getWoId() == null) {
+            if (ncr.getWoId() == null && ncr.getInspType() != QcType.OQC) {
                 throw new BizException("mes.error.reworkOnlyAppliesNonconformingProductsWork");
             }
             if (inPlace && (ncr.getWoStatus() == null || !ncr.getWoStatus().isExecutable())) {
@@ -369,8 +375,8 @@ public class QmsNcrService {
             return disposeOutsource(ncr.getOutsourceLogId(), line);
         }
         return switch (line.getDisposition()) {
-            case CONCESSION -> incoming(ncr) ? releaseIncoming(ncr, line.getQty(), "让步接收") : "让步接收"; // i18n-ignore
-            case SCRAP -> incoming(ncr) ? scrapIncoming(ncr, line.getQty()) : "已判定报废"; // i18n-ignore
+            case CONCESSION -> held(ncr) ? releaseIncoming(ncr, line.getQty(), "让步接收") : "让步接收"; // i18n-ignore
+            case SCRAP -> held(ncr) ? scrapIncoming(ncr, line.getQty()) : "已判定报废"; // i18n-ignore
             case REWORK -> rework(ncr, line);
             case RETURN -> {
                 WmsMaterial m = materialService.get(ncr.getMaterialId());
@@ -471,6 +477,10 @@ public class QmsNcrService {
         }
         if (line.getReworkWarehouseId() == null) {
             throw new BizException("mes.error.approvedWithoutReworkReceivingWarehouseReview");
+        }
+        if (ncr.getInspType() == QcType.OQC) {
+            // 冻结的库存放行后由返工工单领出
+            releaseHolds(ncr, line.getQty(), "返工 " + ncr.getNcrNo()); // i18n-ignore
         }
         line.setReworkWoId(workOrderService.createReworkOfNcr(new WorkOrderRequest(ncr.getMaterialId(), null, line.getQty(), LocalDate.now(),
                 null, line.getReworkWarehouseId(), "不合格品返工 " + ncr.getNcrNo()), ncr.getWoId())); // i18n-ignore

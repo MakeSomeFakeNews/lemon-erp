@@ -1,0 +1,141 @@
+package com.lemon.erp.modules.mes.service;
+
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.lemon.erp.common.exception.BizException;
+import com.lemon.erp.common.i18n.Messages;
+import com.lemon.erp.framework.quality.ShipmentInspection;
+import com.lemon.erp.modules.mes.entity.MesInspection;
+import com.lemon.erp.modules.mes.entity.MesMaterialPlan;
+import com.lemon.erp.modules.mes.mapper.MesInspectionMapper;
+import com.lemon.erp.modules.mes.model.InspectionStatus;
+import com.lemon.erp.modules.mes.model.QcType;
+import com.lemon.erp.modules.wms.entity.WmsMaterial;
+import com.lemon.erp.modules.wms.service.WmsMaterialService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * 出货检验（OQC）：物料计划属性设置了「出货需检验」的，发货通知确认拣货后按物料 + 批次生成检验任务，检验合格才能出库。
+ * 合格数量 = 已确认且不是不合格的检验数量 + 不合格品处置中让步接收、挑选合格的数量
+ */
+@Component
+@RequiredArgsConstructor
+public class MesShipmentInspection implements ShipmentInspection {
+
+    private final MesInspectionMapper inspectionMapper;
+    private final MesInspectionTaskService taskService;
+    private final MesMaterialService materialPlanService;
+    private final WmsMaterialService materialService;
+
+    private record Key(Long materialId, String batchNo) {
+    }
+
+    @Override
+    public void onPicked(String deliveryNo, Collection<Lot> lots) {
+        deletePending(deliveryNo);
+        Map<Key, BigDecimal> required = required(lots);
+        if (required.isEmpty()) {
+            return;
+        }
+        Map<Key, BigDecimal> covered = passed(deliveryNo);
+        // 已经录入、还没有确认的检验单继续有效
+        inspectionMapper.selectList(Wrappers.<MesInspection>lambdaQuery().eq(MesInspection::getType, QcType.OQC)
+                        .eq(MesInspection::getSourceNo, deliveryNo).eq(MesInspection::getStatus, InspectionStatus.DRAFT))
+                .forEach(i -> covered.merge(key(i.getMaterialId(), i.getBatchNo()), i.getInspectQty(), BigDecimal::add));
+        required.forEach((k, qty) -> {
+            BigDecimal need = qty.subtract(covered.getOrDefault(k, BigDecimal.ZERO));
+            if (need.signum() > 0) {
+                taskService.createForDelivery(deliveryNo, k.materialId(), k.batchNo().isEmpty() ? null : k.batchNo(), need);
+            }
+        });
+    }
+
+    @Override
+    public void onCancelled(String deliveryNo) {
+        deletePending(deliveryNo);
+    }
+
+    @Override
+    public void checkShip(String deliveryNo, Collection<Lot> lots) {
+        Map<Key, BigDecimal> required = required(lots);
+        if (required.isEmpty()) {
+            return;
+        }
+        Map<Key, BigDecimal> passed = passed(deliveryNo);
+        List<String> missing = new ArrayList<>();
+        required.forEach((k, qty) -> {
+            BigDecimal ok = passed.getOrDefault(k, BigDecimal.ZERO);
+            if (ok.compareTo(qty) < 0) {
+                WmsMaterial m = materialService.get(k.materialId());
+                String name = m.getCode() + " " + m.getName() + (k.batchNo().isEmpty() ? "" : " " + k.batchNo());
+                missing.add(Messages.get("mes.text.shipmentInspectLine", name, plain(qty), plain(ok)));
+            }
+        });
+        if (!missing.isEmpty()) {
+            throw new BizException("mes.error.shipmentNotInspected", String.join(Messages.get("mes.text.backflushSeparator"), missing));
+        }
+    }
+
+    @Override
+    public void checkDirect(Collection<Long> materialIds) {
+        Set<Long> required = requiredMaterials(materialIds);
+        if (!required.isEmpty()) {
+            WmsMaterial m = materialService.get(required.iterator().next());
+            throw new BizException("mes.error.shipmentInspectionRequired", m.getCode(), m.getName());
+        }
+    }
+
+    @Override
+    public List<Result> results(String deliveryNo) {
+        return inspectionMapper.selectList(Wrappers.<MesInspection>lambdaQuery().eq(MesInspection::getType, QcType.OQC)
+                        .eq(MesInspection::getSourceNo, deliveryNo).orderByAsc(MesInspection::getId)).stream()
+                .map(i -> new Result(i.getId(), i.getInspNo(), i.getMaterialId(), i.getBatchNo(), i.getInspectQty(), i.getStatus().name(),
+                        i.getResult() == null ? null : i.getResult().name())).toList();
+    }
+
+    // ---------------------------------------------------------------- 内部
+
+    private void deletePending(String deliveryNo) {
+        inspectionMapper.delete(Wrappers.<MesInspection>lambdaQuery().eq(MesInspection::getType, QcType.OQC)
+                .eq(MesInspection::getSourceNo, deliveryNo).eq(MesInspection::getStatus, InspectionStatus.PENDING));
+    }
+
+    /** 需要检验的物料按批次合计 */
+    private Map<Key, BigDecimal> required(Collection<Lot> lots) {
+        Set<Long> materials = requiredMaterials(lots.stream().map(Lot::materialId).collect(Collectors.toSet()));
+        Map<Key, BigDecimal> map = new LinkedHashMap<>();
+        lots.stream().filter(l -> materials.contains(l.materialId())).forEach(l -> map.merge(key(l.materialId(), l.batchNo()), l.qty(), BigDecimal::add));
+        return map;
+    }
+
+    private Set<Long> requiredMaterials(Collection<Long> materialIds) {
+        return materialPlanService.plans(materialIds).values().stream().filter(p -> Integer.valueOf(1).equals(p.getOqcRequired()))
+                .map(MesMaterialPlan::getMaterialId).collect(Collectors.toSet());
+    }
+
+    private Map<Key, BigDecimal> passed(String deliveryNo) {
+        Map<Key, BigDecimal> map = new HashMap<>();
+        for (Map<String, Object> row : inspectionMapper.selectOqcPassed(deliveryNo)) {
+            map.merge(key(((Number) row.get("materialId")).longValue(), (String) row.get("batchNo")), new BigDecimal(row.get("qty").toString()), BigDecimal::add);
+        }
+        return map;
+    }
+
+    private static Key key(Long materialId, String batchNo) {
+        return new Key(materialId, batchNo == null ? "" : batchNo);
+    }
+
+    private static String plain(BigDecimal v) {
+        return v.stripTrailingZeros().toPlainString();
+    }
+}

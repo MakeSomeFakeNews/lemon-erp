@@ -109,6 +109,8 @@ export default {
     confirmed: '已确认',
     type: '检验类型',
     receiptNo: '采购入库单号',
+    deliveryNo: '发货通知单号',
+    deliveryNoPh: '扫描或输入发货通知单号',
     receiptNoPh: '扫描或输入入库单号（选填）',
     woNoPh: '扫描或输入工单号',
     woNoOptional: '扫描或输入工单号（选填）',

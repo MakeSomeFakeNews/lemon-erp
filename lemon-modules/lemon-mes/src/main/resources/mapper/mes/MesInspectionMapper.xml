@@ -83,4 +83,17 @@
         ) t
     </select>
 
+    <select id="selectOqcPassed" resultType="java.util.Map">
+        SELECT i.material_id AS "materialId", COALESCE(i.batch_no, '') AS "batchNo", i.inspect_qty AS "qty"
+        FROM mes_inspection i
+        WHERE i.type = 'OQC' AND i.status = 'CONFIRMED' AND i.result &lt;&gt; 'FAIL' AND i.source_no = #{deliveryNo}
+        UNION ALL
+        SELECT i.material_id AS "materialId", COALESCE(i.batch_no, '') AS "batchNo",
+               CASE WHEN l.disposition = 'SORT' THEN COALESCE(l.good_qty, 0) ELSE l.qty END AS "qty"
+        FROM mes_inspection i
+        JOIN qms_ncr n ON n.inspection_id = i.id
+        JOIN qms_ncr_line l ON l.ncr_id = n.id
+        WHERE i.type = 'OQC' AND i.source_no = #{deliveryNo} AND l.executed = 1 AND l.disposition IN ('CONCESSION', 'SORT')
+    </select>
+
 </mapper>

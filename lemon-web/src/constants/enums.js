@@ -1502,6 +1502,7 @@ export const QcType = Object.freeze({
   IPQC: 'IPQC', // 过程检验
   FQC: 'FQC', // 成品检验
   FAI: 'FAI', // 首件检验
+  OQC: 'OQC', // 出货检验
 })
 
 /** com.lemon.erp.modules.mes.model.QualitySummaryBy */

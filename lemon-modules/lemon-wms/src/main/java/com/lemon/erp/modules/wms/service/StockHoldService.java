@@ -104,6 +104,38 @@ public class StockHoldService {
     }
 
     /**
+     * 出货检验不合格：冻结拣出的库存，等待不合格品处置。已被占用、数量不足的库存位置不冻结
+     *
+     * @param sourceNo 发货通知单号
+     * @param qty      最多冻结的数量（检验数量）
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void holdRejected(String sourceNo, String inspNo, List<HoldLine> lines, BigDecimal qty) {
+        BigDecimal remaining = qty;
+        for (HoldLine l : lines) {
+            BigDecimal take = remaining.min(l.qty());
+            if (take.signum() <= 0) {
+                break;
+            }
+            if (stockMapper.freeze(l.warehouseId(), l.locationId(), l.materialId(), l.batchNo(), take) == 0) {
+                continue;
+            }
+            WmsStockHold h = new WmsStockHold();
+            h.setStatus(HoldStatus.REJECTED);
+            h.setWarehouseId(l.warehouseId());
+            h.setLocationId(l.locationId());
+            h.setMaterialId(l.materialId());
+            h.setBatchNo(l.batchNo());
+            h.setHoldQty(take);
+            h.setQty(take);
+            h.setSourceNo(sourceNo);
+            h.setInspNo(inspNo);
+            holdMapper.insert(h);
+            remaining = remaining.subtract(take);
+        }
+    }
+
+    /**
      * 不合格品处置（让步接收、报废、挑选合格）：放行来源单据该物料（批次）的待检、不合格冻结库存
      *
      * @param qty 放行的数量，为空时全部放行；冻结的数量不足时按实际冻结的放行

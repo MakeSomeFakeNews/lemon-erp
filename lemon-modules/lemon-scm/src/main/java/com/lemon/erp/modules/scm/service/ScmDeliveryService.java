@@ -1,5 +1,7 @@
 package com.lemon.erp.modules.scm.service;
 
+import org.springframework.beans.factory.ObjectProvider;
+import com.lemon.erp.framework.quality.ShipmentInspection;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
@@ -48,7 +50,7 @@ import static com.lemon.erp.modules.wms.model.WmsConstants.batchOrNone;
 
 /**
  * 发货通知与拣货：通知数量不超过订单未出库数量（扣除其他未完成通知）；新建时按先到期先出生成拣货建议，
- * 仓库确认实际拣货（库位、批次、序列号）后生成销售出库单
+ * 仓库确认实际拣货（库位、批次、序列号）后生成销售出库单；设置了「出货需检验」的物料拣货后生成检验任务，合格才能出库
  */
 @Service
 @RequiredArgsConstructor
@@ -65,6 +67,7 @@ public class ScmDeliveryService {
     private final WmsStockQueryService stockQueryService;
     private final WmsWarehouseService warehouseService;
     private final DocNoService docNoService;
+    private final ObjectProvider<ShipmentInspection> inspections;
 
     @DataPermission(table = "scm_delivery", deptColumn = "dept_id", userColumn = "create_by")
     public PageResult<ScmDelivery> page(long current, long size, String keyword, DeliveryStatus status, Long warehouseId, Long orderId) {
@@ -78,6 +81,7 @@ public class ScmDeliveryService {
         ScmDelivery d = deliveryMapper.selectDetail(id);
         d.setItems(deliveryMapper.selectItems(id));
         d.setPicks(deliveryMapper.selectPicks(id));
+        inspections.ifAvailable(i -> d.setInspections(i.results(d.getDeliveryNo())));
         return d;
     }
 
@@ -168,6 +172,7 @@ public class ScmDeliveryService {
         picks.forEach(pickMapper::insert);
         StatusTransitions.tryChange(deliveryMapper, ScmDelivery::getId, id, ScmDelivery::getStatus, d.getStatus(), DeliveryStatus.PICKED,
                 w -> w.set(ScmDelivery::getPickBy, SecurityUtils.getUserIdOrNull()).set(ScmDelivery::getPickTime, LocalDateTime.now()));
+        inspections.ifAvailable(i -> i.onPicked(d.getDeliveryNo(), lots(picks)));
     }
 
     /**
@@ -180,12 +185,14 @@ public class ScmDeliveryService {
         ScmDelivery d = getStatus(id, DeliveryStatus.PICKED);
         Map<Long, ScmDeliveryItem> items = itemMapper.selectList(Wrappers.<ScmDeliveryItem>lambdaQuery().eq(ScmDeliveryItem::getDeliveryId, id))
                 .stream().collect(Collectors.toMap(ScmDeliveryItem::getId, Function.identity()));
-        List<TradeDocItemRequest> lines = pickMapper.selectList(Wrappers.<ScmDeliveryPick>lambdaQuery().eq(ScmDeliveryPick::getDeliveryId, id)
-                        .orderByAsc(ScmDeliveryPick::getId)).stream()
+        List<ScmDeliveryPick> picks = pickMapper.selectList(Wrappers.<ScmDeliveryPick>lambdaQuery().eq(ScmDeliveryPick::getDeliveryId, id)
+                .orderByAsc(ScmDeliveryPick::getId));
+        inspections.ifAvailable(i -> i.checkShip(d.getDeliveryNo(), lots(picks)));
+        List<TradeDocItemRequest> lines = picks.stream()
                 .map(p -> new TradeDocItemRequest(items.get(p.getDeliveryItemId()).getOrderItemId(), p.getLocationId(), p.getBatchNo(),
                         null, null, p.getQty(), p.getSerialNos(), null))
                 .toList();
-        Long docId = tradeDocService.create(TradeKind.SALES_OUT, new TradeDocRequest(d.getOrderId(), d.getWarehouseId(),
+        Long docId = tradeDocService.createChecked(TradeKind.SALES_OUT, new TradeDocRequest(d.getOrderId(), d.getWarehouseId(),
                 bizDate == null ? LocalDate.now() : bizDate, "发货通知 " + d.getDeliveryNo(), null, lines, // i18n-ignore
                 null, null, null, req.freight(), req.freightBearer(), req.carrierSupplierId(), null, null,
                 req.freightSettle(), req.freightAccountId()));
@@ -198,7 +205,8 @@ public class ScmDeliveryService {
 
     @Transactional
     public void cancel(Long id) {
-        getStatus(id, DeliveryStatus.PENDING, DeliveryStatus.PICKED);
+        ScmDelivery d = getStatus(id, DeliveryStatus.PENDING, DeliveryStatus.PICKED);
+        inspections.ifAvailable(i -> i.onCancelled(d.getDeliveryNo()));
         deliveryMapper.update(Wrappers.<ScmDelivery>lambdaUpdate().set(ScmDelivery::getStatus, DeliveryStatus.CANCELLED)
                 .eq(ScmDelivery::getId, id).in(ScmDelivery::getStatus, DeliveryStatus.PENDING, DeliveryStatus.PICKED));
     }
@@ -227,6 +235,10 @@ public class ScmDeliveryService {
                 pickMapper.insert(pick(id, item, ((Number) slot.get("locationId")).longValue(), (String) slot.get("batchNo"), take, null));
             }
         }
+    }
+
+    private static List<ShipmentInspection.Lot> lots(List<ScmDeliveryPick> picks) {
+        return picks.stream().map(p -> new ShipmentInspection.Lot(p.getMaterialId(), p.getBatchNo(), p.getQty())).toList();
     }
 
     private static ScmDeliveryPick pick(Long deliveryId, ScmDeliveryItem item, Long locationId, String batchNo, BigDecimal qty, String serials) {

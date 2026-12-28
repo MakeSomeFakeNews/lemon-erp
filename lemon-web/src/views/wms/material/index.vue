@@ -341,6 +341,11 @@
                 </a-checkbox>
               </a-col>
               <a-col :span="24" class="backflush">
+                <a-checkbox :checked="form.oqcRequired === 1" @change="(e) => (form.oqcRequired = e.target.checked ? 1 : 0)">
+                  {{ $t('wms.material.oqcRequired') }}<span class="option-desc">{{ $t('wms.material.oqcDesc') }}</span>
+                </a-checkbox>
+              </a-col>
+              <a-col :span="24" class="backflush">
                 <a-checkbox
                   :checked="form.backflush === 1"
                   :disabled="form.serialEnabled === 1 || form.supplyType === SupplyType.PHANTOM"
@@ -447,6 +452,7 @@
                 <a-descriptions-item :label="$t('wms.material.lotRule')">{{ planRule(detail).join($t('wms.material.listSep')) || '-' }}</a-descriptions-item>
                 <a-descriptions-item :label="$t('wms.material.overIssue')">{{ formatQty(detail.overIssueRate) }}%</a-descriptions-item>
                 <a-descriptions-item v-if="detail.fqcRequired === 1" :label="$t('wms.material.fqc')">{{ $t('wms.material.fqcYes') }}</a-descriptions-item>
+                <a-descriptions-item v-if="detail.oqcRequired === 1" :label="$t('wms.material.oqc')">{{ $t('wms.material.fqcYes') }}</a-descriptions-item>
                 <a-descriptions-item v-if="detail.backflush === 1" :label="$t('wms.material.backflush')">{{ detail.backflushWarehouseName }}</a-descriptions-item>
                 <a-descriptions-item v-if="detail.planner" :label="$t('wms.material.planner')">{{ detail.planner }}</a-descriptions-item>
               </template>
@@ -819,6 +825,7 @@ const drawerOptions = cf.wrap({
     lotMultiple: null,
     overIssueRate: 0,
     fqcRequired: 0,
+    oqcRequired: 0,
     backflush: 0,
     backflushWarehouseId: null,
     planner: '',
@@ -839,6 +846,7 @@ const drawerOptions = cf.wrap({
         lotMultiple: num(p.lotMultiple),
         overIssueRate: Number(p.overIssueRate),
         fqcRequired: p.fqcRequired || 0,
+        oqcRequired: p.oqcRequired || 0,
         backflush: p.backflush || 0,
         backflushWarehouseId: p.backflushWarehouseId,
         planner: p.planner || '',
@@ -891,6 +899,7 @@ const drawerOptions = cf.wrap({
           lotMultiple: f.lotMultiple || null,
           overIssueRate: f.overIssueRate ?? 0,
           fqcRequired: f.fqcRequired || 0,
+          oqcRequired: f.oqcRequired || 0,
           // 启用序列号、改为虚拟件后不能倒冲
           ...(f.backflush === 1 && f.serialEnabled !== 1 && f.supplyType !== SupplyType.PHANTOM
             ? { backflush: 1, backflushWarehouseId: f.backflushWarehouseId }

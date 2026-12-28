@@ -38,6 +38,7 @@ import java.util.Set;
  * <ul>
  *     <li>来料：需要来料检验的物料采购入库（冻结待检）后，按物料 + 批次各一张</li>
  *     <li>首件：需要首件检验的工序第一次报工后</li>
+ *     <li>出货：设置了「出货需检验」的物料，发货通知确认拣货后按物料 + 批次各一张（{@link MesShipmentInspection}）</li>
  *     <li>成品：设置了「完工需成品检验」的产品，末道工序报工合格后，同一工单还没有开始检验的合并为一张</li>
  * </ul>
  * 手工新建了同一来源的检验单时替代相应的待检任务；工单完工、关闭后删除未检的任务
@@ -115,6 +116,12 @@ public class MesInspectionTaskService {
             if (pending != null) {
                 changeQty(pending, pending.getInspectQty().subtract(i.getInspectQty()));
             }
+        } else if (i.getType() == QcType.OQC && i.getSourceNo() != null) {
+            inspectionMapper.selectList(Wrappers.<MesInspection>lambdaQuery()
+                            .eq(MesInspection::getStatus, InspectionStatus.PENDING).eq(MesInspection::getType, QcType.OQC)
+                            .eq(MesInspection::getSourceNo, i.getSourceNo()).eq(MesInspection::getMaterialId, i.getMaterialId())
+                            .eq(i.getBatchNo() != null, MesInspection::getBatchNo, i.getBatchNo()))
+                    .stream().findFirst().ifPresent(p -> changeQty(p, p.getInspectQty().subtract(i.getInspectQty())));
         } else if (i.getType() == QcType.IQC && i.getSourceNo() != null || i.getType() == QcType.FAI) {
             inspectionMapper.delete(Wrappers.<MesInspection>lambdaQuery()
                     .eq(MesInspection::getStatus, InspectionStatus.PENDING)
@@ -134,6 +141,13 @@ public class MesInspectionTaskService {
     @EventListener
     public void onWorkOrderCompleted(WorkOrderCompletedEvent e) {
         deletePending(e.woId());
+    }
+
+    /** 出货检验任务，来源为发货通知 */
+    void createForDelivery(String deliveryNo, Long materialId, String batchNo, BigDecimal qty) {
+        MesInspection task = newTask(QcType.OQC, deliveryNo, materialId, qty);
+        task.setBatchNo(batchNo);
+        inspectionMapper.insert(task);
     }
 
     /** 工序委外收回检验：过程检验任务，检验结果由 {@link MesInspectionService} 确认时处理委外的待检数量 */

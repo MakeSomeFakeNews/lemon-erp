@@ -1,5 +1,9 @@
 package com.lemon.erp.modules.scm.service;
 
+import com.lemon.erp.modules.scm.model.DeliveryStatus;
+import com.lemon.erp.modules.scm.mapper.ScmDeliveryMapper;
+import com.lemon.erp.modules.scm.entity.ScmDelivery;
+import com.lemon.erp.modules.wms.model.HoldLine;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.modules.scm.dto.OpenReceipt;
@@ -40,6 +44,7 @@ public class ScmQueryService {
     private final ScmTradeDocItemMapper tradeDocItemMapper;
     private final ScmSupplierPriceTierMapper tierMapper;
     private final ScmPurchaseContractMapper contractMapper;
+    private final ScmDeliveryMapper deliveryMapper;
 
     /** 采购在途：未结束采购订单的未入库数量，按物料 */
     public Map<Long, BigDecimal> openPurchaseQty(Collection<Long> materialIds) {
@@ -124,6 +129,14 @@ public class ScmQueryService {
     /** 采购入库单中某物料的入库数量（来料检验校验送检数量），单据或物料不存在时为 0 */
     public BigDecimal purchaseInQty(String docNo, Long materialId) {
         return Decimals.nz(tradeDocItemMapper.sumQtyByDocNo(docNo, TradeKind.PURCHASE_IN, materialId));
+    }
+
+    /** 已拣货、还没有出库的发货通知的拣货明细（出货检验），单据不存在或不是已拣货时为空 */
+    public List<HoldLine> pickedLines(String deliveryNo) {
+        ScmDelivery d = deliveryMapper.selectOne(Wrappers.<ScmDelivery>lambdaQuery()
+                .eq(ScmDelivery::getDeliveryNo, deliveryNo).eq(ScmDelivery::getStatus, DeliveryStatus.PICKED));
+        return d == null ? List.of() : deliveryMapper.selectPicks(d.getId()).stream()
+                .map(p -> new HoldLine(d.getWarehouseId(), p.getLocationId(), p.getMaterialId(), p.getBatchNo(), p.getQty())).toList();
     }
 
     private Map<Long, BigDecimal> openQty(OrderKind kind, Collection<Long> materialIds) {

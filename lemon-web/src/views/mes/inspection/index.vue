@@ -69,7 +69,7 @@
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="6">
-            <a-form-item :label="form.type === QcType.IQC ? $t('mes.inspection.receiptNo') : $t('mes.inspection.woNo')" name="sourceNo" :extra="sourceExtra">
+            <a-form-item :label="form.type === QcType.IQC ? $t('mes.inspection.receiptNo') : form.type === QcType.OQC ? $t('mes.inspection.deliveryNo') : $t('mes.inspection.woNo')" name="sourceNo" :extra="sourceExtra">
               <a-input v-model:value="form.sourceNo" :maxlength="32" :placeholder="form.type === QcType.FAI ? '' : $t('mes.woDocForm.optional')" @blur="loadOps" />
             </a-form-item>
           </a-col>
@@ -142,7 +142,7 @@
           <div class="judge">
             {{ $t('mes.inspection.defectTotal') }} <b>{{ planDefects }}</b>{{ $t('mes.inspection.judgeLabel') }}
             <a-tag :color="planResult === QcResult.FAIL ? 'red' : 'green'">{{ planResult === QcResult.FAIL ? $t('mes.inspection.fail') : $t('mes.inspection.pass') }}</a-tag>
-            <span v-if="planResult === QcResult.FAIL" class="sub-text">{{ form.type === QcType.IQC ? $t('mes.inspection.failTipIqc') : $t('mes.inspection.failTip') }}</span>
+            <span v-if="planResult === QcResult.FAIL" class="sub-text">{{ [QcType.IQC, QcType.OQC].includes(form.type) ? $t('mes.inspection.failTipIqc') : $t('mes.inspection.failTip') }}</span>
           </div>
         </template>
 
@@ -387,7 +387,7 @@ const defectOptions = (row) =>
   toOptions(dict.mes_defect_type).map((o) => ({ ...o, disabled: form.value.defects.some((d) => d !== row && d.defectType === o.value) }))
 
 const sourceExtra = computed(() =>
-  form.value.type === QcType.IQC ? t('mes.inspection.extraIqc') : form.value.type === QcType.FAI ? t('mes.inspection.extraFai') : t('mes.inspection.extraWo')
+  form.value.type === QcType.IQC ? t('mes.inspection.extraIqc') : form.value.type === QcType.OQC ? t('mes.inspection.extraOqc') : form.value.type === QcType.FAI ? t('mes.inspection.extraFai') : t('mes.inspection.extraWo')
 )
 
 // 首件检验：按工单号加载工序

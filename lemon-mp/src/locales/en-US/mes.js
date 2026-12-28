@@ -109,6 +109,8 @@ export default {
     confirmed: 'Confirmed',
     type: 'Inspection type',
     receiptNo: 'Purchase receipt no.',
+    deliveryNo: 'Delivery Notice No.',
+    deliveryNoPh: 'Scan or enter delivery notice no.',
     receiptNoPh: 'Scan or enter receipt no. (optional)',
     woNoPh: 'Scan or enter work order no.',
     woNoOptional: 'Scan or enter work order no. (optional)',

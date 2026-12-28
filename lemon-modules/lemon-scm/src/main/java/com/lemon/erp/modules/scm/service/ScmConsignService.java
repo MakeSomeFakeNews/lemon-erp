@@ -82,7 +82,7 @@ public class ScmConsignService {
         Long orderId = orderService.createDraft(OrderKind.SALES, new OrderRequest(customer.getId(), req.bizDate(), req.bizDate(), w.getId(),
                 "寄售结算 " + w.getName() + (req.remark() == null ? "" : " " + req.remark()), lines), OrderSource.CONSIGN); // i18n-ignore
         orderService.approveDirect(orderId);
-        Long docId = tradeDocService.create(TradeKind.SALES_OUT, new TradeDocRequest(orderId, w.getId(), req.bizDate(), "寄售结算", // i18n-ignore
+        Long docId = tradeDocService.createChecked(TradeKind.SALES_OUT, new TradeDocRequest(orderId, w.getId(), req.bizDate(), "寄售结算", // i18n-ignore
                 null, tradeItems(orderId, req)));
         return Map.of("orderId", orderId, "tradeDocId", docId);
     }

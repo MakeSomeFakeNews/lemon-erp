@@ -1,5 +1,8 @@
 package com.lemon.erp.modules.scm.service;
 
+import java.util.Objects;
+import org.springframework.beans.factory.ObjectProvider;
+import com.lemon.erp.framework.quality.ShipmentInspection;
 import com.lemon.erp.framework.finance.BaseCurrencyProvider;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -94,6 +97,7 @@ public class ScmTradeDocService {
     private final DocNoService docNoService;
     private final ApplicationEventPublisher eventPublisher;
     private final StockHoldService holdService;
+    private final ObjectProvider<ShipmentInspection> inspections;
     private final ScmReservationService reservationService;
     private final ScmStockCosts stockCosts;
     private final DirectGifts directGifts;
@@ -140,6 +144,12 @@ public class ScmTradeDocService {
         return post(kind, req, null);
     }
 
+    /** 出入库并生成单据，不校验出货检验：发货通知出库（出库前已按批次校验）、寄售结算（货物已在客户处） */
+    @Transactional
+    Long createChecked(TradeKind kind, TradeDocRequest req) {
+        return create(kind, req, orderService.getAccessible(kind.getOrderKind(), req.orderId()), null);
+    }
+
     /**
      * 审核草稿时沿用草稿的单据号、制单人和制单部门（审核人为当前用户）
      */
@@ -152,10 +162,22 @@ public class ScmTradeDocService {
      * @param origin 草稿审核时为草稿的单据号、制单人、部门，直接保存时为 null
      */
     Long post(TradeKind kind, TradeDocRequest req, Origin origin) {
+        if (kind == TradeKind.SALES_OUT) {
+            inspections.ifAvailable(i -> i.checkDirect(materialIds(req)));
+        }
         if (req.direct()) {
             return createDirect(kind, req, origin);
         }
         return create(kind, req, orderService.getAccessible(kind.getOrderKind(), req.orderId()), origin);
+    }
+
+    private Set<Long> materialIds(TradeDocRequest req) {
+        Set<Long> ids = req.items().stream().map(TradeDocItemRequest::materialId).filter(Objects::nonNull).collect(Collectors.toSet());
+        List<Long> orderItemIds = req.items().stream().map(TradeDocItemRequest::orderItemId).filter(Objects::nonNull).distinct().toList();
+        if (!orderItemIds.isEmpty()) {
+            orderItemMapper.selectByIds(orderItemIds).forEach(i -> ids.add(i.getMaterialId()));
+        }
+        return ids;
     }
 
     /**

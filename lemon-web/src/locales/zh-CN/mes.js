@@ -386,6 +386,8 @@ export default {
     resultRequired: '请选择检验结论',
     inspectDateRequired: '请选择检验日期',
     extraIqc: '自动带出供应商，不合格时冻结库存',
+    extraOqc: '物料拣货后检验，不合格时冻结拣出的库存',
+    deliveryNo: '发货通知单号',
     extraFai: '工序要求首件检验时，合格前只能报工 1 件',
     extraWo: '关联工单',
     opFai: '{seq} {name}（要求首件）',

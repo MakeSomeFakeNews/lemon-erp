@@ -2772,6 +2772,7 @@ CREATE TABLE mes_material_plan (
     over_issue_rate DECIMAL(5, 2)  NOT NULL DEFAULT 0 COMMENT '允许超领比例（%），超出部分须走补料申请',
     planner         VARCHAR(64)             DEFAULT NULL COMMENT '计划员',
     fqc_required    TINYINT        NOT NULL DEFAULT 0 COMMENT '完工需成品检验 1是：完工入库累计不超过已确认的成品检验合格数',
+    oqc_required    TINYINT        NOT NULL DEFAULT 0 COMMENT '出货需检验 1是：发货通知拣货后生成出货检验任务，合格才能出库',
     backflush TINYINT NOT NULL DEFAULT 0 COMMENT '1 倒冲：作为工单用料时不需要领料，完工入库时从倒冲仓库自动扣减',
     backflush_warehouse_id BIGINT DEFAULT NULL COMMENT '倒冲仓库（线边仓）',
     create_time     DATETIME                DEFAULT NULL COMMENT '创建时间',
@@ -2835,7 +2836,7 @@ CREATE TABLE mes_inspection (
     id            BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
     tenant_id     BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
     insp_no       VARCHAR(32)    NOT NULL COMMENT '检验单号',
-    type          VARCHAR(16)    NOT NULL COMMENT '检验类型(字典 mes_qc_type) IQC来料 IPQC过程 FQC成品 FAI首件',
+    type          VARCHAR(16)    NOT NULL COMMENT '检验类型(字典 mes_qc_type) IQC来料 IPQC过程 FQC成品 FAI首件 OQC出货',
     source_no     VARCHAR(32)             DEFAULT NULL COMMENT '来源单号：采购入库单 / 生产工单',
     supplier_id   BIGINT                  DEFAULT NULL COMMENT '供应商（来料检验）',
     wo_id         BIGINT                  DEFAULT NULL COMMENT '生产工单（过程、成品、首件检验）',
@@ -3472,7 +3473,7 @@ CREATE TABLE qms_inspection_plan (
     id                BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
     tenant_id         BIGINT         NOT NULL DEFAULT 1 COMMENT '租户ID',
     name              VARCHAR(64)    NOT NULL COMMENT '方案名称',
-    insp_type         VARCHAR(16)    NOT NULL COMMENT '检验类型(字典 mes_qc_type) IQC来料 IPQC过程 FQC成品 FAI首件',
+    insp_type         VARCHAR(16)    NOT NULL COMMENT '检验类型(字典 mes_qc_type) IQC来料 IPQC过程 FQC成品 FAI首件 OQC出货',
     material_id       BIGINT                  DEFAULT NULL COMMENT '适用物料（与物料分类二选一，物料优先）',
     material_category VARCHAR(32)             DEFAULT NULL COMMENT '适用物料分类编码(wms_material_category.code，含下级分类)',
     sampling_mode     VARCHAR(16)    NOT NULL COMMENT '抽样方式 FULL全检 FIXED固定数量 AQL按GB/T 2828.1',
@@ -8694,3 +8695,6 @@ INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, s
 (483, 922, '我的任务', 'C', 'my-task', 'mes/dispatch/mine', 'mes:dispatch:mine', 'CarryOutOutlined', 7, 1, 1, NOW(), NOW());
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES
 (2, 483), (3, 482), (7, 482), (7, 4820), (8, 482), (8, 4820), (8, 483);
+-- 出货检验
+INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, builtin, create_time, update_time) VALUES
+('mes_qc_type', '出货检验', 'OQC', 'geekblue', 5, 1, 1, NOW(), NOW());

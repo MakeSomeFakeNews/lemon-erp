@@ -4,6 +4,7 @@
       <view v-if="saved" class="ie__no">
         <text>{{ saved.inspNo }}</text>
         <l-tag v-if="readonly && saved.status === InspectionStatus.CONFIRMED" :text="dictText(dict.mes_qc_result, saved.result)" :color="dictColor(dict.mes_qc_result, saved.result)" />
+        <l-tag v-else-if="saved.status === InspectionStatus.PENDING" :text="t('mes.inspection.pending')" color="blue" />
         <l-tag v-else :text="t('mes.inspection.draft')" color="orange" />
       </view>
       <l-field :label="t('mes.inspection.type')" required>
@@ -12,7 +13,7 @@
         </picker>
         <view v-else class="l-input">{{ dictText(dict.mes_qc_type, form.type) }}</view>
       </l-field>
-      <l-field :label="form.type === QcType.IQC ? t('mes.inspection.receiptNo') : t('mes.common.woNo')" :required="form.type === QcType.FAI">
+      <l-field :label="form.type === QcType.IQC ? t('mes.inspection.receiptNo') : form.type === QcType.OQC ? t('mes.inspection.deliveryNo') : t('mes.common.woNo')" :required="form.type === QcType.FAI">
         <view class="ie__row">
           <input
             v-model="form.sourceNo"
@@ -92,7 +93,7 @@
         <text>{{ t('mes.inspection.judge') }}</text>
         <l-tag :text="planResult === QcResult.FAIL ? t('mes.inspection.fail') : t('mes.inspection.pass')" :color="planResult === QcResult.FAIL ? 'red' : 'green'" />
       </view>
-      <view v-if="planResult === QcResult.FAIL && !readonly" class="ie__tip">{{ form.type === QcType.IQC ? t('mes.inspection.failTipIqc') : t('mes.inspection.failTip') }}</view>
+      <view v-if="planResult === QcResult.FAIL && !readonly" class="ie__tip">{{ [QcType.IQC, QcType.OQC].includes(form.type) ? t('mes.inspection.failTipIqc') : t('mes.inspection.failTip') }}</view>
     </template>
 
     <!-- 没有方案：手工判定 -->
@@ -192,7 +193,7 @@ function addDefect(e) {
   form.defects.push({ defectType: defectTypes.value[e.detail.value].value, qty: '' })
 }
 const sourcePh = computed(() =>
-  form.type === QcType.IQC ? t('mes.inspection.receiptNoPh') : form.type === QcType.FAI ? t('mes.inspection.woNoPh') : t('mes.inspection.woNoOptional')
+  form.type === QcType.IQC ? t('mes.inspection.receiptNoPh') : form.type === QcType.OQC ? t('mes.inspection.deliveryNoPh') : form.type === QcType.FAI ? t('mes.inspection.woNoPh') : t('mes.inspection.woNoOptional')
 )
 const opLabel = computed(() => ops.value.find((o) => o.value === form.woOpId)?.label || '')
 /** 已确认的检验单显示保存的方案；草稿按当前条件匹配 */
@@ -272,7 +273,7 @@ async function scanSource() {
 let lastWo = ''
 async function loadWo() {
   const no = form.sourceNo.trim()
-  if (readonly.value || form.type === QcType.IQC || !no || no === lastWo) return
+  if (readonly.value || [QcType.IQC, QcType.OQC].includes(form.type) || !no || no === lastWo) return
   lastWo = no
   const wo = await findWorkOrder(pageWorkOrder, no).catch(() => null)
   if (!wo) {

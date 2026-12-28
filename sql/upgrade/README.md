@@ -67,6 +67,7 @@
 | `20261227_mrp_bucket.sql` | MRP 分时段计算：`mes_mrp_run.bucket`（已有运算为合并计算），`mes_mrp_result` 增加晚于需求到货、需要催交的在途（`late_qty`、`late_date`、`late_docs`） |
 | `20261227_wo_backflush.sql` | 倒冲领料：`mes_material_plan` 增加 `backflush`、`backflush_warehouse_id`（已有物料不倒冲），`mes_wo_doc.backflush_doc_id` 记录自动领料来源的完工入库单 |
 | `20261227_mes_dispatch.sql` | 派工：新表 `mes_dispatch`，`mes_report.dispatch_id` 关联派工（已有报工为空）；菜单「生产制造 → 车间执行 → 派工」（482，`mes:dispatch:list / edit`）、「我的任务」（483，`mes:dispatch:mine`），授权给能查看生产工单的内置角色，工人使用的自定义角色须勾选「我的任务」 |
+| `20261227_qms_oqc.sql` | 出货检验：`mes_material_plan.oqc_required`（已有物料不需要），检验类型字典增加「出货检验」（OQC） |
 
 之后的变更按 `YYYYMMDD_名称.sql`（变更当天的日期）新增，并在上表中登记。
 

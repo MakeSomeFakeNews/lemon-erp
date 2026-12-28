@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.mes.service;
 
+import com.lemon.erp.modules.wms.model.HoldLine;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
@@ -58,7 +59,7 @@ import java.util.stream.Collectors;
 
 /**
  * 质量检验：来料检验（IQC）填采购入库单号自动带出供应商，过程 / 成品 / 首件检验（IPQC / FQC / FAI）填工单号关联工单，
- * 首件检验还要选择工单工序。
+ * 首件检验还要选择工单工序；出货检验（OQC）填发货通知单号，不合格时冻结拣出的库存。
  * <ul>
  *     <li>有检验方案时按方案计算抽样数量与 Ac / Re，逐项记录结果：关键项目不合格或不合格数超过 Ac 判为不合格</li>
  *     <li>没有方案时手工填写抽检数量、不良数量和结论</li>
@@ -212,6 +213,9 @@ public class MesInspectionService {
                         "/qms/ncr"));
             }
         }
+        if (!pass && i.getType() == QcType.OQC && i.getSourceNo() != null) {
+            holdService.holdRejected(i.getSourceNo(), i.getInspNo(), pickedLines(i.getSourceNo(), i.getMaterialId(), i.getBatchNo()), i.getInspectQty());
+        }
         if (!pass) {
             ncrService.createFromInspection(i);
         } else if (i.getOutsourceLogId() != null) {
@@ -267,6 +271,8 @@ public class MesInspectionService {
         if (sourceNo != null) {
             if (req.type() == QcType.IQC) {
                 fillIqcSource(i, sourceNo, req);
+            } else if (req.type() == QcType.OQC) {
+                checkOqcSource(sourceNo, req);
             } else {
                 fillWoSource(i, sourceNo, req);
             }
@@ -335,6 +341,22 @@ public class MesInspectionService {
             throw new BizException("mes.error.lotQuantityCannotExceedReceivedQuantity", received.stripTrailingZeros().toPlainString());
         }
         i.setSupplierId(supplierId);
+    }
+
+    /** 出货检验：发货通知已拣货，送检数量不超过该物料（批次）的拣货数量 */
+    private void checkOqcSource(String deliveryNo, InspectionRequest req) {
+        BigDecimal picked = Decimals.sum(pickedLines(deliveryNo, req.materialId(), req.batchNo()), HoldLine::qty);
+        if (picked.signum() == 0) {
+            throw new BizException("mes.error.deliveryNotPicked", deliveryNo);
+        }
+        if (req.inspectQty().compareTo(picked) > 0) {
+            throw new BizException("mes.error.lotQuantityExceedsPicked", picked.stripTrailingZeros().toPlainString());
+        }
+    }
+
+    private List<HoldLine> pickedLines(String deliveryNo, Long materialId, String batchNo) {
+        return scmQueryService.pickedLines(deliveryNo).stream().filter(l -> l.materialId().equals(materialId))
+                .filter(l -> !StringUtils.hasText(batchNo) || batchNo.trim().equals(l.batchNo())).toList();
     }
 
     private void fillWoSource(MesInspection i, String sourceNo, InspectionRequest req) {

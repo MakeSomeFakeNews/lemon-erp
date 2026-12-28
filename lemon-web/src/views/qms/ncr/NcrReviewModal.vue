@@ -65,9 +65,11 @@ const total = computed(() => round4(lines.value.reduce((s, l) => s + Number(l.qt
 
 /** 来料（有供应商、无工单）不能返工；非来料不能退货 */
 const incoming = computed(() => !!ncr.value?.supplierId && !!ncr.value?.sourceNo && !ncr.value?.woId)
+/** 出货检验不合格：拣出的库存已冻结，可以返工 */
+const shipped = computed(() => ncr.value?.inspType === QcType.OQC)
 /** 工序委外收回检验不合格：退货为退回加工商重做，不能返工 */
 const outsourced = computed(() => !!ncr.value?.outsourceLogId)
-const unavailable = (d) => (d === Disposition.REWORK && (!ncr.value?.woId || outsourced.value)) || (d === Disposition.RETURN && !incoming.value && !outsourced.value)
+const unavailable = (d) => (d === Disposition.REWORK && ((!ncr.value?.woId && !shipped.value) || outsourced.value)) || (d === Disposition.RETURN && !incoming.value && !outsourced.value)
 const availableCount = computed(() => dict.qms_disposition.filter((o) => !unavailable(o.value)).length)
 const optionsOf = (line) =>
   toOptions(dict.qms_disposition).map((o) => ({ ...o, disabled: unavailable(o.value) || lines.value.some((l) => l !== line && l.disposition === o.value) }))
@@ -91,8 +93,8 @@ function tipOf(line) {
   if (!line.disposition) return ''
   if (outsourced.value && OUTSOURCE_TIPS[line.disposition]) return t(OUTSOURCE_TIPS[line.disposition])
   if (line.disposition === Disposition.REWORK) return t(line.reworkInPlace ? 'qms.ncr.tips.REWORK_IN_PLACE' : 'qms.ncr.tips.REWORK')
-  if (line.disposition === Disposition.SCRAP && !incoming.value) return t('qms.ncr.tips.SCRAP_PRODUCT')
-  if (line.disposition === Disposition.CONCESSION && !incoming.value) return t('qms.ncr.tips.CONCESSION_PRODUCT')
+  if (line.disposition === Disposition.SCRAP && !incoming.value && !shipped.value) return t('qms.ncr.tips.SCRAP_PRODUCT')
+  if (line.disposition === Disposition.CONCESSION && !incoming.value && !shipped.value) return t('qms.ncr.tips.CONCESSION_PRODUCT')
   return t(TIPS[line.disposition])
 }
 

@@ -104,6 +104,7 @@ public class MesMaterialService {
         plan.setOverIssueRate(Decimals.nz(req.overIssueRate()));
         plan.setPlanner(req.planner() == null || req.planner().isBlank() ? null : req.planner().trim());
         plan.setFqcRequired(Integer.valueOf(1).equals(req.fqcRequired()) ? 1 : 0);
+        plan.setOqcRequired(Integer.valueOf(1).equals(req.oqcRequired()) ? 1 : 0);
         boolean backflush = Integer.valueOf(1).equals(req.backflush());
         if (backflush) {
             checkBackflush(material, type, req.backflushWarehouseId());
@@ -123,6 +124,7 @@ public class MesMaterialService {
                     .set(MesMaterialPlan::getOverIssueRate, plan.getOverIssueRate())
                     .set(MesMaterialPlan::getPlanner, plan.getPlanner())
                     .set(MesMaterialPlan::getFqcRequired, plan.getFqcRequired())
+                    .set(MesMaterialPlan::getOqcRequired, plan.getOqcRequired())
                     .set(MesMaterialPlan::getBackflush, plan.getBackflush())
                     .set(MesMaterialPlan::getBackflushWarehouseId, plan.getBackflushWarehouseId())
                     .set(MesMaterialPlan::getUpdateTime, LocalDateTime.now())

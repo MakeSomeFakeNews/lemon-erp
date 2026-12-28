@@ -50,6 +50,24 @@
           :message="$t('scm.delivery.pendingTip')"
         />
 
+        <div v-if="!editing && detail.inspections?.length" class="doc-desc">
+          <a-alert v-if="detail.status === DeliveryStatus.PICKED && !inspected" type="warning" show-icon class="oqc-tip" :message="$t('scm.delivery.oqcTip')" />
+          <a-table row-key="inspectionId" size="small" :columns="oqcColumns" :data-source="detail.inspections" :pagination="false">
+            <template #bodyCell="{ column, record }">
+              <template v-if="column.key === 'inspNo'">
+                <a v-if="can('mes:qc:list')" @click="router.push({ path: '/qms/inspection', query: { keyword: record.inspNo } })">{{ record.inspNo }}</a>
+                <template v-else>{{ record.inspNo }}</template>
+              </template>
+              <template v-else-if="column.key === 'material'">{{ materialText(record.materialId) }}</template>
+              <template v-else-if="column.key === 'qty'">{{ formatQty(record.qty) }}</template>
+              <template v-else-if="column.key === 'result'">
+                <DictTag v-if="record.status === InspectionStatus.CONFIRMED" type="mes_qc_result" :value="record.result" />
+                <a-tag v-else color="processing" :bordered="false">{{ $t('scm.delivery.oqcPending') }}</a-tag>
+              </template>
+            </template>
+          </a-table>
+        </div>
+
         <div v-for="item in detail.items" :key="item.id" class="pick-block">
           <div class="pick-head">
             <div>
@@ -193,7 +211,8 @@ import { qty4 } from './scm'
 import { printDocs } from '@/utils/print'
 import { useI18n } from 'vue-i18n'
 
-import { DeliveryStatus } from '@/constants/enums'
+import { useDict } from '@/composables/useDict'
+import { DeliveryStatus, InspectionStatus, QcResult } from '@/constants/enums'
 /** 发货通知详情：拣货建议、确认拣货、出库、取消、打印拣货单。触发 changed */
 const props = defineProps({
   open: Boolean,
@@ -220,6 +239,21 @@ const editColumns = [
 ]
 
 const detail = ref()
+useDict('mes_qc_result')
+// ---------------------------------------------------------------- 出货检验
+const oqcColumns = [
+  { title: t('scm.delivery.oqcNo'), key: 'inspNo', width: 160 },
+  { title: t('scm.delivery.oqcMaterial'), key: 'material' },
+  { title: t('scm.delivery.batch'), dataIndex: 'batchNo', width: 140 },
+  { title: t('common.field.quantity'), key: 'qty', width: 110, align: 'right' },
+  { title: t('scm.delivery.oqcResult'), key: 'result', width: 110 }
+]
+/** 全部检验已确认且没有不合格（让步放行等情况以出库时后端校验为准） */
+const inspected = computed(() => (detail.value?.inspections || []).every((i) => i.status === InspectionStatus.CONFIRMED && i.result !== QcResult.FAIL))
+const materialText = (id) => {
+  const item = detail.value.items.find((i) => i.materialId === id)
+  return item ? `${item.materialCode} ${item.materialName}` : ''
+}
 const loading = ref(false)
 const editing = ref(false)
 /** 当前显示的拣货行：查看时为已保存的拣货，编辑时为可修改的副本 */
@@ -463,6 +497,9 @@ defineExpose({ reload: load })
 </script>
 
 <style scoped>
+.oqc-tip {
+  margin-bottom: 8px;
+}
 .doc-desc {
   margin-bottom: 16px;
 }
