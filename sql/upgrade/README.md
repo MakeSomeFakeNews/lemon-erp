@@ -74,7 +74,8 @@
 | `20261227_mes_report_inspection.sql` | 报工与成品检验单按数量对应（新表 `mes_report_inspection`），撤销报工只影响实际检验过的数量。已有报工没有对应关系；执行过早期开发版 `20261227_mes_report_fqc.sql` 的库，把 `mes_report.fqc_inspection_id` 换算后删除。在 `20261227_mes_report_fqc.sql` 之后执行 |
 | `20261227_mes_fqc_return.sql` | 报工与检验单的数量对应增加“重复送检、没有对应产品”（`mes_report_inspection.report_id` 可空）；完工入库单记录之后退料已冲减的材料成本（`mes_wo_doc.returned_cost`，已有冲减回填到退料前最近的一张完工入库单），连续退料不再重复冲减。在 `20261227_mes_report_inspection.sql` 之后执行 |
 | `20261228_mes_oqc_unfrozen.sql` | 出货检验不合格、但没有冻结的数量（`mes_inspection.unfrozen_qty`，已有检验单为 0），在检验单中提示核对库存并重新拣货。在 `20261227_mes_report_fqc.sql` 之后执行。[PostgreSQL 脚本](postgresql/20261228_mes_oqc_unfrozen.sql) |
-| `20261228_mes_oqc_lot.sql` | 出货检验的实物台账（新表 `mes_oqc_lot`）：按库位记录拣出的产品由哪张检验单放行、在哪张处理单中待处置；检验单记录录入时的拣货库位（`mes_inspection.pick_location_ids`）。仍在处置的不合格品按冻结库存补记；执行过早期开发版 `20261228_mes_oqc_recheck.sql` 的库删除 `mes_oqc_recheck`，已拣货、还没有出库的发货通知原来检验合格的须重新检验。在其他 `20261227_*`、`20261228_*` 脚本之后执行。[PostgreSQL 脚本](postgresql/20261228_mes_oqc_lot.sql) |
+| `20261228_mes_oqc_lot.sql` | 出货检验的实物台账（新表 `mes_oqc_lot`）：按库位记录拣出的产品由哪张检验单放行、在哪张处理单中待处置。仍在处置的不合格品按冻结库存补记；执行过早期开发版 `20261228_mes_oqc_recheck.sql` 的库删除 `mes_oqc_recheck`，已拣货、还没有出库的发货通知原来检验合格的须重新检验。在 `20261228_mes_oqc_unfrozen.sql` 之后执行。[PostgreSQL 脚本](postgresql/20261228_mes_oqc_lot.sql) |
+| `20261228_mes_oqc_snapshot.sql` | 检验单记录录入时该批次各库位的拣货数量（`mes_inspection.pick_snapshot`），确认前重新拣货的检验单失效。已有的出货检验草稿没有记录，须重新保存后再确认；执行过早期开发版 `20261228_mes_oqc_lot.sql` 的库删除 `pick_location_ids`。在 `20261228_mes_oqc_lot.sql` 之后执行。[PostgreSQL 脚本](postgresql/20261228_mes_oqc_snapshot.sql) |
 
 之后的变更按 `YYYYMMDD_名称.sql`（变更当天的日期）新增，并在上表中登记。
 

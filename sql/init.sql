@@ -2903,7 +2903,7 @@ CREATE TABLE mes_inspection (
     reject_qty    INT                     DEFAULT NULL COMMENT '拒收不良数 Re',
     material_id   BIGINT         NOT NULL COMMENT '物料',
     batch_no      VARCHAR(64)             DEFAULT NULL COMMENT '批次号',
-    pick_location_ids VARCHAR(2000)       DEFAULT NULL COMMENT '出货检验录入时该批次的拣货库位，逗号分隔',
+    pick_snapshot TEXT                    DEFAULT NULL COMMENT '出货检验录入时该批次各库位的拣货数量（库位:数量，逗号分隔），与现在的拣货不一致时检验单失效',
     inspect_qty   DECIMAL(18, 4) NOT NULL COMMENT '送检数量',
     revoked_qty   DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '成品检验对应的报工已撤销的数量，不再用于完工入库',
     unfrozen_qty  DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '出货检验不合格、但没有冻结的数量（库存已被占用，或已不在拣货中）',

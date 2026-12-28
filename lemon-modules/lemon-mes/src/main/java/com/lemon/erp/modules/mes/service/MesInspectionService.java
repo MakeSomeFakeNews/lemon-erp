@@ -169,7 +169,7 @@ public class MesInspectionService {
                 .set(MesInspection::getRejectQty, inspection.getRejectQty())
                 .set(MesInspection::getMaterialId, inspection.getMaterialId())
                 .set(MesInspection::getBatchNo, inspection.getBatchNo())
-                .set(MesInspection::getPickLocationIds, inspection.getPickLocationIds())
+                .set(MesInspection::getPickSnapshot, inspection.getPickSnapshot())
                 .set(MesInspection::getInspectQty, inspection.getInspectQty())
                 .set(MesInspection::getSampleQty, inspection.getSampleQty())
                 .set(MesInspection::getDefectQty, inspection.getDefectQty())
@@ -186,7 +186,12 @@ public class MesInspectionService {
                 itemMapper::insertBatch);
         DetailLines.replace(defectMapper, QmsInspectionDefect::getInspectionId, id, p.defects(), QmsInspectionDefect::setInspectionId,
                 defectMapper::insertBatch);
-        fqcService.onUpdated(old, get(id));
+        MesInspection now = get(id);
+        fqcService.onUpdated(old, now);
+        if (!pending && now.getType() == QcType.OQC && !Objects.equals(old.getPickSnapshot(), now.getPickSnapshot())) {
+            // 重新拣货后重新录入：替代重新生成的检验任务
+            taskService.replacedBy(now);
+        }
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)

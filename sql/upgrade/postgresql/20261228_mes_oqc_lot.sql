@@ -1,4 +1,4 @@
--- 出货检验的实物台账（新表 mes_oqc_lot），检验单记录录入时的拣货库位（mes_inspection.pick_location_ids）。
+-- 出货检验的实物台账（新表 mes_oqc_lot）。
 -- 仍在处置的不合格品按冻结库存补记台账；执行过早期开发版 20261228_mes_oqc_recheck.sql 的库删除 mes_oqc_recheck。可重复执行
 
 CREATE TABLE IF NOT EXISTS mes_oqc_lot (
@@ -30,9 +30,6 @@ COMMENT ON COLUMN mes_oqc_lot.qty IS '数量';
 COMMENT ON COLUMN mes_oqc_lot.create_time IS '创建时间';
 COMMENT ON COLUMN mes_oqc_lot.update_time IS '更新时间';
 COMMENT ON TABLE mes_oqc_lot IS '出货检验的实物台账';
-
-ALTER TABLE mes_inspection ADD COLUMN IF NOT EXISTS pick_location_ids VARCHAR(2000) DEFAULT NULL;
-COMMENT ON COLUMN mes_inspection.pick_location_ids IS '出货检验录入时该批次的拣货库位，逗号分隔';
 
 INSERT INTO mes_oqc_lot (tenant_id, delivery_no, warehouse_id, location_id, material_id, batch_no, ncr_inspection_id, qty, create_time, update_time)
 SELECT h.tenant_id, h.source_no, h.warehouse_id, h.location_id, h.material_id, h.batch_no, i.id, SUM(h.qty), NOW(), NOW()

@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,15 +39,13 @@ import java.util.stream.Collectors;
  *     <li>处置：只影响该处理单冻结的产品，让步接收、挑选合格的改为放行，报废、返工的移出台账</li>
  *     <li>出库：每个库位放行的数量不超过该库位的拣货数量，移出拣货的库位不能抵用</li>
  * </ul>
- * 检验单只填写批次，对应的库位取录入时的拣货库位（{@link MesInspection#getPickLocationIds()}），之后换了库位的不影响新的库位。
+ * 检验单只填写批次，录入时记录各库位的拣货数量（{@link MesInspection#getPickSnapshot()}）。确认前重新拣货、库位或数量变化的，检验单失效：
+ * 合格的须重新录入；不合格的只登记，原库位已经放行的失效，不冻结现在拣出的产品。
  * 各方法须在事务中、锁定发货通知（{@link #lock}）之后调用，与拣货、出库、取消依次处理
  */
 @Service
 @RequiredArgsConstructor
 class OqcCoverageService {
-
-    /** 检验单记录的库位最大长度，超过的不记录，按确认时的拣货库位 */
-    private static final int MAX_LOCATIONS_LENGTH = 2000;
 
     private final MesInspectionMapper inspectionMapper;
     private final MesOqcLotMapper lotMapper;
@@ -104,17 +103,21 @@ class OqcCoverageService {
         return batches.get(0);
     }
 
-    /** 录入检验单：校验数量，记录对应的拣货库位 */
+    /** 录入检验单：校验数量，记录各库位的拣货数量 */
     void prepare(MesInspection i, String deliveryNo, Key key, BigDecimal qty, QcResult result) {
         Map<Slot, BigDecimal> picked = picked(deliveryNo, key);
         check(deliveryNo, picked, new Lots(deliveryNo), qty, result);
-        String ids = picked.keySet().stream().map(s -> String.valueOf(s.locationId())).collect(Collectors.joining(","));
-        i.setPickLocationIds(ids.length() > MAX_LOCATIONS_LENGTH ? null : ids);
+        i.setPickSnapshot(snapshot(picked));
     }
 
-    /** 检验单对应的产品是否还在拣货中（重新拣货时，仍在的不重复生成检验任务） */
-    boolean stillPicked(MesInspection i) {
-        return picked(i.getSourceNo(), Key.of(i.getMaterialId(), i.getBatchNo())).keySet().stream().anyMatch(inspected(i));
+    /** 录入检验单之后拣货没有变化：各库位的数量都相同。没有记录的（以前的检验单）视为已变化 */
+    boolean matchesPick(MesInspection i) {
+        return snapshot(picked(i.getSourceNo(), Key.of(i.getMaterialId(), i.getBatchNo()))).equals(i.getPickSnapshot());
+    }
+
+    private static String snapshot(Map<Slot, BigDecimal> picked) {
+        return picked.entrySet().stream().sorted(Comparator.comparing(e -> e.getKey().locationId()))
+                .map(e -> e.getKey().locationId() + ":" + plain(e.getValue())).collect(Collectors.joining(","));
     }
 
     /**
@@ -132,8 +135,11 @@ class OqcCoverageService {
         Key key = Key.of(i.getMaterialId(), i.getBatchNo());
         Lots lots = new Lots(i.getSourceNo());
         Map<Slot, BigDecimal> picked = picked(i.getSourceNo(), key);
-        picked.keySet().removeIf(inspected(i).negate());
+        boolean changed = !matchesPick(i);
         if (i.getResult() != QcResult.FAIL) {
+            if (changed) {
+                throw new BizException("mes.error.oqcPickChanged", i.getInspNo());
+            }
             check(i.getSourceNo(), picked, lots, i.getInspectQty(), i.getResult());
             pass(i, picked, lots);
             return BigDecimal.ZERO;
@@ -141,12 +147,11 @@ class OqcCoverageService {
         BigDecimal handled = BigDecimal.ZERO;
         List<HoldLine> frozen = List.of();
         if (!scmQueryService.pickedLines(i.getSourceNo()).isEmpty()) {
-            // 检验的库位（批次）已经移出拣货的：原来放行的失效，拣回来时须重新检验
-            List<Slot> away = lots.slots().stream().filter(s -> s.key().equals(key) && inspected(i).test(s) && !picked.containsKey(s)).toList();
-            away.forEach(s -> revoke(lots, s, lots.passed(s)));
-            if (picked.isEmpty()) {
-                // 其中仍待处置的由原处理单继续处置
-                handled = i.getInspectQty().min(Decimals.sum(away, lots::total));
+            if (changed) {
+                // 不能确定不合格的是否还在拣货中：检验过的库位原来放行的失效，须重新检验；仍待处置的由原处理单继续处置
+                List<Slot> slots = lots.slots().stream().filter(s -> s.key().equals(key) && inspected(i).test(s)).toList();
+                slots.forEach(s -> revoke(lots, s, lots.passed(s)));
+                handled = i.getInspectQty().min(Decimals.sum(slots, lots::total));
             } else {
                 check(i.getSourceNo(), picked, lots, i.getInspectQty(), i.getResult());
                 Map<Slot, BigDecimal> rejected = new LinkedHashMap<>();
@@ -302,12 +307,12 @@ class OqcCoverageService {
         return map;
     }
 
-    /** 检验单录入时的拣货库位；没有记录的（以前的检验单）不限 */
+    /** 检验单录入时的拣货库位；没有记录的（以前的检验单）为该批次的全部库位 */
     private static Predicate<Slot> inspected(MesInspection i) {
-        if (i.getPickLocationIds() == null) {
+        if (!StringUtils.hasText(i.getPickSnapshot())) {
             return s -> true;
         }
-        Set<Long> ids = Arrays.stream(i.getPickLocationIds().split(",")).map(Long::valueOf).collect(Collectors.toSet());
+        Set<Long> ids = Arrays.stream(i.getPickSnapshot().split(",")).map(x -> Long.valueOf(x.substring(0, x.indexOf(':')))).collect(Collectors.toSet());
         return s -> ids.contains(s.locationId());
     }
 
