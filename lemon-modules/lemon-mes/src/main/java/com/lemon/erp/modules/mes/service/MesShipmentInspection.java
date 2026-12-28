@@ -46,9 +46,9 @@ public class MesShipmentInspection implements ShipmentInspection {
             return;
         }
         Map<Key, BigDecimal> covered = oqcService.passed(deliveryNo);
-        // 已经录入、还没有确认的检验单继续有效
+        // 已经录入、还没有确认的检验单继续有效，检验的库位已经移出拣货的除外
         inspectionMapper.selectList(Wrappers.<MesInspection>lambdaQuery().eq(MesInspection::getType, QcType.OQC)
-                        .eq(MesInspection::getSourceNo, deliveryNo).eq(MesInspection::getStatus, InspectionStatus.DRAFT))
+                        .eq(MesInspection::getSourceNo, deliveryNo).eq(MesInspection::getStatus, InspectionStatus.DRAFT)).stream().filter(oqcService::stillPicked)
                 .forEach(i -> covered.merge(Key.of(i.getMaterialId(), i.getBatchNo()), i.getInspectQty(), BigDecimal::add));
         required.forEach((k, qty) -> {
             BigDecimal need = qty.subtract(covered.getOrDefault(k, BigDecimal.ZERO));

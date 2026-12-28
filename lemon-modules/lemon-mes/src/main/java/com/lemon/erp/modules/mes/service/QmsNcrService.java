@@ -266,8 +266,8 @@ public class QmsNcrService {
         }
         if (ncr.getInspType() == QcType.OQC) {
             // 误判：放行冻结的库存，没有复检合格的重新检验后才能出库
-            releaseHolds(ncr, ncr.getPendingQty(), "取消 " + ncr.getNcrNo()); // i18n-ignore
             oqcService.cancelled(ncr.getInspectionId(), ncr.getSourceNo());
+            releaseHolds(ncr, ncr.getPendingQty(), false, "取消 " + ncr.getNcrNo()); // i18n-ignore
         }
         transit(id, NcrStatus.OPEN, NcrStatus.CANCELLED);
     }
@@ -411,7 +411,7 @@ public class QmsNcrService {
     /** 出货检验：处置结果取代之后复检合格的数量，同一批产品不重复放行 */
     private void superseded(QmsNcr ncr) {
         if (ncr.getInspType() == QcType.OQC && ncr.getSourceNo() != null) {
-            oqcService.disposed(ncr.getInspectionId(), ncr.getSourceNo());
+            oqcService.disposing(ncr.getInspectionId(), ncr.getSourceNo());
         }
     }
 
@@ -484,7 +484,7 @@ public class QmsNcrService {
      * 放行冻结库存。来料按入库单冻结，处置的是全部不合格数量时全部放行，否则按数量放行；
      * 出货检验按检验单冻结，同一发货通知、物料、批次可能有多张，只放行本处理单的检验单冻结的数量
      */
-    private List<HoldLine> releaseHolds(QmsNcr ncr, BigDecimal qty, String remark) {
+    private List<HoldLine> releaseHolds(QmsNcr ncr, BigDecimal qty, boolean pass, String remark) {
         if (ncr.getInspType() == QcType.OQC) {
             List<HoldLine> released = holdService.releaseBySource(ncr.getSourceNo(), ncr.getMaterialId(), ncr.getBatchNo(), ncr.getInspNo(), qty, remark);
             BigDecimal actual = Decimals.sum(released, HoldLine::qty);
@@ -492,6 +492,7 @@ public class QmsNcrService {
                 // 处置数量必须与实际冻结的库存一致，不能短量结清
                 throw new BizException("mes.error.ncrHoldInsufficient", ncr.getNcrNo(), plain(actual), plain(qty));
             }
+            oqcService.disposed(ncr.getInspectionId(), ncr.getSourceNo(), released, pass);
             return released;
         }
         return holdService.releaseBySource(ncr.getSourceNo(), ncr.getMaterialId(), ncr.getBatchNo(), null,
@@ -499,14 +500,14 @@ public class QmsNcrService {
     }
 
     private String releaseIncoming(QmsNcr ncr, BigDecimal qty, String action) {
-        List<HoldLine> released = releaseHolds(ncr, qty, action + " " + ncr.getNcrNo());
+        List<HoldLine> released = releaseHolds(ncr, qty, true, action + " " + ncr.getNcrNo());
         return released.isEmpty() ? action + "（没有冻结库存）" // i18n-ignore
                 : action + "，已放行冻结库存 " + plain(Decimals.sum(released, HoldLine::qty)); // i18n-ignore
     }
 
     /** 来料报废：放行冻结库存后生成报废出库单草稿（序列号物料需在出库单中补填序列号） */
     private String scrapIncoming(QmsNcr ncr, BigDecimal qty) {
-        List<HoldLine> released = releaseHolds(ncr, qty, "报废 " + ncr.getNcrNo()); // i18n-ignore
+        List<HoldLine> released = releaseHolds(ncr, qty, false, "报废 " + ncr.getNcrNo()); // i18n-ignore
         if (released.isEmpty()) {
             return "报废（没有冻结库存）"; // i18n-ignore
         }
@@ -538,7 +539,7 @@ public class QmsNcrService {
         }
         if (ncr.getInspType() == QcType.OQC) {
             // 冻结的库存放行后由返工工单领出
-            releaseHolds(ncr, line.getQty(), "返工 " + ncr.getNcrNo()); // i18n-ignore
+            releaseHolds(ncr, line.getQty(), false, "返工 " + ncr.getNcrNo()); // i18n-ignore
         }
         line.setReworkWoId(workOrderService.createReworkOfNcr(new WorkOrderRequest(ncr.getMaterialId(), null, line.getQty(), LocalDate.now(),
                 null, line.getReworkWarehouseId(), "不合格品返工 " + ncr.getNcrNo()), ncr.getWoId())); // i18n-ignore

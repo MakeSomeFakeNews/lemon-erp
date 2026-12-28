@@ -3,7 +3,6 @@ package com.lemon.erp.modules.mes.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.lemon.erp.modules.mes.dto.InspectionQuery;
-import com.lemon.erp.modules.mes.dto.OqcUnits;
 import com.lemon.erp.modules.mes.dto.QualitySummary;
 import com.lemon.erp.modules.mes.entity.MesInspection;
 import org.apache.ibatis.annotations.Param;
@@ -31,9 +30,6 @@ public interface MesInspectionMapper extends BaseMapper<MesInspection> {
      */
     List<Map<String, Object>> selectIqcStats(@Param("supplierIds") Collection<Long> supplierIds,
                                              @Param("beginDate") LocalDate beginDate, @Param("endDate") LocalDate endDate);
-
-    /** 发货通知已确认的出货检验单及其处置数量，新的在前（锁定，读取最新的记录） */
-    List<OqcUnits> selectOqcUnits(@Param("deliveryNo") String deliveryNo);
 
     /** 锁定并读取最新的记录，只含本表字段；涉及工单的先锁定工单 */
     MesInspection selectForUpdate(@Param("id") Long id);

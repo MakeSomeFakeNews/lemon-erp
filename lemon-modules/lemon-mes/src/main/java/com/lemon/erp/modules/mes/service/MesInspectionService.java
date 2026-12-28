@@ -169,6 +169,7 @@ public class MesInspectionService {
                 .set(MesInspection::getRejectQty, inspection.getRejectQty())
                 .set(MesInspection::getMaterialId, inspection.getMaterialId())
                 .set(MesInspection::getBatchNo, inspection.getBatchNo())
+                .set(MesInspection::getPickLocationIds, inspection.getPickLocationIds())
                 .set(MesInspection::getInspectQty, inspection.getInspectQty())
                 .set(MesInspection::getSampleQty, inspection.getSampleQty())
                 .set(MesInspection::getDefectQty, inspection.getDefectQty())
@@ -272,15 +273,6 @@ public class MesInspectionService {
                         "/qms/ncr"));
             }
         }
-        if (!pass && shipment) {
-            BigDecimal frozen = holdService.holdRejected(i.getSourceNo(), i.getInspNo(), oqcService.picked(i.getSourceNo(), i.getMaterialId(), i.getBatchNo()), shipmentQty);
-            if (frozen.compareTo(shipmentQty) < 0) {
-                // 拣出的库存已被其他单据占用，或已不在拣货中：只处置实际冻结的，其余须重新拣货、检验
-                i.setUnfrozenQty(shipmentQty.subtract(frozen));
-            }
-            shipmentQty = frozen;
-            oqcService.rejected(i, frozen);
-        }
         if (FqcCoverageService.woOf(i) != null) {
             fqcService.onConfirmed(i);
         }
@@ -362,7 +354,7 @@ public class MesInspectionService {
                 fillIqcSource(i, sourceNo, req);
             } else if (req.type() == QcType.OQC) {
                 i.setBatchNo(oqcService.batchOf(sourceNo, req.materialId(), req.batchNo()));
-                oqcService.check(sourceNo, req.materialId(), i.getBatchNo(), req.inspectQty(), req.result());
+                oqcService.prepare(i, sourceNo, OqcCoverageService.Key.of(req.materialId(), i.getBatchNo()), req.inspectQty(), req.result());
             } else {
                 fillWoSource(i, sourceNo, req);
             }

@@ -68,30 +68,6 @@
         GROUP BY supplier_id
     </select>
 
-    <select id="selectOqcUnits" resultType="com.lemon.erp.modules.mes.dto.OqcUnits" flushCache="true">
-        SELECT i.id, i.material_id, COALESCE(i.batch_no, '') AS batch_no, i.result, i.inspect_qty, i.revoked_qty, i.confirm_time,
-               COALESCE((
-                   SELECT SUM(CASE WHEN l.disposition = 'SORT' THEN COALESCE(l.good_qty, 0) ELSE l.qty END)
-                   FROM qms_ncr n
-                   JOIN qms_ncr_line l ON l.ncr_id = n.id
-                   WHERE n.inspection_id = i.id AND l.executed = 1 AND l.disposition IN ('CONCESSION', 'SORT')
-               ), 0) AS released_qty,
-               COALESCE((SELECT SUM(n.qty) FROM qms_ncr n WHERE n.inspection_id = i.id), 0) AS ncr_qty,
-               COALESCE((
-                   SELECT SUM(n.qty - COALESCE((
-                       SELECT SUM(CASE WHEN l.disposition = 'SORT' THEN COALESCE(l.good_qty, l.qty) ELSE l.qty END)
-                       FROM qms_ncr_line l
-                       WHERE l.ncr_id = n.id AND l.executed = 1
-                   ), 0))
-                   FROM qms_ncr n
-                   WHERE n.inspection_id = i.id AND n.status IN ('OPEN', 'APPROVING', 'SORTING')
-               ), 0) AS pending_qty
-        FROM mes_inspection i
-        WHERE i.type = 'OQC' AND i.status = 'CONFIRMED' AND i.source_no = #{deliveryNo}
-        ORDER BY i.confirm_time DESC, i.id DESC
-        FOR UPDATE
-    </select>
-
     <select id="selectForUpdate" resultType="com.lemon.erp.modules.mes.entity.MesInspection" flushCache="true">
         SELECT * FROM mes_inspection WHERE id = #{id} FOR UPDATE
     </select>
