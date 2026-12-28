@@ -1245,6 +1245,21 @@ export const OffsetStatus = Object.freeze({
   REVIEWED: 'REVIEWED', // 已复核
 })
 
+/** com.lemon.erp.modules.mes.model.OpOutsourceMove（字典 mes_op_outsource_move） */
+export const OpOutsourceMove = Object.freeze({
+  SEND: 'SEND', // 发出给加工商
+  RECEIVE: 'RECEIVE', // 从加工商收回
+})
+
+/** com.lemon.erp.modules.mes.model.OpOutsourceStatus（字典 mes_op_outsource_status） */
+export const OpOutsourceStatus = Object.freeze({
+  DRAFT: 'DRAFT', // 草稿
+  APPROVING: 'APPROVING', // 审批中
+  EXECUTING: 'EXECUTING', // 执行中
+  DONE: 'DONE', // 已完成
+  CLOSED: 'CLOSED', // 已关闭
+})
+
 /** com.lemon.erp.framework.log.OperType（字典 sys_oper_type） */
 export const OperType = Object.freeze({
   OTHER: 'OTHER',

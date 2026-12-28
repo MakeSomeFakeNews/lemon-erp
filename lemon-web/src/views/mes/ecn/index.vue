@@ -157,6 +157,7 @@
             <template v-else-if="column.key === 'hours'"><Change :from="qty(record.oldStdHours)" :to="qty(record.newStdHours)" /></template>
             <template v-else-if="column.key === 'rate'"><Change :from="qty(record.oldPieceRate)" :to="qty(record.newPieceRate)" /></template>
             <template v-else-if="column.key === 'fa'"><Change :from="fa(record.oldFirstArticle)" :to="fa(record.newFirstArticle)" /></template>
+            <template v-else-if="column.key === 'outsource'"><Change :from="record.oldOutsource" :to="record.newOutsource" /></template>
           </template>
         </a-table>
         <div class="section-title">{{ $t('mes.ecn.attachments') }}</div>
@@ -312,7 +313,8 @@ const opDiffColumns = [
   { title: t('mes.wo.workCenter'), key: 'wc', width: 180 },
   { title: t('mes.bom.stdHours'), key: 'hours', width: 130 },
   { title: t('mes.bom.pieceRate'), key: 'rate', width: 120 },
-  { title: t('mes.bom.firstArticle'), key: 'fa', width: 170 }
+  { title: t('mes.bom.firstArticle'), key: 'fa', width: 170 },
+  { title: t('mes.opOutsource.outsourceCol'), key: 'outsource', width: 220 }
 ]
 const detailOpen = ref(false)
 const detail = ref()

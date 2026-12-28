@@ -159,6 +159,9 @@ export default {
     reworkInPlace: '原工单内返工',
     reworkByOrder: '生成返工工单',
     tips: {
+      RETURN_OUTSOURCE: '退货：退回加工商重做，重做后重新收回检验',
+      CONCESSION_OUTSOURCE: '让步接收：计入工序合格数，下道工序可以继续',
+      SCRAP_OUTSOURCE: '报废：计入工序报废数，可以向加工商索赔',
       CONCESSION_PRODUCT: '让步接收：成品检验不合格的，让步数量计入可完工入库数量',
       SCRAP_PRODUCT: '报废：判定报废；还没有入库的产品，请在工单中撤销原报工并按报废重新报工',
       REWORK_IN_PLACE: '返工：适用于还没有入库的产品，在原工单内返工，完成后重新做成品检验，合格后入库',

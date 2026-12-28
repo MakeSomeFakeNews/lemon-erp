@@ -176,6 +176,11 @@ public class MesWorkOrderService {
         if (!wo.getStatus().isExecutable()) {
             throw new BizException("mes.error.onlyReleasedProductionWorkOrdersClosed");
         }
+        for (MesWoOp op : lineService.ops(id)) {
+            if (op.getOutsourceOpenQty().signum() > 0) {
+                throw new BizException("mes.error.workOrderHasOutsourcing", op.getName(), op.getOutsourceOpenQty().stripTrailingZeros().toPlainString());
+            }
+        }
         transit(id, WorkOrderStatus.EXECUTABLE, WorkOrderStatus.CLOSED, false);
         BigDecimal[] cost = stockCosts.applyClose(workOrderMapper.selectById(id));
         workOrderMapper.update(Wrappers.<MesWorkOrder>lambdaUpdate().set(MesWorkOrder::getCloseCost, cost[0])
@@ -246,6 +251,11 @@ public class MesWorkOrderService {
 
     MesWorkOrder getAccessible(Long id) {
         return DataScopes.require(WO_RULE, () -> workOrderMapper.selectById(id), "mes.error.workOrderDoesNotExistAccess");
+    }
+
+    /** 重新读取（不校验数据权限，调用方已校验） */
+    MesWorkOrder reload(Long id) {
+        return workOrderMapper.selectById(id);
     }
 
     MesWorkOrder getExecutable(Long id) {

@@ -39,4 +39,6 @@ public class MesStatQuery {
     private WorkOrderStatus status;
     /** 产品编码 / 名称、工单号 */
     private String keyword;
+    /** 只统计本厂报工（人员计件），由服务设置 */
+    private boolean ownOnly;
 }

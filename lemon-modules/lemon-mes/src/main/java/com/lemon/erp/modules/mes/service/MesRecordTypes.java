@@ -6,6 +6,7 @@ import com.lemon.erp.modules.mes.entity.MesInspection;
 import com.lemon.erp.modules.mes.entity.QmsCapa;
 import com.lemon.erp.modules.mes.entity.QmsNcr;
 import com.lemon.erp.modules.mes.mapper.MesInspectionMapper;
+import com.lemon.erp.modules.mes.mapper.MesOpOutsourceMapper;
 import com.lemon.erp.modules.mes.mapper.QmsCapaMapper;
 import com.lemon.erp.modules.mes.mapper.QmsNcrMapper;
 import com.lemon.erp.modules.mes.model.CapaStatus;
@@ -34,6 +35,7 @@ public class MesRecordTypes implements RecordTypeProvider {
     private final MesWorkOrderMapper workOrderMapper;
     private final MesTechDocMapper docMapper;
     private final MesEcnMapper ecnMapper;
+    private final MesOpOutsourceMapper outsourceMapper;
     private final MesInspectionMapper inspectionMapper;
     private final QmsNcrMapper ncrMapper;
     private final QmsCapaMapper capaMapper;
@@ -44,6 +46,8 @@ public class MesRecordTypes implements RecordTypeProvider {
                         MesConstants.WO_RULE, workOrderMapper::selectById),
                 new RecordType("mes_doc", "mes.label.technicalDocument", "mes:doc:list", "mes:doc:edit", null, docMapper::selectById),
                 new RecordType("mes_ecn", "mes.label.ecn", "mes:ecn:list", "mes:ecn:edit", null, ecnMapper::selectById),
+                new RecordType(MesOpOutsourceService.RECORD, "mes.label.opOutsource", "mes:opOutsource:list", "mes:opOutsource:add,mes:opOutsource:move", null,
+                        outsourceMapper::selectById),
                 // 质量单据的照片：检验单确认、不合格品提交评审、8D 关闭后锁定，仍可追加，不能删除他人上传的
                 new RecordType("mes_inspection", "mes.label.qualityInspection", "mes:qc:list", "mes:qc:add,mes:qc:edit", null, inspectionMapper::selectById)
                         .lockAttachmentsWhen(MesInspection.class, i -> i.getStatus() == InspectionStatus.CONFIRMED),

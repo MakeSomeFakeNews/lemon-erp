@@ -312,7 +312,7 @@ const rowActions = (record) => {
     { type: 'audit', key: 'inspect', label: t('mes.inspection.inspect'), show: pending, perm: 'mes:qc:edit', onClick: () => drawer.openEdit(record) },
     { type: 'edit', show: !confirmed && !pending, perm: 'mes:qc:edit', onClick: () => drawer.openEdit(record) },
     { type: 'confirm', label: t('mes.plan.confirm'), show: !confirmed && !pending, perm: 'mes:qc:edit', confirm: confirmTitle(record), onClick: () => confirm(record.id) },
-    { type: 'delete', show: !confirmed, perm: 'mes:qc:remove', confirm: t('mes.inspection.confirmDelete'), onClick: () => remove(record.id) }
+    { type: 'delete', show: !confirmed && !record.outsourceLogId, perm: 'mes:qc:remove', confirm: t('mes.inspection.confirmDelete'), onClick: () => remove(record.id) }
   ]
 }
 

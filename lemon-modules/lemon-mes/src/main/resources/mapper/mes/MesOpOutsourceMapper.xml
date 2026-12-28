@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lemon.erp.modules.mes.mapper.MesOpOutsourceMapper">
+
+    <sql id="viewSelect">
+        SELECT o.*, s.name AS supplier_name, u.nickname AS create_by_name, t.total_qty, t.total_amount, t.at_supplier_qty,
+               CASE WHEN o.status = 'EXECUTING' AND o.due_date &lt; #{today} THEN 1 ELSE 0 END AS overdue
+        FROM mes_op_outsource o
+        LEFT JOIN scm_supplier s ON s.id = o.supplier_id
+        LEFT JOIN sys_user u ON u.id = o.create_by
+        LEFT JOIN (
+            SELECT i.order_id, SUM(i.qty) AS total_qty, SUM(ROUND(i.qty * i.price, 2)) AS total_amount,
+                   SUM(i.sent_qty - i.good_qty - i.scrap_qty - i.returned_qty - i.checking_qty) AS at_supplier_qty
+            FROM mes_op_outsource_item i
+            GROUP BY i.order_id
+        ) t ON t.order_id = o.id
+    </sql>
+
+    <select id="selectPageList" resultType="com.lemon.erp.modules.mes.entity.MesOpOutsource">
+        <include refid="viewSelect"/>
+        <where>
+            <if test="q.status != null">o.status = #{q.status}</if>
+            <if test="q.supplierId != null">AND o.supplier_id = #{q.supplierId}</if>
+            <if test="q.overdue != null and q.overdue">AND o.status = 'EXECUTING' AND o.due_date &lt; #{today}</if>
+            <if test="q.keyword != null and q.keyword != ''">
+                AND (o.order_no LIKE CONCAT('%', #{q.keyword}, '%') OR s.name LIKE CONCAT('%', #{q.keyword}, '%')
+                     OR EXISTS (SELECT 1 FROM mes_op_outsource_item x JOIN mes_work_order w ON w.id = x.wo_id
+                                WHERE x.order_id = o.id AND w.wo_no LIKE CONCAT('%', #{q.keyword}, '%')))
+            </if>
+        </where>
+        ORDER BY o.id DESC
+    </select>
+
+    <select id="selectDetail" resultType="com.lemon.erp.modules.mes.entity.MesOpOutsource">
+        <include refid="viewSelect"/>
+        WHERE o.id = #{id}
+    </select>
+
+    <select id="selectCandidates" resultType="com.lemon.erp.modules.mes.dto.OpOutsourceViews$Candidate">
+        SELECT p.id AS op_id, w.id AS wo_id, w.wo_no, p.seq AS op_seq, p.name AS op_name, m.code AS material_code, m.name AS material_name,
+               m.spec, m.unit, p.outsource, p.outsource_supplier_id AS supplier_id, s.name AS supplier_name, p.outsource_price AS price,
+               p.outsource_days, w.plan_end, w.qty AS wo_qty, COALESCE(t.qty, 0) AS ordered_qty
+        FROM mes_wo_op p
+        JOIN mes_work_order w ON w.id = p.wo_id
+        JOIN wms_material m ON m.id = w.material_id
+        LEFT JOIN scm_supplier s ON s.id = p.outsource_supplier_id
+        LEFT JOIN (
+            SELECT i.op_id, SUM(i.qty - i.good_qty - i.scrap_qty) AS qty
+            FROM mes_op_outsource_item i
+            JOIN mes_op_outsource o ON o.id = i.order_id
+            WHERE o.status IN ('DRAFT', 'APPROVING', 'EXECUTING')
+            <if test="excludeOrderId != null">AND o.id &lt;&gt; #{excludeOrderId}</if>
+            GROUP BY i.op_id
+        ) t ON t.op_id = p.id
+        WHERE w.status IN ('RELEASED', 'STARTED') AND p.good_qty + p.scrap_qty &lt; w.qty
+        <if test="opIds != null">AND p.id IN <foreach collection="opIds" item="id" open="(" separator="," close=")">#{id}</foreach></if>
+        <if test="!all">AND p.outsource = 1</if>
+        <if test="supplierId != null and !all">AND (p.outsource_supplier_id = #{supplierId} OR p.outsource_supplier_id IS NULL)</if>
+        <if test="keyword != null and keyword != ''">
+            AND (w.wo_no LIKE CONCAT('%', #{keyword}, '%') OR m.code LIKE CONCAT('%', #{keyword}, '%')
+                 OR m.name LIKE CONCAT('%', #{keyword}, '%') OR p.name LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY w.id, p.seq
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectAtSupplier" resultType="com.lemon.erp.modules.mes.dto.OpOutsourceViews$AtSupplier">
+        SELECT i.id AS item_id, o.id AS order_id, o.order_no, o.supplier_id, s.name AS supplier_name, o.due_date, w.wo_no, p.seq AS op_seq,
+               p.name AS op_name, m.code AS material_code, m.name AS material_name, m.unit,
+               i.sent_qty - i.good_qty - i.scrap_qty - i.returned_qty - i.checking_qty AS at_supplier_qty, i.checking_qty,
+               (SELECT MAX(l.biz_date) FROM mes_op_outsource_log l WHERE l.item_id = i.id AND l.kind = 'SEND') AS last_send_date,
+               CASE WHEN o.due_date &lt; #{today} THEN 1 ELSE 0 END AS overdue
+        FROM mes_op_outsource_item i
+        JOIN mes_op_outsource o ON o.id = i.order_id
+        JOIN mes_wo_op p ON p.id = i.op_id
+        JOIN mes_work_order w ON w.id = i.wo_id
+        JOIN wms_material m ON m.id = w.material_id
+        LEFT JOIN scm_supplier s ON s.id = o.supplier_id
+        WHERE i.sent_qty - i.good_qty - i.scrap_qty - i.returned_qty &gt; 0
+        <if test="q.supplierId != null">AND o.supplier_id = #{q.supplierId}</if>
+        <if test="q.overdue != null and q.overdue">AND o.due_date &lt; #{today}</if>
+        <if test="q.keyword != null and q.keyword != ''">
+            AND (o.order_no LIKE CONCAT('%', #{q.keyword}, '%') OR w.wo_no LIKE CONCAT('%', #{q.keyword}, '%')
+                 OR s.name LIKE CONCAT('%', #{q.keyword}, '%') OR m.name LIKE CONCAT('%', #{q.keyword}, '%'))
+        </if>
+        ORDER BY CASE WHEN o.due_date IS NULL THEN 1 ELSE 0 END, o.due_date, i.id
+    </select>
+
+</mapper>

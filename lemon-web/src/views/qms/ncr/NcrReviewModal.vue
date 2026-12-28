@@ -65,7 +65,9 @@ const total = computed(() => round4(lines.value.reduce((s, l) => s + Number(l.qt
 
 /** 来料（有供应商、无工单）不能返工；非来料不能退货 */
 const incoming = computed(() => !!ncr.value?.supplierId && !!ncr.value?.sourceNo && !ncr.value?.woId)
-const unavailable = (d) => (d === Disposition.REWORK && !ncr.value?.woId) || (d === Disposition.RETURN && !incoming.value)
+/** 工序委外收回检验不合格：退货为退回加工商重做，不能返工 */
+const outsourced = computed(() => !!ncr.value?.outsourceLogId)
+const unavailable = (d) => (d === Disposition.REWORK && (!ncr.value?.woId || outsourced.value)) || (d === Disposition.RETURN && !incoming.value && !outsourced.value)
 const availableCount = computed(() => dict.qms_disposition.filter((o) => !unavailable(o.value)).length)
 const optionsOf = (line) =>
   toOptions(dict.qms_disposition).map((o) => ({ ...o, disabled: unavailable(o.value) || lines.value.some((l) => l !== line && l.disposition === o.value) }))
@@ -84,8 +86,10 @@ const TIPS = {
   CONCESSION: 'qms.ncr.tips.CONCESSION',
   SORT: 'qms.ncr.tips.SORT'
 }
+const OUTSOURCE_TIPS = { RETURN: 'qms.ncr.tips.RETURN_OUTSOURCE', CONCESSION: 'qms.ncr.tips.CONCESSION_OUTSOURCE', SCRAP: 'qms.ncr.tips.SCRAP_OUTSOURCE' }
 function tipOf(line) {
   if (!line.disposition) return ''
+  if (outsourced.value && OUTSOURCE_TIPS[line.disposition]) return t(OUTSOURCE_TIPS[line.disposition])
   if (line.disposition === Disposition.REWORK) return t(line.reworkInPlace ? 'qms.ncr.tips.REWORK_IN_PLACE' : 'qms.ncr.tips.REWORK')
   if (line.disposition === Disposition.SCRAP && !incoming.value) return t('qms.ncr.tips.SCRAP_PRODUCT')
   if (line.disposition === Disposition.CONCESSION && !incoming.value) return t('qms.ncr.tips.CONCESSION_PRODUCT')
@@ -107,7 +111,7 @@ async function show(id) {
     ? last.map((l) => newLine({ disposition: l.disposition, qty: Number(l.qty), reworkInPlace: l.reworkInPlace === 1, reworkWarehouseId: l.reworkWarehouseId || undefined }))
     : [newLine({ qty: Number(d.pendingQty) })]
   form.value = {
-    responsibility: d.responsibility || (incoming.value ? 'SUPPLIER' : undefined),
+    responsibility: d.responsibility || (incoming.value || outsourced.value ? 'SUPPLIER' : undefined),
     reviewOpinion: last.length ? d.reviewOpinion || '' : ''
   }
   open.value = true

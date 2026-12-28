@@ -169,6 +169,9 @@ DROP TABLE IF EXISTS mes_equipment;
 DROP TABLE IF EXISTS mes_inspection;
 DROP TABLE IF EXISTS mes_wo_doc_item;
 DROP TABLE IF EXISTS mes_wo_doc;
+DROP TABLE IF EXISTS mes_op_outsource_log;
+DROP TABLE IF EXISTS mes_op_outsource_item;
+DROP TABLE IF EXISTS mes_op_outsource;
 DROP TABLE IF EXISTS mes_report;
 DROP TABLE IF EXISTS mes_wo_op;
 DROP TABLE IF EXISTS mes_wo_material;
@@ -2384,6 +2387,11 @@ CREATE TABLE mes_bom_op (
     std_hours      DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '标准工时（小时 / 个）',
     piece_rate     DECIMAL(18, 4)          DEFAULT NULL COMMENT '计件单价（元 / 合格品），为空不计件',
     first_article  TINYINT        NOT NULL DEFAULT 0 COMMENT '首件检验：工单该工序须首件检验合格后才能继续报工',
+    outsource TINYINT NOT NULL DEFAULT 0 COMMENT '委外工序 1是：发给加工商加工，排程按加工天数、不占用工作中心',
+    outsource_supplier_id BIGINT DEFAULT NULL COMMENT '默认加工商',
+    outsource_price DECIMAL(18, 4) DEFAULT NULL COMMENT '默认含税加工单价（元 / 合格品）',
+    outsource_days INT DEFAULT NULL COMMENT '加工天数（发出到收回）',
+    outsource_qc TINYINT NOT NULL DEFAULT 0 COMMENT '收回检验 1是：收回后先检验，合格才计入工序进度',
     remark         VARCHAR(255)            DEFAULT NULL COMMENT '备注',
     create_time    DATETIME                DEFAULT NULL COMMENT '创建时间',
     update_time    DATETIME                DEFAULT NULL COMMENT '更新时间',
@@ -2563,6 +2571,12 @@ CREATE TABLE mes_wo_op (
     std_hours      DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '标准工时（小时 / 个）',
     piece_rate     DECIMAL(18, 4)          DEFAULT NULL COMMENT '计件单价（元 / 合格品）',
     first_article  TINYINT        NOT NULL DEFAULT 0 COMMENT '首件检验（来自工艺路线）',
+    outsource TINYINT NOT NULL DEFAULT 0 COMMENT '委外工序 1是：发给加工商加工，排程按加工天数、不占用工作中心',
+    outsource_supplier_id BIGINT DEFAULT NULL COMMENT '默认加工商',
+    outsource_price DECIMAL(18, 4) DEFAULT NULL COMMENT '默认含税加工单价（元 / 合格品）',
+    outsource_days INT DEFAULT NULL COMMENT '加工天数（发出到收回）',
+    outsource_qc TINYINT NOT NULL DEFAULT 0 COMMENT '收回检验 1是：收回后先检验，合格才计入工序进度',
+    outsource_open_qty DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '正在委外的数量（在加工商处 + 收回待检），与本厂报工共用上道工序的合格数',
     good_qty       DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '累计合格数量',
     scrap_qty      DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '累计报废数量',
     hours          DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '累计实际工时',
@@ -2574,6 +2588,71 @@ CREATE TABLE mes_wo_op (
     KEY idx_wo_op_wo (wo_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '工单工序';
 
+CREATE TABLE mes_op_outsource (
+    id               BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id        BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
+    order_no         VARCHAR(32)  NOT NULL COMMENT '工序委外单号',
+    supplier_id      BIGINT       NOT NULL COMMENT '加工商（供应商）',
+    order_date       DATE         NOT NULL COMMENT '委外日期',
+    due_date         DATE                  DEFAULT NULL COMMENT '要求收回日期',
+    status           VARCHAR(16)  NOT NULL COMMENT '状态(字典 mes_op_outsource_status) DRAFT草稿 APPROVING审批中 EXECUTING执行中 DONE已完成 CLOSED已关闭',
+    flow_instance_id VARCHAR(64)           DEFAULT NULL COMMENT '审批流程实例',
+    remark           VARCHAR(255)          DEFAULT NULL COMMENT '备注',
+    dept_id          BIGINT                DEFAULT NULL COMMENT '制单人部门',
+    create_by        BIGINT                DEFAULT NULL COMMENT '制单人',
+    create_time      DATETIME              DEFAULT NULL COMMENT '创建时间',
+    update_time      DATETIME              DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_op_outsource_no (order_no, tenant_id),
+    KEY idx_op_outsource_status (status, due_date),
+    KEY idx_op_outsource_supplier (supplier_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '工序委外单';
+
+CREATE TABLE mes_op_outsource_item (
+    id           BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id    BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
+    order_id     BIGINT         NOT NULL COMMENT '工序委外单',
+    wo_id        BIGINT         NOT NULL COMMENT '生产工单',
+    op_id        BIGINT         NOT NULL COMMENT '工单工序',
+    qty          DECIMAL(18, 4) NOT NULL COMMENT '委外数量',
+    price        DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '含税加工单价（元 / 合格品）',
+    tax_rate     DECIMAL(5, 2)  NOT NULL DEFAULT 0 COMMENT '税率（%）',
+    sent_qty     DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '累计发出，在加工商处 = 发出 - 合格 - 报废 - 未加工退回 - 待检',
+    good_qty     DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '累计收回合格',
+    scrap_qty    DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '累计加工报废',
+    returned_qty DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '累计未加工退回，可以再次发出',
+    checking_qty DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '收回待检',
+    remark       VARCHAR(255)            DEFAULT NULL COMMENT '备注',
+    create_time  DATETIME                DEFAULT NULL COMMENT '创建时间',
+    update_time  DATETIME                DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_op_outsource_item_order (order_id),
+    KEY idx_op_outsource_item_op (op_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '工序委外单明细';
+
+CREATE TABLE mes_op_outsource_log (
+    id            BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id     BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
+    doc_no        VARCHAR(32)    NOT NULL COMMENT '收发单号，同一次收发的各道工序相同',
+    order_id      BIGINT         NOT NULL COMMENT '工序委外单',
+    item_id       BIGINT         NOT NULL COMMENT '工序委外单明细',
+    kind          VARCHAR(16)    NOT NULL COMMENT '种类(字典 mes_op_outsource_move) SEND发出 RECEIVE收回',
+    biz_date      DATE           NOT NULL COMMENT '业务日期',
+    qty           DECIMAL(18, 4) NOT NULL COMMENT '发出数量 / 收回数量合计',
+    good_qty      DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '收回合格（检验后增加）',
+    scrap_qty     DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '加工报废',
+    returned_qty  DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '未加工退回',
+    checking_qty  DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '待检，检验后减少',
+    inspection_id BIGINT                  DEFAULT NULL COMMENT '收回检验单',
+    remark        VARCHAR(255)            DEFAULT NULL COMMENT '备注',
+    create_by     BIGINT                  DEFAULT NULL COMMENT '经办人',
+    create_time   DATETIME                DEFAULT NULL COMMENT '创建时间',
+    update_time   DATETIME                DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_op_outsource_log_order (order_id),
+    KEY idx_op_outsource_log_item (item_id, kind)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '工序委外收发记录';
+
 CREATE TABLE mes_report (
     id          BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
     tenant_id   BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
@@ -2583,6 +2662,7 @@ CREATE TABLE mes_report (
     good_qty    DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '合格数量',
     scrap_qty   DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '报废数量',
     hours       DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '实际工时（小时）',
+    outsource_log_id BIGINT DEFAULT NULL COMMENT '工序委外的收回记录',
     remark      VARCHAR(255)            DEFAULT NULL COMMENT '备注',
     create_by   BIGINT                  DEFAULT NULL COMMENT '报工人',
     operator_id BIGINT                  DEFAULT NULL COMMENT '操作员（计件工资归属）',
@@ -2596,7 +2676,8 @@ CREATE TABLE mes_report (
     KEY idx_report_wo (wo_id),
     KEY idx_report_date (report_date),
     KEY idx_report_operator (operator_id, report_date),
-    KEY idx_report_equipment (equipment_id, report_date)
+    KEY idx_report_equipment (equipment_id, report_date),
+    KEY idx_report_outsource (outsource_log_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '报工记录';
 
 CREATE TABLE mes_wo_doc (
@@ -2720,6 +2801,7 @@ CREATE TABLE mes_inspection (
     supplier_id   BIGINT                  DEFAULT NULL COMMENT '供应商（来料检验）',
     wo_id         BIGINT                  DEFAULT NULL COMMENT '生产工单（过程、成品、首件检验）',
     wo_op_id      BIGINT                  DEFAULT NULL COMMENT '工单工序（首件检验）',
+    outsource_log_id BIGINT DEFAULT NULL COMMENT '工序委外的收回记录',
     plan_id       BIGINT                  DEFAULT NULL COMMENT '检验方案',
     sample_code   VARCHAR(4)              DEFAULT NULL COMMENT '样本量字码（AQL 抽样）',
     accept_qty    INT                     DEFAULT NULL COMMENT '允收不良数 Ac',
@@ -8535,3 +8617,23 @@ INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, s
 INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
 (480, 965, '批次追溯', 'C', 'trace', 'qms/trace/index', 'qms:trace:list', 'NodeIndexOutlined', 3, 1, 1, NOW(), NOW());
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES (2, 480), (3, 480), (14, 480);
+-- 工序委外：状态、收发字典，菜单（生产计划员全部，车间主管收发，总经理、普通用户查看）
+INSERT INTO sys_dict_type (id, name, type, kind, status, remark, create_time, update_time) VALUES
+(233, '工序委外状态', 'mes_op_outsource_status', 'SYSTEM', 1, '工序委外单的状态', NOW(), NOW()),
+(234, '工序委外收发', 'mes_op_outsource_move', 'SYSTEM', 1, '工序委外的发出、收回', NOW(), NOW());
+INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, builtin, create_time, update_time) VALUES
+('mes_op_outsource_status', '草稿', 'DRAFT', 'default', 1, 1, 1, NOW(), NOW()),
+('mes_op_outsource_status', '审批中', 'APPROVING', 'processing', 2, 1, 1, NOW(), NOW()),
+('mes_op_outsource_status', '执行中', 'EXECUTING', 'blue', 3, 1, 1, NOW(), NOW()),
+('mes_op_outsource_status', '已完成', 'DONE', 'green', 4, 1, 1, NOW(), NOW()),
+('mes_op_outsource_status', '已关闭', 'CLOSED', 'default', 5, 1, 1, NOW(), NOW()),
+('mes_op_outsource_move', '发出', 'SEND', 'orange', 1, 1, 1, NOW(), NOW()),
+('mes_op_outsource_move', '收回', 'RECEIVE', 'green', 2, 1, 1, NOW(), NOW());
+INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
+(481, 922, '工序委外', 'C', 'op-outsource', 'mes/opOutsource/index', 'mes:opOutsource:list', 'SwapOutlined', 5, 1, 1, NOW(), NOW()),
+(4810, 481, '委外单维护', 'F', NULL, NULL, 'mes:opOutsource:add', NULL, 1, 1, 1, NOW(), NOW()),
+(4811, 481, '发出与收回', 'F', NULL, NULL, 'mes:opOutsource:move', NULL, 2, 1, 1, NOW(), NOW());
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES
+(2, 481), (3, 481), (7, 481), (7, 4810), (7, 4811), (8, 481), (8, 4811);
+INSERT INTO wf_model (model_key, name, category, sort, status, design_json, remark, create_time, update_time) VALUES
+('mes_op_outsource', '工序委外审批', 'PRODUCTION', 33, 1, '{"form": [], "flow": {"id": "start", "type": "START", "name": "发起人", "next": {"id": "leader", "type": "APPROVER", "name": "部门主管审批", "assignee": {"type": "DEPT_LEADER", "ids": [], "names": [], "level": 1}, "approveMode": "OR", "emptyAction": "TO_ADMIN", "next": null}}}', '内置流程（未发布）：部门主管审批。发布后工序委外单提交需审批，通过后才能发出；流程变量 amount（含税加工费）、totalQty、supplierName、orderNo', NOW(), NOW());

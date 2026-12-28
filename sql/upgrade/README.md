@@ -63,6 +63,7 @@
 | `20261227_mes_qms_fix.sql` | 不合格品处置明细（新表 `qms_ncr_line`）：按数量拆成多种处置、录入挑选结果、原工单内返工，已有处理单按原处置补明细，状态字典增加「待挑选」；升级时正在审批的返工处置没有保存入库仓库，须拒绝或撤回后重新评审。新增按钮「撤销报工」（`mes:wo:reportRevoke`，菜单 1628），包含「报工」的套餐加入，车间主管和租户管理员授权。[PostgreSQL 脚本](postgresql/20261227_mes_qms_fix.sql) |
 | `20261227_qms_defect_ticket.sql` | 检验单不良明细（新表 `qms_inspection_defect`，已有检验单没有明细，统计时按主要不良类型和不良数量）；不合格品处理单、纠正预防单增加来源服务工单（`ticket_id`、`ticket_no`）。在 `20261227_mes_qms_fix.sql` 之后执行。[PostgreSQL 脚本](postgresql/20261227_qms_defect_ticket.sql) |
 | `20261227_qms_task_trace.sql` | 检验单增加「待检」状态（采购入库、报工后自动生成检验任务，`mes_inspection.result` 可空，工单、来源单号索引），已有检验单不变；菜单「质量 → 批次追溯」（480，`qms:trace:list`），包含 SPC 控制图的套餐加入，质量工程师、总经理、普通用户和租户管理员授权。[PostgreSQL 脚本](postgresql/20261227_qms_task_trace.sql) |
+| `20261227_wo_op_outsource.sql` | 工序委外：工艺路线、工单工序增加委外设置（`mes_bom_op`、`mes_wo_op` 的 `outsource*`），新表 `mes_op_outsource`、`mes_op_outsource_item`、`mes_op_outsource_log`，报工和检验单关联收回记录；菜单「生产制造 → 车间执行 → 工序委外」（481，`mes:opOutsource:list/add/move`），包含生产工单的套餐加入，生产计划员、车间主管、总经理、普通用户和租户管理员按职责授权。已有工艺路线不受影响。[PostgreSQL 脚本](postgresql/20261227_wo_op_outsource.sql) |
 
 之后的变更按 `YYYYMMDD_名称.sql`（变更当天的日期）新增，并在上表中登记。
 

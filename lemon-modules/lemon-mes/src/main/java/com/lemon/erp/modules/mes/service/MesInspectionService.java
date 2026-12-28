@@ -89,6 +89,7 @@ public class MesInspectionService {
     private final StockHoldService holdService;
     private final MessageSender messageSender;
     private final MesInspectionTaskService taskService;
+    private final MesOpOutsourceService outsourceService;
 
     public PageResult<MesInspection> page(long current, long size, InspectionQuery query) {
         Page<MesInspection> page = Page.of(current, size);
@@ -129,9 +130,19 @@ public class MesInspectionService {
 
     @Transactional
     public void update(Long id, InspectionRequest req) {
-        boolean pending = getDraft(id).getStatus() == InspectionStatus.PENDING;
+        MesInspection old = getDraft(id);
+        boolean pending = old.getStatus() == InspectionStatus.PENDING;
         Prepared p = prepare(req);
         MesInspection inspection = p.inspection();
+        if (old.getOutsourceLogId() != null) {
+            // 工序委外收回检验：类型、工单、数量由收回记录决定，不能修改
+            if (inspection.getType() != old.getType() || !old.getWoId().equals(inspection.getWoId())
+                    || !old.getMaterialId().equals(inspection.getMaterialId()) || old.getInspectQty().compareTo(inspection.getInspectQty()) != 0) {
+                throw new BizException("mes.error.outsourceInspectionCannotChange");
+            }
+            inspection.setWoOpId(old.getWoOpId());
+            inspection.setSupplierId(old.getSupplierId());
+        }
         inspectionMapper.update(Wrappers.<MesInspection>lambdaUpdate()
                 .set(MesInspection::getType, inspection.getType())
                 .set(MesInspection::getSourceNo, inspection.getSourceNo())
@@ -164,7 +175,11 @@ public class MesInspectionService {
 
     @Transactional
     public void delete(List<Long> ids) {
-        ids.forEach(this::getDraft);
+        ids.forEach(id -> {
+            if (getDraft(id).getOutsourceLogId() != null) {
+                throw new BizException("mes.error.outsourceInspectionCannotDelete");
+            }
+        });
         inspectionMapper.deleteByIds(ids);
         itemMapper.delete(Wrappers.<QmsInspectionItem>lambdaQuery().in(QmsInspectionItem::getInspectionId, ids));
         defectMapper.delete(Wrappers.<QmsInspectionDefect>lambdaQuery().in(QmsInspectionDefect::getInspectionId, ids));
@@ -199,6 +214,8 @@ public class MesInspectionService {
         }
         if (!pass) {
             ncrService.createFromInspection(i);
+        } else if (i.getOutsourceLogId() != null) {
+            outsourceService.acceptChecked(i.getOutsourceLogId(), i.getInspectQty(), i.getInspectDate());
         }
     }
 

@@ -68,7 +68,7 @@ public class WoReportService {
         List<MesWoOp> ops = woOpMapper.selectByWo(id);
         MesWoOp prev = ops.stream().filter(o -> o.getSeq() < op.getSeq())
                 .max(Comparator.comparing(MesWoOp::getSeq)).orElse(null);
-        if (prev != null && op.getGoodQty().add(op.getScrapQty()).add(req.goodQty()).add(scrap).compareTo(prev.getGoodQty()) > 0) {
+        if (prev != null && op.getGoodQty().add(op.getScrapQty()).add(op.getOutsourceOpenQty()).add(req.goodQty()).add(scrap).compareTo(prev.getGoodQty()) > 0) {
             throw new BizException("mes.error.cumulativeGoodScrapOperationCannotExceed", op.getSeq(), op.getName(), prev.getSeq(), prev.getName(), prev.getGoodQty().stripTrailingZeros().toPlainString());
         }
         // 首件检验：首件检验合格前，该工序累计只能报工 1 件
@@ -104,13 +104,7 @@ public class WoReportService {
             int shots = moldService.use(req.moldId(), id, req.equipmentId(), report.getId(), req.reportDate(), req.goodQty().add(scrap));
             reportMapper.update(Wrappers.<MesReport>lambdaUpdate().set(MesReport::getShots, shots).eq(MesReport::getId, report.getId()));
         }
-        workOrderService.markStarted(id);
-        taskService.onReport(wo, op, isLast(op, ops), req.goodQty(), scrap);
-        // 报废的产品不会再生产出来：完工 + 报废达到工单数量时完工
-        if (scrap.signum() > 0) {
-            workOrderService.addScrap(id, scrap);
-            workOrderService.completeIfDone(id);
-        }
+        afterReport(wo, op, ops, req.goodQty(), scrap, true);
     }
 
     /**
@@ -124,7 +118,50 @@ public class WoReportService {
         workOrderService.lockForRevoke(id);
         MesWorkOrder wo = workOrderService.getExecutable(id);
         MesReport report = reportMapper.selectById(reportId);
-        if (report == null || !report.getWoId().equals(id) || reportMapper.deleteById(reportId) == 0) {
+        if (report == null || !report.getWoId().equals(id)) {
+            throw new BizException("mes.error.reportDoesNotExist");
+        }
+        if (report.getOutsourceLogId() != null) {
+            throw new BizException("mes.error.reportOfOutsource");
+        }
+        doRevoke(wo, report);
+    }
+
+    /** 工序委外收回：合格、报废记为该工序的报工（调用前已释放占用的委外数量），没有工时、操作员和计件工资 */
+    @Transactional
+    public void reportOutsource(MesWorkOrder wo, Long opId, LocalDate date, BigDecimal good, BigDecimal scrap, Long logId, String orderNo) {
+        if (good.add(scrap).signum() <= 0) {
+            return;
+        }
+        List<MesWoOp> ops = woOpMapper.selectByWo(wo.getId());
+        MesWoOp op = ops.stream().filter(o -> o.getId().equals(opId)).findFirst().orElseThrow();
+        if (woOpMapper.addReport(opId, good, scrap, BigDecimal.ZERO, wo.getQty()) == 0) {
+            throw new BizException("mes.error.cumulativeGoodScrapQuantitiesOperationExceed", op.getSeq(), op.getName());
+        }
+        MesReport report = new MesReport();
+        report.setWoId(wo.getId());
+        report.setOpId(opId);
+        report.setReportDate(date);
+        report.setGoodQty(good);
+        report.setScrapQty(scrap);
+        report.setHours(BigDecimal.ZERO);
+        report.setRemark("工序委外 " + orderNo); // i18n-ignore
+        report.setOutsourceLogId(logId);
+        reportMapper.insert(report);
+        afterReport(wo, op, ops, good, scrap, false);
+    }
+
+    /** 撤销工序委外的收回：撤销它生成的全部报工，限制与撤销报工相同 */
+    @Transactional
+    public void revokeOutsource(MesWorkOrder wo, Long logId) {
+        workOrderService.lockForRevoke(wo.getId());
+        reportMapper.selectList(Wrappers.<MesReport>lambdaQuery().eq(MesReport::getOutsourceLogId, logId))
+                .forEach(r -> doRevoke(workOrderService.reload(wo.getId()), r));
+    }
+
+    private void doRevoke(MesWorkOrder wo, MesReport report) {
+        Long id = wo.getId();
+        if (reportMapper.deleteById(report.getId()) == 0) {
             throw new BizException("mes.error.reportDoesNotExist");
         }
         periodGuard.checkStockOpen(report.getReportDate(), "mes.label.productionReport");
@@ -143,9 +180,20 @@ public class WoReportService {
             throw new BizException("mes.error.reportRevokeQtyUsed", op.getSeq(), op.getName(), plain(minGood));
         }
         workOrderService.revokeScrap(id, report.getScrapQty());
-        moldService.undoUse(reportId);
+        moldService.undoUse(report.getId());
         if (isLast(op, ops)) {
             taskService.onReportRevoked(id, report.getGoodQty());
+        }
+    }
+
+    /** 报工之后：工单开工、生成检验任务，报废累计到工单并检查是否完工 */
+    private void afterReport(MesWorkOrder wo, MesWoOp op, List<MesWoOp> ops, BigDecimal good, BigDecimal scrap, boolean firstArticle) {
+        workOrderService.markStarted(wo.getId());
+        taskService.onReport(wo, op, isLast(op, ops), firstArticle, good, scrap);
+        // 报废的产品不会再生产出来：完工 + 报废达到工单数量时完工
+        if (scrap.signum() > 0) {
+            workOrderService.addScrap(wo.getId(), scrap);
+            workOrderService.completeIfDone(wo.getId());
         }
     }
 
@@ -154,12 +202,12 @@ public class WoReportService {
     }
 
     /**
-     * 工序的合格数中已被使用的数量：下道工序的累计报工数，末道工序为已完工入库数量。
+     * 工序的合格数中已被使用的数量：下道工序的累计报工和正在委外的数量，末道工序为已完工入库数量。
      * 使用数量本来就超过合格数的（没有报工就完工入库，之后才补报工），不受此限制
      */
     private static BigDecimal usedGood(MesWorkOrder wo, MesWoOp op, List<MesWoOp> ops) {
         BigDecimal used = ops.stream().filter(o -> o.getSeq() > op.getSeq()).min(Comparator.comparing(MesWoOp::getSeq))
-                .map(next -> next.getGoodQty().add(next.getScrapQty())).orElse(wo.getFinishedQty());
+                .map(next -> next.getGoodQty().add(next.getScrapQty()).add(next.getOutsourceOpenQty())).orElse(wo.getFinishedQty());
         return used.compareTo(op.getGoodQty()) > 0 ? BigDecimal.ZERO : used;
     }
 

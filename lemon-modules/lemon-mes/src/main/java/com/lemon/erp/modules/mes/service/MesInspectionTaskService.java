@@ -1,12 +1,17 @@
 package com.lemon.erp.modules.mes.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.modules.mes.dto.QmsViews;
 import com.lemon.erp.modules.mes.entity.MesInspection;
 import com.lemon.erp.modules.mes.entity.MesMaterialPlan;
 import com.lemon.erp.modules.mes.entity.MesWoOp;
 import com.lemon.erp.modules.mes.entity.MesWorkOrder;
+import com.lemon.erp.modules.mes.entity.QmsInspectionDefect;
+import com.lemon.erp.modules.mes.entity.QmsInspectionItem;
 import com.lemon.erp.modules.mes.mapper.MesInspectionMapper;
+import com.lemon.erp.modules.mes.mapper.QmsInspectionDefectMapper;
+import com.lemon.erp.modules.mes.mapper.QmsInspectionItemMapper;
 import com.lemon.erp.modules.mes.model.InspectionStatus;
 import com.lemon.erp.modules.mes.model.QcType;
 import com.lemon.erp.modules.mes.model.WorkOrderClosedEvent;
@@ -42,6 +47,8 @@ import java.util.Set;
 public class MesInspectionTaskService {
 
     private final MesInspectionMapper inspectionMapper;
+    private final QmsInspectionItemMapper itemMapper;
+    private final QmsInspectionDefectMapper defectMapper;
     private final QmsPlanService planService;
     private final MesMaterialService materialPlanService;
     private final StockHoldService holdService;
@@ -70,10 +77,11 @@ public class MesInspectionTaskService {
      *
      * @param op   报工前的工序
      * @param last 是否末道工序
+     * @param firstArticle 是否生成首件检验任务（工序委外收回的不生成）
      */
-    void onReport(MesWorkOrder wo, MesWoOp op, boolean last, BigDecimal goodQty, BigDecimal scrapQty) {
+    void onReport(MesWorkOrder wo, MesWoOp op, boolean last, boolean firstArticle, BigDecimal goodQty, BigDecimal scrapQty) {
         boolean first = op.getGoodQty().add(op.getScrapQty()).signum() == 0 && goodQty.add(scrapQty).signum() > 0;
-        if (first && Integer.valueOf(1).equals(op.getFirstArticle()) && !inspectionMapper.exists(
+        if (firstArticle && first && Integer.valueOf(1).equals(op.getFirstArticle()) && !inspectionMapper.exists(
                 Wrappers.<MesInspection>lambdaQuery().eq(MesInspection::getWoOpId, op.getId()).eq(MesInspection::getType, QcType.FAI))) {
             MesInspection task = newTask(QcType.FAI, wo.getWoNo(), wo.getMaterialId(), BigDecimal.ONE);
             task.setWoId(wo.getId());
@@ -126,6 +134,32 @@ public class MesInspectionTaskService {
     @EventListener
     public void onWorkOrderCompleted(WorkOrderCompletedEvent e) {
         deletePending(e.woId());
+    }
+
+    /** 工序委外收回检验：过程检验任务，检验结果由 {@link MesInspectionService} 确认时处理委外的待检数量 */
+    Long createForOutsource(MesWorkOrder wo, Long opId, Long supplierId, BigDecimal qty, Long logId, String orderNo) {
+        MesInspection task = newTask(QcType.IPQC, wo.getWoNo(), wo.getMaterialId(), qty);
+        task.setWoId(wo.getId());
+        task.setWoOpId(opId);
+        task.setSupplierId(supplierId);
+        task.setOutsourceLogId(logId);
+        task.setRemark("工序委外收回 " + orderNo); // i18n-ignore
+        inspectionMapper.insert(task);
+        return task.getId();
+    }
+
+    /** 撤销工序委外收回：删除还没有确认的检验单 */
+    void deleteForOutsource(Long inspectionId) {
+        MesInspection i = inspectionMapper.selectById(inspectionId);
+        if (i == null) {
+            return;
+        }
+        if (i.getStatus() == InspectionStatus.CONFIRMED) {
+            throw new BizException("mes.error.opOutsourceInspected", i.getInspNo());
+        }
+        inspectionMapper.deleteById(inspectionId);
+        itemMapper.delete(Wrappers.<QmsInspectionItem>lambdaQuery().eq(QmsInspectionItem::getInspectionId, inspectionId));
+        defectMapper.delete(Wrappers.<QmsInspectionDefect>lambdaQuery().eq(QmsInspectionDefect::getInspectionId, inspectionId));
     }
 
     // ---------------------------------------------------------------- 内部

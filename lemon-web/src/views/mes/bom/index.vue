@@ -183,6 +183,7 @@
             <template v-else-if="column.key === 'firstArticle'">
               <a-checkbox v-model:checked="record.firstArticle">{{ $t('mes.bom.needFirstArticle') }}</a-checkbox>
             </template>
+            <template v-else-if="column.key === 'outsource'"><BomOpOutsource v-model:op="form.ops[index]" /></template>
             <template v-else-if="column.key === 'action'">
               <a-button type="link" danger size="small" @click="form.ops.splice(index, 1)"><DeleteOutlined /></a-button>
             </template>
@@ -236,6 +237,13 @@
                 <a-tag v-if="record.firstArticle === 1" color="purple" :bordered="false">{{ $t('mes.bom.firstArticle') }}</a-tag>
                 <span v-else class="sub-text">-</span>
               </template>
+              <template v-else-if="column.key === 'outsource'">
+                <template v-if="record.outsource === 1">
+                  {{ record.outsourceSupplierName || $t('mes.opOutsource.outsourced') }}
+                  <div class="sub-text">{{ $t('mes.opOutsource.settingText', { price: record.outsourcePrice == null ? '-' : formatQty(record.outsourcePrice), days: record.outsourceDays ?? '-' }) }}{{ record.outsourceQc === 1 ? ' · ' + $t('mes.opOutsource.qc') : '' }}</div>
+                </template>
+                <span v-else class="sub-text">-</span>
+              </template>
             </template>
           </a-table>
           <template v-if="docs.length">
@@ -259,6 +267,7 @@
 
 <script setup>
 import BomExcel from './BomExcel.vue'
+import BomOpOutsource from './BomOpOutsource.vue'
 import SubPage from '@/components/SubPage.vue'
 import { onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -340,6 +349,7 @@ const opColumns = [
   { title: t('mes.bom.stdHours'), key: 'stdHours', width: 170 },
   { title: t('mes.bom.pieceRate'), key: 'pieceRate', width: 150 },
   { title: t('mes.bom.firstArticle'), key: 'firstArticle', width: 160 },
+  { title: t('mes.opOutsource.outsourceCol'), key: 'outsource', width: 130 },
   { title: '', key: 'action', width: 50 }
 ]
 const opScrollX = opColumns.reduce((sum, c) => sum + c.width, 0)
@@ -362,7 +372,8 @@ const drawer = useFormDrawer({
         lossRate: Number(i.lossRate),
         materialLabel: `${i.materialCode} ${i.materialName}`
       })),
-      ops: bom.ops.map((o) => ({ ...o, key: rowKey(), stdHours: Number(o.stdHours), pieceRate: o.pieceRate == null ? undefined : Number(o.pieceRate), firstArticle: o.firstArticle === 1 }))
+      ops: bom.ops.map((o) => ({ ...o, key: rowKey(), stdHours: Number(o.stdHours), pieceRate: o.pieceRate == null ? undefined : Number(o.pieceRate), firstArticle: o.firstArticle === 1,
+        outsource: o.outsource === 1, outsourceQc: o.outsourceQc === 1, outsourcePrice: o.outsourcePrice == null ? undefined : Number(o.outsourcePrice) }))
     }
   },
   create: addBom,
@@ -375,7 +386,8 @@ const drawer = useFormDrawer({
     remark: f.remark || null,
     items: f.items.map((i) => ({ materialId: i.materialId, qty: i.qty, lossRate: i.lossRate ?? 0, refDes: i.refDes || null, remark: i.remark || null })),
     ops: f.ops.map((o) => ({ seq: o.seq, name: o.name, workCenterId: o.workCenterId, stdHours: o.stdHours ?? 0, pieceRate: o.pieceRate ?? null,
-      firstArticle: !!o.firstArticle }))
+      firstArticle: !!o.firstArticle, outsource: !!o.outsource, outsourceSupplierId: o.outsourceSupplierId ?? null, outsourcePrice: o.outsourcePrice ?? null,
+      outsourceDays: o.outsourceDays ?? null, outsourceQc: !!o.outsourceQc }))
   }),
   onSuccess: load
 })
@@ -383,7 +395,7 @@ const { formRef, form } = drawer
 
 function addOp() {
   const next = form.value.ops.reduce((max, o) => Math.max(max, o.seq || 0), 0) + 10
-  form.value.ops.push({ key: rowKey(), seq: next, name: '', workCenterId: undefined, stdHours: 0, firstArticle: false })
+  form.value.ops.push({ key: rowKey(), seq: next, name: '', workCenterId: undefined, stdHours: 0, firstArticle: false, outsource: false, outsourceQc: false })
 }
 
 const makeDefault = useAction((record) => setDefaultBom(record.id), { successKey: 'mes.bom.defaultSet', reload: () => load() })
@@ -478,7 +490,8 @@ const opViewColumns = [
   { title: t('mes.wo.workCenter'), dataIndex: 'workCenterName', width: 180 },
   { title: t('mes.bom.stdHours'), key: 'stdHours', width: 120 },
   { title: t('mes.bom.pieceRate'), key: 'pieceRate', width: 120 },
-  { title: t('mes.bom.firstArticle'), key: 'firstArticle', width: 130 }
+  { title: t('mes.bom.firstArticle'), key: 'firstArticle', width: 130 },
+  { title: t('mes.opOutsource.outsourceCol'), key: 'outsource', width: 200 }
 ]
 const docColumns = [
   { title: t('mes.wo.material'), key: 'material', width: 220 },

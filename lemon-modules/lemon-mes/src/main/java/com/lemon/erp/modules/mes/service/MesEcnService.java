@@ -295,7 +295,7 @@ public class MesEcnService {
                 diffs.add(opDiff(EcnDiff.Action.REMOVED, seq, o, null));
             } else if (!Objects.equals(o.getName(), n.getName()) || !Objects.equals(o.getWorkCenterId(), n.getWorkCenterId())
                     || !same(o.getStdHours(), n.getStdHours()) || !same(o.getPieceRate(), n.getPieceRate())
-                    || !Objects.equals(o.getFirstArticle(), n.getFirstArticle())) {
+                    || !Objects.equals(o.getFirstArticle(), n.getFirstArticle()) || !Objects.equals(outsource(o), outsource(n))) {
                 diffs.add(opDiff(EcnDiff.Action.CHANGED, seq, o, n));
             }
         }
@@ -314,7 +314,18 @@ public class MesEcnService {
                 o == null ? null : o.getWorkCenterName(), n == null ? null : n.getWorkCenterName(),
                 o == null ? null : o.getStdHours(), n == null ? null : n.getStdHours(),
                 o == null ? null : o.getPieceRate(), n == null ? null : n.getPieceRate(),
-                o == null ? null : o.getFirstArticle(), n == null ? null : n.getFirstArticle());
+                o == null ? null : o.getFirstArticle(), n == null ? null : n.getFirstArticle(), outsource(o), outsource(n));
+    }
+
+    /** 委外设置（加工商 / 含税单价 / 加工天数），不是委外工序时为空 */
+    private static String outsource(MesBomOp op) {
+        if (op == null || !Integer.valueOf(1).equals(op.getOutsource())) {
+            return null;
+        }
+        return Messages.get("mes.text.outsourceSetting", op.getOutsourceSupplierName() == null ? "-" : op.getOutsourceSupplierName(),
+                op.getOutsourcePrice() == null ? "-" : op.getOutsourcePrice().stripTrailingZeros().toPlainString(),
+                op.getOutsourceDays() == null ? "-" : String.valueOf(op.getOutsourceDays()))
+                + (Integer.valueOf(1).equals(op.getOutsourceQc()) ? Messages.get("mes.text.outsourceQc") : "");
     }
 
     private static boolean same(BigDecimal a, BigDecimal b) {

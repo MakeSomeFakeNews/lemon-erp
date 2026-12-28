@@ -35,8 +35,11 @@ public class MesInspection extends BaseEntity {
 
     private Long woId;
 
-    /** 工单工序（首件检验） */
+    /** 工单工序（首件检验、工序委外收回检验） */
     private Long woOpId;
+
+    /** 工序委外的收回记录：确认后处理委外的待检数量 */
+    private Long outsourceLogId;
 
     private Long planId;
 

@@ -23,4 +23,11 @@ public interface MesWoOpMapper extends BaseMapper<MesWoOp> {
     /** 撤销报工：扣减累计数量，扣减后的合格数不少于 minGood（下道工序、完工入库已使用的数量） */
     int revokeReport(@Param("id") Long id, @Param("goodQty") BigDecimal goodQty, @Param("scrapQty") BigDecimal scrapQty,
                      @Param("hours") BigDecimal hours, @Param("minGood") BigDecimal minGood);
+
+    /**
+     * 增减正在委外的数量
+     *
+     * @param cap 上道工序的合格数（第一道为工单数量）：本厂报工 + 委外不能超过；减少时为空
+     */
+    int addOutsourceOpen(@Param("id") Long id, @Param("qty") BigDecimal qty, @Param("cap") BigDecimal cap);
 }

@@ -1287,4 +1287,17 @@ export default {
     'CANCEL': 'Cancelled', // 取消
     'REOPEN': 'Reopened', // 重新打开
   },
+  // 工序委外状态
+  mes_op_outsource_status: {
+    'DRAFT': 'Draft', // 草稿
+    'APPROVING': 'In Approval', // 审批中
+    'EXECUTING': 'In Progress', // 执行中
+    'DONE': 'Completed', // 已完成
+    'CLOSED': 'Closed', // 已关闭
+  },
+  // 工序委外收发
+  mes_op_outsource_move: {
+    'SEND': 'Send', // 发出
+    'RECEIVE': 'Receive', // 收回
+  },
 }

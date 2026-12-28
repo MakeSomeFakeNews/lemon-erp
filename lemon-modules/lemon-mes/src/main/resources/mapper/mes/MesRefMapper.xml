@@ -40,6 +40,8 @@
     <select id="findSupplier" resultType="java.lang.String">
         SELECT CASE
             WHEN EXISTS (SELECT 1 FROM mes_inspection WHERE supplier_id = #{id}) THEN 'mes.label.incomingInspection'
+            WHEN EXISTS (SELECT 1 FROM mes_op_outsource WHERE supplier_id = #{id}) THEN 'mes.label.opOutsource'
+            WHEN EXISTS (SELECT 1 FROM mes_bom_op WHERE outsource_supplier_id = #{id}) THEN 'mes.label.bom'
         END
     </select>
 

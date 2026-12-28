@@ -159,6 +159,9 @@ export default {
     reworkInPlace: 'Rework in Original WO',
     reworkByOrder: 'Create Rework Order',
     tips: {
+      RETURN_OUTSOURCE: 'Return: sent back to the processor to redo, then received and inspected again',
+      CONCESSION_OUTSOURCE: 'Concession: counted as good so the next operation can continue',
+      SCRAP_OUTSOURCE: 'Scrap: counted as scrap; you can claim against the processor',
       CONCESSION_PRODUCT: 'Concession: for failed final inspections, the quantity counts toward completion receipt',
       SCRAP_PRODUCT: 'Scrap: judged as scrap. For products not yet received, revoke the original report in the work order and report them as scrap',
       REWORK_IN_PLACE: 'Rework: for products not yet received. Rework within the original work order, then run the final inspection again before receipt',

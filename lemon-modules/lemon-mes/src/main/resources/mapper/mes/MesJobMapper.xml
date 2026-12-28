@@ -15,4 +15,13 @@
         WHERE status IN ('RELEASED', 'STARTED') AND plan_end &lt; #{today}
     </select>
 
+    <select id="selectOverdueOpOutsources" resultType="java.util.Map">
+        SELECT o.id AS "id", o.order_no AS "orderNo", o.due_date AS "dueDate", o.create_by AS "createBy", s.name AS "supplierName"
+        FROM mes_op_outsource o
+        LEFT JOIN scm_supplier s ON s.id = o.supplier_id
+        WHERE o.status = 'EXECUTING' AND o.due_date &lt; #{today}
+          AND EXISTS (SELECT 1 FROM mes_op_outsource_item i WHERE i.order_id = o.id
+                      AND i.sent_qty - i.good_qty - i.scrap_qty - i.returned_qty - i.checking_qty &gt; 0)
+    </select>
+
 </mapper>

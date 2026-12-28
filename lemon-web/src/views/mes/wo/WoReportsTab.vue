@@ -3,14 +3,14 @@
     <template #bodyCell="{ column, record }">
       <template v-if="column.key === 'op'">{{ record.opSeq }} {{ record.opName }}</template>
       <template v-else-if="['goodQty', 'scrapQty', 'hours'].includes(column.key)">{{ formatQty(record[column.key]) }}</template>
-      <template v-else-if="column.key === 'operator'">{{ record.operatorName || record.createByName }}</template>
+      <template v-else-if="column.key === 'operator'"><a-tag v-if="record.outsourceLogId" color="orange" :bordered="false">{{ $t('mes.opOutsource.outsourced') }}</a-tag><template v-else>{{ record.operatorName || record.createByName }}</template></template>
       <template v-else-if="column.key === 'pieceWage'">{{ record.pieceWage != null ? baseMoney.symbol + formatQty(record.pieceWage) : '-' }}</template>
       <template v-else-if="column.key === 'equipment'">
         {{ record.equipmentName || '-' }}
         <div v-if="record.moldCode" class="sub-text">{{ $t('mes.wo.moldShots', { code: record.moldCode, shots: record.shots }) }}</div>
       </template>
       <template v-else-if="column.key === 'action'">
-        <TableActions :actions="[{ key: 'revoke', label: $t('mes.wo.revokeReport'), icon: UndoOutlined, danger: true, onClick: () => revoke(record) }]" />
+        <TableActions :actions="[{ key: 'revoke', label: $t('mes.wo.revokeReport'), icon: UndoOutlined, danger: true, show: !record.outsourceLogId, onClick: () => revoke(record) }]" />
       </template>
     </template>
   </a-table>

@@ -13,6 +13,8 @@
         SELECT 'mes.merge.ncr', COUNT(*), 0 FROM qms_ncr WHERE supplier_id IN <include refid="ids"/>
         UNION ALL
         SELECT 'mes.merge.supplierClaim', COUNT(*), 0 FROM qms_supplier_claim WHERE supplier_id IN <include refid="ids"/>
+        UNION ALL
+        SELECT 'mes.merge.opOutsource', COUNT(*), 0 FROM mes_op_outsource WHERE supplier_id IN <include refid="ids"/>
     </select>
 
     <update id="mergeMrpResult">
@@ -29,6 +31,18 @@
 
     <update id="mergeSupplierClaim">
         UPDATE qms_supplier_claim SET supplier_id = #{targetId} WHERE supplier_id IN <include refid="ids"/>
+    </update>
+
+    <update id="mergeOpOutsource">
+        UPDATE mes_op_outsource SET supplier_id = #{targetId} WHERE supplier_id IN <include refid="ids"/>
+    </update>
+
+    <update id="mergeBomOp">
+        UPDATE mes_bom_op SET outsource_supplier_id = #{targetId} WHERE outsource_supplier_id IN <include refid="ids"/>
+    </update>
+
+    <update id="mergeWoOp">
+        UPDATE mes_wo_op SET outsource_supplier_id = #{targetId} WHERE outsource_supplier_id IN <include refid="ids"/>
     </update>
 
 </mapper>

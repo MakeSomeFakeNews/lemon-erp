@@ -40,6 +40,8 @@ public class MesDocNos {
         types.add(doc(WORK_ORDER, "mes.label.workOrder"));
         types.add(doc(REWORK_ORDER, "mes.label.reworkOrder"));
         Arrays.stream(WoDocKind.values()).forEach(k -> types.add(doc(k.getPrefix(), k.getDocName())));
+        types.add(doc(MesOpOutsourceService.DOC_NO, "mes.label.opOutsource"));
+        types.add(doc(MesOpOutsourceService.MOVE_NO, "mes.label.opOutsourceMove"));
         types.add(doc(SUPPLEMENT, "mes.label.supplementaryIssueRequest"));
         types.add(doc(MAINTENANCE, "mes.label.equipmentMaintenance"));
         types.add(doc(MesEcnService.DOC_NO, "mes.label.ecn"));

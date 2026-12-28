@@ -112,7 +112,8 @@ public class MesScheduleService {
             }
             if (start == null) {
                 start = cursor;
-                d = cursor;
+                // 委外工序不占用工作中心，按加工天数（自然日）
+                d = WoOpQty.outsourced(op) && WoOpQty.left(wo.getQty(), op).signum() > 0 ? cursor.plusDays(WoOpQty.outsourceDays(op)) : cursor;
             }
             woOpMapper.update(Wrappers.<MesWoOp>lambdaUpdate().set(MesWoOp::getPlanStart, start).set(MesWoOp::getPlanEnd, d)
                     .eq(MesWoOp::getId, op.getId()));
@@ -230,6 +231,6 @@ public class MesScheduleService {
 
     private static BigDecimal remainingHours(MesWorkOrder wo, MesWoOp op) {
         BigDecimal left = WoOpQty.left(wo.getQty(), op);
-        return left.signum() <= 0 ? BigDecimal.ZERO : left.multiply(op.getStdHours());
+        return left.signum() <= 0 || WoOpQty.outsourced(op) ? BigDecimal.ZERO : left.multiply(op.getStdHours());
     }
 }

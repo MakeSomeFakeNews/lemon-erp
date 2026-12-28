@@ -31,6 +31,17 @@ public class MesFlowBusinesses {
                 text("ecnNo", "mes.label.ecnNo"));
     }
 
+    /** 变量与 {@link MesOpOutsourceService#submit} 发起时传入的一致 */
+    @Bean
+    public FlowBusiness opOutsourceFlow() {
+        return FlowBusiness.of(MesOpOutsourceService.PROCESS_KEY, "mes.label.opOutsourceApproval",
+                number("amount", "mes.label.outsourceAmount"),
+                number("totalQty", "mes.label.outsourceQty"),
+                text("supplierName", "mes.label.processor"),
+                text("orderNo", "mes.label.opOutsourceNo"))
+                .withRecord(MesOpOutsourceService.RECORD, MesOpOutsourceService.FLOW);
+    }
+
     /** 变量与 {@link QmsNcrService#review} 发起时传入的一致 */
     @Bean
     public FlowBusiness ncrFlow() {

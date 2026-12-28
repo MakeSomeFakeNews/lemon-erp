@@ -108,6 +108,12 @@ public class MesBoardService {
                 if (left(wo.getQty(), op).signum() <= 0) {
                     continue;
                 }
+                if (WoOpQty.outsourced(op)) {
+                    // 委外工序按加工天数推演，不占用产能
+                    cursor = cursor.plusDays(WoOpQty.outsourceDays(op));
+                    eta.put(op.getId(), cursor);
+                    continue;
+                }
                 cursor = occupy(op.getWorkCenterId(), remainingHours(wo.getQty(), op), cursor, calendar, used, today);
                 if (cursor == null) {
                     break;
@@ -338,6 +344,9 @@ public class MesBoardService {
 
     /** 单件工时：标准工时，没有设置时按已报工的实际工时折算 */
     private static BigDecimal perUnit(MesWoOp op) {
+        if (WoOpQty.outsourced(op)) {
+            return BigDecimal.ZERO;
+        }
         if (op.getStdHours() != null && op.getStdHours().signum() > 0) {
             return op.getStdHours();
         }

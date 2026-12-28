@@ -648,4 +648,7 @@ export default {
   4380: 'Add Notes', // 追加备注
   4381: 'Handle Issues', // 处理事项
   480: 'Batch Traceability', // 批次追溯
+  481: 'Operation Outsourcing', // 工序委外
+  4810: 'Maintain Orders', // 委外单维护
+  4811: 'Send & Receive', // 发出与收回
 }

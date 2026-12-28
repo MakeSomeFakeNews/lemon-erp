@@ -4,19 +4,23 @@
 
     <!-- first_article_pending：需要首件检验、还没有已确认且不是不合格的首件检验单（与报工校验 WoReportService.firstArticlePassed 一致） -->
     <select id="selectByWo" resultType="com.lemon.erp.modules.mes.entity.MesWoOp">
-        SELECT o.*, w.name AS work_center_name,
+        SELECT o.*, w.name AS work_center_name, sp.name AS outsource_supplier_name,
                CASE WHEN o.first_article = 1 AND NOT EXISTS (
                    SELECT 1 FROM mes_inspection i
                    WHERE i.wo_op_id = o.id AND i.type = 'FAI' AND i.status = 'CONFIRMED' AND i.result &lt;&gt; 'FAIL')
                     THEN 1 ELSE 0 END AS first_article_pending
         FROM mes_wo_op o
         LEFT JOIN mes_work_center w ON w.id = o.work_center_id
+        LEFT JOIN scm_supplier sp ON sp.id = o.outsource_supplier_id
         WHERE o.wo_id = #{woId}
         ORDER BY o.seq, o.id
     </select>
 
+    <!-- 委外的工序没有本厂工时，不按标准工时计算工费 -->
     <select id="selectCostOps" resultType="com.lemon.erp.modules.mes.entity.MesWoOp">
-        SELECT o.id, o.seq, o.std_hours, o.good_qty, o.hours,
+        SELECT o.id, o.seq,
+               CASE WHEN o.outsource = 1 OR EXISTS (SELECT 1 FROM mes_op_outsource_item x WHERE x.op_id = o.id AND x.good_qty &gt; 0)
+                    THEN 0 ELSE o.std_hours END AS std_hours, o.good_qty, o.hours,
                COALESCE(w.labor_rate, 0) AS labor_rate, COALESCE(w.overhead_rate, 0) AS overhead_rate
         FROM mes_wo_op o
         LEFT JOIN mes_work_center w ON w.id = o.work_center_id
@@ -25,22 +29,29 @@
     </select>
 
     <insert id="insertBatch">
-        INSERT INTO mes_wo_op (wo_id, seq, name, work_center_id, std_hours, piece_rate, first_article, good_qty, scrap_qty, hours, create_time, update_time) VALUES
+        INSERT INTO mes_wo_op (wo_id, seq, name, work_center_id, std_hours, piece_rate, first_article, outsource, outsource_supplier_id, outsource_price, outsource_days, outsource_qc, good_qty, scrap_qty, hours, create_time, update_time) VALUES
         <foreach collection="list" item="i" separator=",">
-            (#{i.woId}, #{i.seq}, #{i.name}, #{i.workCenterId}, #{i.stdHours}, #{i.pieceRate}, COALESCE(#{i.firstArticle}, 0), 0, 0, 0, NOW(), NOW())
+            (#{i.woId}, #{i.seq}, #{i.name}, #{i.workCenterId}, #{i.stdHours}, #{i.pieceRate}, COALESCE(#{i.firstArticle}, 0), COALESCE(#{i.outsource}, 0), #{i.outsourceSupplierId}, #{i.outsourcePrice}, #{i.outsourceDays}, COALESCE(#{i.outsourceQc}, 0), 0, 0, 0, NOW(), NOW())
         </foreach>
     </insert>
 
     <update id="addReport">
         UPDATE mes_wo_op SET good_qty = good_qty + #{goodQty}, scrap_qty = scrap_qty + #{scrapQty}, hours = hours + #{hours},
                              update_time = NOW()
-        WHERE id = #{id} AND good_qty + scrap_qty + #{goodQty} + #{scrapQty} &lt;= #{maxQty}
+        WHERE id = #{id} AND good_qty + scrap_qty + outsource_open_qty + #{goodQty} + #{scrapQty} &lt;= #{maxQty}
     </update>
 
     <update id="revokeReport">
         UPDATE mes_wo_op SET good_qty = good_qty - #{goodQty}, scrap_qty = scrap_qty - #{scrapQty}, hours = hours - #{hours},
                              update_time = NOW()
         WHERE id = #{id} AND good_qty - #{goodQty} &gt;= #{minGood} AND scrap_qty &gt;= #{scrapQty} AND hours &gt;= #{hours}
+    </update>
+
+    <!-- 正在委外的数量；cap 为空（释放）时不校验上限 -->
+    <update id="addOutsourceOpen">
+        UPDATE mes_wo_op SET outsource_open_qty = outsource_open_qty + #{qty}, update_time = NOW()
+        WHERE id = #{id} AND outsource_open_qty + #{qty} &gt;= 0
+        <if test="cap != null">AND good_qty + scrap_qty + outsource_open_qty + #{qty} &lt;= #{cap}</if>
     </update>
 
 </mapper>

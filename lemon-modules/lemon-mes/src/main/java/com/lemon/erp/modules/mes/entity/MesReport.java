@@ -44,6 +44,9 @@ public class MesReport extends BaseEntity {
     /** 使用的模具工装 */
     private Long moldId;
 
+    /** 工序委外收回生成的报工：收发记录，没有工时、操作员和计件工资 */
+    private Long outsourceLogId;
+
     /** 模次，累计到模具的使用次数 */
     private Integer shots;
 

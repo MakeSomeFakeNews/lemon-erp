@@ -89,11 +89,11 @@ public class WoChangeService {
         return newId;
     }
 
-    /** 已开工的数量：已完工与各工序已报工（合格 + 报废）的最大值 */
+    /** 已开工的数量：已完工与各工序已报工（合格 + 报废）、正在委外数量的最大值 */
     private BigDecimal startedQty(MesWorkOrder wo) {
         BigDecimal max = wo.getFinishedQty();
         for (MesWoOp op : lineService.ops(wo.getId())) {
-            max = max.max(op.getGoodQty().add(op.getScrapQty()));
+            max = max.max(op.getGoodQty().add(op.getScrapQty()).add(op.getOutsourceOpenQty()));
         }
         return max;
     }

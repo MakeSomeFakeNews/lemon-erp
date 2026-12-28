@@ -74,6 +74,7 @@ public class MesStatService {
     /** 人员计件统计 */
     @DataPermission(table = "mes_work_order", deptColumn = "dept_id", userColumn = "create_by")
     public MesStatViews.Summary<MesStatViews.ReportRow> piece(MesStatDimension dim, MesStatQuery q) {
+        q.setOwnOnly(true);
         return reportSummary(PIECE_DIMS, dim, q);
     }
 

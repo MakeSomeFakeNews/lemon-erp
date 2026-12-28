@@ -121,7 +121,7 @@
           <template v-if="detail.status === NcrStatus.OPEN">
             <a-button v-perm="'qms:ncr:edit'" type="primary" @click="reviewRef.open(detail.id)">{{ $t('qms.ncr.review') }}</a-button>
             <span v-if="!partlyExecuted" v-perm="'qms:ncr:edit'">
-              <a-popconfirm v-if="detail.source === NcrSource.INSPECTION" :title="$t('qms.ncr.cancelConfirm')" @confirm="cancel">
+              <a-popconfirm v-if="detail.source === NcrSource.INSPECTION && !detail.outsourceLogId" :title="$t('qms.ncr.cancelConfirm')" @confirm="cancel">
                 <a-button>{{ $t('common.action.cancel') }}</a-button>
               </a-popconfirm>
             </span>

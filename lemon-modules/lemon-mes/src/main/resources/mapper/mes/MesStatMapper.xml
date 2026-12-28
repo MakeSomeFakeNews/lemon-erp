@@ -14,6 +14,8 @@
         LEFT JOIN sys_dept d ON d.id = u.dept_id
         WHERE r.report_date &gt;= #{q.begin} AND r.report_date &lt;= #{q.end}
         <if test="q.operatorId != null">AND r.operator_id = #{q.operatorId}</if>
+        <!-- 人员计件：不含工序委外收回 -->
+        <if test="q.ownOnly">AND r.outsource_log_id IS NULL</if>
         <if test="q.workCenterId != null">AND op.work_center_id = #{q.workCenterId}</if>
         <if test="q.noWorkCenter != null and q.noWorkCenter">AND op.work_center_id IS NULL</if>
         <if test="q.opName != null and q.opName != ''">AND op.name = #{q.opName}</if>
@@ -28,7 +30,7 @@
     <sql id="reportMeasures">
         COUNT(*) AS report_count, COUNT(DISTINCT r.wo_id) AS wo_count, COUNT(DISTINCT r.operator_id) AS operator_count,
         SUM(r.good_qty) AS good_qty, SUM(r.scrap_qty) AS scrap_qty, SUM(r.hours) AS hours,
-        SUM((r.good_qty + r.scrap_qty) * COALESCE(op.std_hours, 0)) AS std_hours, SUM(COALESCE(r.piece_wage, 0)) AS piece_wage
+        SUM(CASE WHEN r.outsource_log_id IS NULL THEN (r.good_qty + r.scrap_qty) * COALESCE(op.std_hours, 0) ELSE 0 END) AS std_hours, SUM(COALESCE(r.piece_wage, 0)) AS piece_wage
     </sql>
 
     <select id="selectReportSummary" resultType="com.lemon.erp.modules.mes.dto.MesStatViews$ReportRow">
@@ -102,6 +104,8 @@
         LEFT JOIN mes_equipment eq ON eq.id = r.equipment_id
         WHERE r.report_date &gt;= #{q.begin} AND r.report_date &lt;= #{q.end}
         <if test="q.operatorId != null">AND r.operator_id = #{q.operatorId}</if>
+        <!-- 人员计件：不含工序委外收回 -->
+        <if test="q.ownOnly">AND r.outsource_log_id IS NULL</if>
         <if test="q.workCenterId != null">AND op.work_center_id = #{q.workCenterId}</if>
         <if test="q.noWorkCenter != null and q.noWorkCenter">AND op.work_center_id IS NULL</if>
         <if test="q.opName != null and q.opName != ''">AND op.name = #{q.opName}</if>

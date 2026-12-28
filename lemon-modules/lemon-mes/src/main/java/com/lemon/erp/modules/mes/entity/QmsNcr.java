@@ -95,6 +95,9 @@ public class QmsNcr extends BaseEntity {
     private QcType inspType;
     @TableField(exist = false)
     private WorkOrderStatus woStatus;
+    /** 来源检验单为工序委外收回检验时的收回记录 */
+    @TableField(exist = false)
+    private Long outsourceLogId;
     /** 处置明细 */
     @TableField(exist = false)
     private List<QmsNcrLine> lines;
