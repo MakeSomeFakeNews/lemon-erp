@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.mes.service;
 
+import org.springframework.transaction.annotation.Isolation;
 import com.lemon.erp.modules.wms.model.HoldLine;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -118,7 +119,7 @@ public class MesInspectionService {
         return inspection;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long create(InspectionRequest req) {
         lockWorkOrders(null, req);
         Prepared p = prepare(req);
@@ -133,7 +134,7 @@ public class MesInspectionService {
         return inspection.getId();
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void update(Long id, InspectionRequest req) {
         lockWorkOrders(id, req);
         MesInspection old = getDraft(id);
@@ -180,7 +181,7 @@ public class MesInspectionService {
         fqcService.onUpdated(old, get(id));
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(List<Long> ids) {
         ids.forEach(id -> lockWorkOrders(id, null));
         List<MesInspection> olds = ids.stream().distinct().map(this::getDraft).toList();
@@ -196,24 +197,25 @@ public class MesInspectionService {
     /** 成品检验涉及的工单（修改前、修改后）先锁定再读取，与报工、撤销报工串行 */
     private void lockWorkOrders(Long id, InspectionRequest req) {
         Set<Long> woIds = new HashSet<>();
-        MesInspection old = id == null ? null : inspectionMapper.selectForUpdate(id);
+        MesInspection old = id == null ? null : inspectionMapper.selectById(id);
         if (old != null && FqcCoverageService.woOf(old) != null) {
             woIds.add(old.getWoId());
         }
         if (req != null && req.type() == QcType.FQC && StringUtils.hasText(req.sourceNo())) {
-            Long woId = inspectionMapper.selectWoIdForUpdate(req.sourceNo().trim());
-            if (woId != null) {
-                woIds.add(woId);
+            MesWorkOrder wo = workOrderMapper.selectOne(Wrappers.<MesWorkOrder>lambdaQuery().select(MesWorkOrder::getId)
+                    .eq(MesWorkOrder::getWoNo, req.sourceNo().trim()));
+            if (wo != null) {
+                woIds.add(wo.getId());
             }
         }
-        fqcService.lock(woIds.toArray(Long[]::new));
+        fqcService.lock(woIds);
     }
 
     /**
      * 确认：检验结论生效，之后不能修改、删除。来料检验合格、让步接收放行待检库存，不合格保持冻结并通知采购；
      * 不合格的检验自动生成不合格品处理单
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void confirm(Long id) {
         lockWorkOrders(id, null);
         MesInspection i = getDraft(id);
@@ -247,6 +249,9 @@ public class MesInspectionService {
             }
         } else if (i.getOutsourceLogId() != null) {
             outsourceService.acceptChecked(i.getOutsourceLogId(), i.getInspectQty(), i.getInspectDate());
+        }
+        if (FqcCoverageService.woOf(i) != null) {
+            fqcService.onConfirmed(i);
         }
     }
 

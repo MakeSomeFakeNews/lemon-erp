@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.mes.service;
 
+import org.springframework.transaction.annotation.Isolation;
 import com.lemon.erp.modules.wms.model.StockOutType;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -180,8 +181,9 @@ public class QmsNcrService {
      *
      * @return 是否进入审批
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public boolean review(Long id, QmsRequests.NcrReview req) {
+        lockWorkOrder(id);
         QmsNcr ncr = requireStatus(id, NcrStatus.OPEN, "mes.label.review");
         List<QmsNcrLine> lines = toLines(ncr, req);
         dictLookup.check("qms_responsibility", req.responsibility(), "mes.label.responsibility");
@@ -207,8 +209,9 @@ public class QmsNcrService {
     }
 
     /** 录入挑选结果：合格的放行（来料解冻，成品计入可完工入库数量），不合格的退回待评审，按剩余数量继续处置 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void sortResult(Long id, BigDecimal goodQty) {
+        lockWorkOrder(id);
         QmsNcr ncr = requireStatus(id, NcrStatus.SORTING, "mes.label.sortResult");
         QmsNcrLine line = ncr.getLines().stream().filter(l -> !l.done()).findFirst().orElseThrow();
         if (goodQty.compareTo(line.getQty()) > 0) {
@@ -230,6 +233,7 @@ public class QmsNcrService {
     @EventListener
     public void onFlowFinished(FlowFinishedEvent e) {
         FLOW.onFinished(e, (id, approved) -> {
+            lockWorkOrder(id);
             QmsNcr ncr = ncrMapper.selectDetail(id);
             if (ncr == null || ncr.getStatus() != NcrStatus.APPROVING) {
                 return;
@@ -244,8 +248,9 @@ public class QmsNcrService {
     }
 
     /** 取消：只有待评审的可以取消（误登记） */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void cancel(Long id) {
+        lockWorkOrder(id);
         QmsNcr ncr = requireStatus(id, NcrStatus.OPEN, "mes.label.cancel");
         checkNotExecuted(ncr);
         if (ncr.getOutsourceLogId() != null) {
@@ -270,6 +275,14 @@ public class QmsNcrService {
     }
 
     // ---------------------------------------------------------------- 内部
+
+    /** 先锁定来源工单再读取：撤销报工会同时减少待处置数量 */
+    private void lockWorkOrder(Long id) {
+        QmsNcr ncr = id == null ? null : ncrMapper.selectById(id);
+        if (ncr != null && ncr.getWoId() != null) {
+            workOrderMapper.lock(ncr.getWoId());
+        }
+    }
 
     private QmsNcr newNcr(NcrSource source, Long materialId, String batchNo, BigDecimal qty) {
         QmsNcr ncr = new QmsNcr();

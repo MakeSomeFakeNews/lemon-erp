@@ -18,11 +18,12 @@ public class MesReportInspection extends BaseEntity {
 
     private Long woId;
 
+    /** 末道工序的报工；为空表示重复送检，没有对应的产品，不能放行 */
     private Long reportId;
 
     private Long inspectionId;
 
-    /** 返工后重新检验的：原来判为不合格的检验单，这部分数量不再由它放行 */
+    /** 重新检验的（返工、复检）：原来的检验单，这部分数量不再由它放行 */
     private Long sourceInspectionId;
 
     private BigDecimal qty;

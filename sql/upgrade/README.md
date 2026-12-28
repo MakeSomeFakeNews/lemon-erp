@@ -72,6 +72,7 @@
 | `20261227_mes_shift.sql` | 生产分班次：新表 `mes_shift`，`mes_work_center.shift_ids`、`mes_dispatch.shift_id`、`mes_report.shift_id`（已有数据为空，不分班次） |
 | `20261227_mes_report_fqc.sql` | 检验单记录对应的报工已撤销的数量（`mes_inspection.revoked_qty`，已有检验单为 0），撤销的数量不再用于完工入库 |
 | `20261227_mes_report_inspection.sql` | 报工与成品检验单按数量对应（新表 `mes_report_inspection`），撤销报工只影响实际检验过的数量。已有报工没有对应关系；执行过早期开发版 `20261227_mes_report_fqc.sql` 的库，把 `mes_report.fqc_inspection_id` 换算后删除。在 `20261227_mes_report_fqc.sql` 之后执行 |
+| `20261227_mes_fqc_return.sql` | 报工与检验单的数量对应增加“重复送检、没有对应产品”（`mes_report_inspection.report_id` 可空）；完工入库单记录之后退料已冲减的材料成本（`mes_wo_doc.returned_cost`，已有冲减回填到退料前最近的一张完工入库单），连续退料不再重复冲减。在 `20261227_mes_report_inspection.sql` 之后执行 |
 
 之后的变更按 `YYYYMMDD_名称.sql`（变更当天的日期）新增，并在上表中登记。
 

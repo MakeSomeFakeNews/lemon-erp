@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.mes.service;
 
+import org.springframework.transaction.annotation.Isolation;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
@@ -180,7 +181,7 @@ public class MesDispatchService {
     }
 
     /** 从任务报工，操作员为本人；可以多于派工数量，工序的数量限制与按工单报工相同 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void report(Long id, DispatchRequests.Report req) {
         MesDispatch d = requireMine(id);
         if (d.getStatus() != DispatchStatus.PENDING) {

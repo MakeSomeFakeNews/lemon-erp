@@ -109,6 +109,10 @@
           AND NOT EXISTS (SELECT 1 FROM mes_wo_op p WHERE p.wo_id = #{id} AND p.outsource_open_qty &gt; 0)
     </update>
 
+    <update id="lock">
+        UPDATE mes_work_order SET update_time = update_time WHERE id = #{id}
+    </update>
+
     <update id="lockExecutable">
         UPDATE mes_work_order SET update_time = NOW() WHERE id = #{id} AND status IN ('RELEASED', 'STARTED')
     </update>

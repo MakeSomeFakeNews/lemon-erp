@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.mes.service;
 
+import org.springframework.transaction.annotation.Isolation;
 import java.util.ArrayList;
 import java.time.LocalDate;
 import com.lemon.erp.modules.mes.dto.BackflushLine;
@@ -113,7 +114,7 @@ public class MesWoDocService {
     }
 
     /** 领料 / 退料 / 完工入库，返回新单据 ID */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long create(Long woId, WoDocKind kind, WoDocRequest req) {
         if (kind == WoDocKind.SUPPLEMENT) {
             throw new BizException("mes.error.submitSupplementaryIssueRequestSupplementaryIssues");
@@ -122,12 +123,14 @@ public class MesWoDocService {
     }
 
     /** 补料申请发料：不受领料上限限制，计入已补料；由 {@link MesSupplementService} 校验申请数量 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public MesWoDoc issueSupplement(Long woId, WoDocRequest req) {
         return docMapper.selectById(save(woId, WoDocKind.SUPPLEMENT, req));
     }
 
     private Long save(Long woId, WoDocKind kind, WoDocRequest req) {
+        // 先锁定工单再读取：并发的入库、报工、撤销、检验依次处理，完工上限按最新的累计数量校验
+        workOrderService.lock(List.of(woId));
         // 报废入库：完工 + 报废达到数量而完工的工单，报废品还可以继续入库
         MesWorkOrder wo = kind == WoDocKind.SCRAP ? workOrderService.getScrapReceivable(woId) : workOrderService.getExecutable(woId);
         Map<Long, WmsMaterial> materials = materialService.mapByIds(req.items().stream().map(WoDocItemRequest::materialId).toList());

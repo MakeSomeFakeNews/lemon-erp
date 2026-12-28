@@ -31,12 +31,6 @@ public interface MesInspectionMapper extends BaseMapper<MesInspection> {
     List<Map<String, Object>> selectIqcStats(@Param("supplierIds") Collection<Long> supplierIds,
                                              @Param("beginDate") LocalDate beginDate, @Param("endDate") LocalDate endDate);
 
-    /** 锁定并读取最新的检验单，只含本表字段 */
-    MesInspection selectForUpdate(@Param("id") Long id);
-
-    /** 按工单号锁定工单，不存在时为空 */
-    Long selectWoIdForUpdate(@Param("woNo") String woNo);
-
     /**
      * 发货通知的出货检验合格数量：已确认且不是不合格的，加上不合格品处置中让步接收、挑选合格的
      *

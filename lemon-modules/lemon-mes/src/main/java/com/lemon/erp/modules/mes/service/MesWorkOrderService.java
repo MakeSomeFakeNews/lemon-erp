@@ -1,5 +1,8 @@
 package com.lemon.erp.modules.mes.service;
 
+import org.springframework.transaction.annotation.Isolation;
+import java.util.Objects;
+import java.util.Collection;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.enums.EnableStatus;
@@ -170,8 +173,9 @@ public class MesWorkOrderService {
      * 关闭：未完工的工单不再生产，已领未用的物料请先退料。实时库存成本：尚未转入产品的净领料成本和工费，
      * 有完工时追加到已完工产品（只追加仍在库的部分），没有完工时为在制品损失、不进入库存（{@link MesStockCosts#applyClose}）
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void close(Long id) {
+        lock(List.of(id));
         MesWorkOrder wo = getAccessible(id);
         if (!wo.getStatus().isExecutable()) {
             throw new BizException("mes.error.onlyReleasedProductionWorkOrdersClosed");
@@ -251,6 +255,14 @@ public class MesWorkOrderService {
 
     MesWorkOrder getAccessible(Long id) {
         return DataScopes.require(WO_RULE, () -> workOrderMapper.selectById(id), "mes.error.workOrderDoesNotExistAccess");
+    }
+
+    /**
+     * 按 ID 顺序锁定工单，之后读取的数量在事务结束前不会被其他操作改变。涉及工单数量的操作都先锁定工单再读取、校验。
+     * 锁定前读取过数据的事务使用 READ_COMMITTED，否则 MySQL 锁定后读到的仍是旧数据
+     */
+    void lock(Collection<Long> ids) {
+        ids.stream().filter(Objects::nonNull).distinct().sorted().forEach(workOrderMapper::lock);
     }
 
     /** 重新读取（不校验数据权限，调用方已校验） */

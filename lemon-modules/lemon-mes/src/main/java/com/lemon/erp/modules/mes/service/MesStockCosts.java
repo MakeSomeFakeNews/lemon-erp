@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.mes.service;
 
+import com.lemon.erp.common.util.Decimals;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.framework.data.Queries;
 import com.lemon.erp.framework.finance.StandardCostProvider;
@@ -158,9 +159,9 @@ public class MesStockCosts {
         if (reduce.compareTo(CENT) < 0) {
             return null;
         }
-        // 按各完工入库单转入的材料成本分摊，每张入库单的成本不会减成负数
+        // 按各完工入库单还没有冲减的材料成本分摊，不占用人工、制造费用和委外加工费，每张入库单的成本不会减成负数
         List<MesWoDoc> docs = finishDocs(wo.getId()).stream().filter(d -> d.getCostBasis() == FinishCostBasis.ACTUAL
-                && d.getMaterialCost() != null && d.getMaterialCost().signum() > 0).toList();
+                && materialLeft(d).signum() > 0).toList();
         BigDecimal applied = reduceStock(wo, allocate(reduce, docs));
         return new BigDecimal[] {reduce.negate(), applied};
     }
@@ -325,17 +326,24 @@ public class MesStockCosts {
     private record DocCost(Long wmsDocId, BigDecimal amount) {
     }
 
-    /** 金额按各单的材料成本分摊，最后一张取尾差 */
-    private static List<DocCost> allocate(BigDecimal amount, List<MesWoDoc> docs) {
-        BigDecimal total = docs.stream().map(MesWoDoc::getMaterialCost).reduce(BigDecimal.ZERO, BigDecimal::add);
+    /** 完工入库单转入的材料成本中，还没有被退料冲减的部分 */
+    private static BigDecimal materialLeft(MesWoDoc d) {
+        return Decimals.nz(d.getMaterialCost()).subtract(Decimals.nz(d.getReturnedCost())).max(BigDecimal.ZERO);
+    }
+
+    /** 金额按各单剩余的材料成本分摊并记在单据上，最后一张取尾差 */
+    private List<DocCost> allocate(BigDecimal amount, List<MesWoDoc> docs) {
+        BigDecimal total = Decimals.sum(docs, MesStockCosts::materialLeft);
         List<DocCost> list = new ArrayList<>();
         BigDecimal rest = amount;
         BigDecimal base = total;
         for (MesWoDoc d : docs) {
-            BigDecimal part = money(rest.multiply(d.getMaterialCost()).divide(base, 10, RoundingMode.HALF_UP));
+            BigDecimal part = money(rest.multiply(materialLeft(d)).divide(base, 10, RoundingMode.HALF_UP)).min(materialLeft(d));
+            docMapper.update(Wrappers.<MesWoDoc>lambdaUpdate().set(MesWoDoc::getReturnedCost, Decimals.nz(d.getReturnedCost()).add(part))
+                    .eq(MesWoDoc::getId, d.getId()));
             list.add(new DocCost(d.getWmsDocId(), part));
             rest = rest.subtract(part);
-            base = base.subtract(d.getMaterialCost());
+            base = base.subtract(materialLeft(d));
         }
         return list;
     }
@@ -360,7 +368,7 @@ public class MesStockCosts {
     /** 完工入库单，按先后 */
     private List<MesWoDoc> finishDocs(Long woId) {
         return docMapper.selectList(Wrappers.<MesWoDoc>lambdaQuery().select(MesWoDoc::getId, MesWoDoc::getWmsDocId, MesWoDoc::getCostBasis,
-                        MesWoDoc::getMaterialCost, MesWoDoc::getOutsourceCost)
+                        MesWoDoc::getMaterialCost, MesWoDoc::getReturnedCost, MesWoDoc::getOutsourceCost)
                 .eq(MesWoDoc::getWoId, woId).eq(MesWoDoc::getKind, WoDocKind.FINISH).orderByAsc(MesWoDoc::getId));
     }
 

@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.mes.service;
 
+import org.springframework.transaction.annotation.Isolation;
 import com.lemon.erp.modules.mes.mapper.MesDispatchMapper;
 import com.lemon.erp.modules.mes.entity.MesDispatch;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -65,8 +66,9 @@ public class WoReportService {
     private final BizPeriodGuard periodGuard;
 
     /** 报工：合格 + 报废累计不超过工单数量；报废累计到工单，已有完工入库且 完工 + 报废 达到工单数量时工单完工 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void report(Long id, ReportRequest req) {
+        workOrderService.lock(List.of(id));
         MesWorkOrder wo = workOrderService.getExecutable(id);
         Long operator = req.operatorId() != null ? req.operatorId() : SecurityUtils.getUserId();
         // 操作员有这道工序的派工时计入派工：填写了班次的只计入该班次或没有指定班次的，没有填写的优先当前班次
@@ -78,8 +80,9 @@ public class WoReportService {
     }
 
     /** 从派工任务报工：调用方已校验任务归属，不要求有工单的数据权限 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void reportDispatch(MesDispatch dispatch, ReportRequest req) {
+        workOrderService.lock(List.of(dispatch.getWoId()));
         doReport(workOrderService.getExecutableUnscoped(dispatch.getWoId()), req, dispatch);
     }
 
@@ -148,7 +151,7 @@ public class WoReportService {
      * 已完工、已关闭的工单和已结账期间的不能撤销；撤销后的合格数不能少于下道工序已报工的数量，末道工序不能少于已完工入库的数量，
      * 报废数不能少于已报废入库的数量
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void revoke(Long id, Long reportId) {
         // 先锁定工单再读取，之后读到的都是最新数量
         workOrderService.lockForRevoke(id);
@@ -217,6 +220,11 @@ public class WoReportService {
         if (report.getOutsourceAmount() != null && report.getOutsourceAmount().signum() > 0) {
             eventPublisher.publishEvent(new OpOutsourceRevokedEvent(report.getId()));
         }
+        List<MesWoOp> ops = woOpMapper.selectByWo(id);
+        MesWoOp op = ops.stream().filter(o -> o.getId().equals(report.getOpId())).findFirst().orElseThrow();
+        if (isLast(op, ops)) {
+            fqcService.beforeRevoke(id);
+        }
         if (reportMapper.deleteById(report.getId()) == 0) {
             throw new BizException("mes.error.reportDoesNotExist");
         }
@@ -224,7 +232,6 @@ public class WoReportService {
         if (report.getDispatchId() != null) {
             dispatchMapper.addDone(report.getDispatchId(), report.getGoodQty().negate(), report.getScrapQty().negate(), report.getHours().negate());
         }
-        List<MesWoOp> ops = woOpMapper.selectByWo(id);
         if (report.getScrapQty().signum() > 0) {
             BigDecimal scrapLeft = Decimals.sum(ops, MesWoOp::getScrapQty).subtract(report.getScrapQty());
             BigDecimal received = Decimals.sum(woDocMapper.selectList(Wrappers.<MesWoDoc>lambdaQuery()
@@ -233,7 +240,6 @@ public class WoReportService {
                 throw new BizException("mes.error.reportRevokeScrapReceived", plain(received));
             }
         }
-        MesWoOp op = ops.stream().filter(o -> o.getId().equals(report.getOpId())).findFirst().orElseThrow();
         BigDecimal minGood = report.getGoodQty().signum() > 0 ? usedGood(wo, op, ops) : BigDecimal.ZERO;
         if (woOpMapper.revokeReport(op.getId(), report.getGoodQty(), report.getScrapQty(), report.getHours(), minGood) == 0) {
             throw new BizException("mes.error.reportRevokeQtyUsed", op.getSeq(), op.getName(), plain(minGood));
@@ -241,7 +247,7 @@ public class WoReportService {
         workOrderService.revokeScrap(id, report.getScrapQty());
         moldService.undoUse(report.getId());
         if (isLast(op, ops)) {
-            fqcService.onReportRevoked(wo, report, op.getGoodQty().subtract(report.getGoodQty()));
+            fqcService.onReportRevoked(id, report);
         }
     }
 

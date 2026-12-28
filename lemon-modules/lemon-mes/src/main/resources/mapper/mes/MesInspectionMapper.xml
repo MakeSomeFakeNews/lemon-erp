@@ -68,14 +68,6 @@
         GROUP BY supplier_id
     </select>
 
-    <select id="selectForUpdate" resultType="com.lemon.erp.modules.mes.entity.MesInspection">
-        SELECT * FROM mes_inspection WHERE id = #{id} FOR UPDATE
-    </select>
-
-    <select id="selectWoIdForUpdate" resultType="java.lang.Long">
-        SELECT id FROM mes_work_order WHERE wo_no = #{woNo} FOR UPDATE
-    </select>
-
     <select id="selectOqcPassed" resultType="java.util.Map">
         SELECT i.material_id AS "materialId", COALESCE(i.batch_no, '') AS "batchNo", i.inspect_qty AS "qty"
         FROM mes_inspection i

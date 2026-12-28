@@ -11,9 +11,6 @@ import java.util.List;
 /** 成品检验与报工的数量对应。调用前已锁定工单，查询都读取最新已提交的数据（FOR UPDATE） */
 public interface MesReportInspectionMapper extends BaseMapper<MesReportInspection> {
 
-    /** 锁定工单，串行处理同一工单的报工、撤销和成品检验 */
-    int lockWorkOrder(@Param("woId") Long woId);
-
     /** 工单的数量对应，按报工先后 */
     List<MesReportInspection> selectByWo(@Param("woId") Long woId);
 

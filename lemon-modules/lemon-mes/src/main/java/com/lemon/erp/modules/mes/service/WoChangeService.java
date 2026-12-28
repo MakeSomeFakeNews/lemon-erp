@@ -1,5 +1,7 @@
 package com.lemon.erp.modules.mes.service;
 
+import org.springframework.transaction.annotation.Isolation;
+import java.util.List;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.framework.record.ChangeLogger;
@@ -39,8 +41,9 @@ public class WoChangeService {
     /**
      * 修改已下达工单的数量：不少于已完工数量和各工序已报工（合格 + 报废）数量；用料需求按新数量重算（已领超出的部分可退料）
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void changeQty(Long id, BigDecimal qty) {
+        workOrderService.lock(List.of(id));
         MesWorkOrder wo = workOrderService.getExecutable(id);
         WmsMaterial product = materialService.get(wo.getMaterialId());
         if (product.isSerialManaged() && qty.stripTrailingZeros().scale() > 0) {
@@ -64,8 +67,9 @@ public class WoChangeService {
      *
      * @return 新工单 ID
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long split(Long id, BigDecimal qty, LocalDate planStart, LocalDate planEnd) {
+        workOrderService.lock(List.of(id));
         MesWorkOrder wo = workOrderService.getAccessible(id);
         boolean draft = wo.getStatus() == WorkOrderStatus.DRAFT;
         if (!draft && !wo.getStatus().isExecutable()) {

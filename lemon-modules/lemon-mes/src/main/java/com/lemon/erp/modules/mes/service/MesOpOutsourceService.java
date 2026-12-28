@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.mes.service;
 
+import org.springframework.transaction.annotation.Isolation;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
@@ -195,10 +196,11 @@ public class MesOpOutsourceService {
     // ---------------------------------------------------------------- 发出、收回
 
     /** 发出：不超过委外单未发出的数量，以及上道工序已完成、本工序没有报工也没有发出的数量 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public String send(Long id, OpOutsourceRequests.Move req) {
         require(id, OpOutsourceStatus.EXECUTING);
         periodGuard.checkStockOpen(req.bizDate(), "mes.label.opOutsource");
+        workOrderService.lock(items(id).values().stream().map(MesOpOutsourceItem::getWoId).toList());
         Map<Long, MesOpOutsourceItem> items = items(id);
         String docNo = docNoService.next(MOVE_NO);
         boolean any = false;
@@ -222,10 +224,11 @@ public class MesOpOutsourceService {
     }
 
     /** 收回：合格 + 报废 + 未加工退回不超过在加工商处的数量 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public String receive(Long id, OpOutsourceRequests.Move req) {
         MesOpOutsource order = require(id, OpOutsourceStatus.EXECUTING);
         periodGuard.checkStockOpen(req.bizDate(), "mes.label.opOutsource");
+        workOrderService.lock(items(id).values().stream().map(MesOpOutsourceItem::getWoId).toList());
         Map<Long, MesOpOutsourceItem> items = items(id);
         String docNo = docNoService.next(MOVE_NO);
         boolean any = false;
@@ -262,7 +265,7 @@ public class MesOpOutsourceService {
     }
 
     /** 撤销收发记录（录错时使用）。收回的数量已被下道工序、完工入库使用，或已经检验确认的不能撤销 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void revoke(Long logId) {
         MesOpOutsourceLog log = logMapper.selectById(logId);
         if (log == null) {
@@ -273,6 +276,7 @@ public class MesOpOutsourceService {
             throw new BizException("mes.error.opOutsourceStatusNotAllowed", order.getOrderNo());
         }
         periodGuard.checkStockOpen(log.getBizDate(), "mes.label.opOutsource");
+        workOrderService.lock(List.of(items(order.getId()).get(log.getItemId()).getWoId()));
         MesOpOutsourceItem item = items(order.getId()).get(log.getItemId());
         MesWorkOrder wo = executable(item.getWoId());
         if (logMapper.deleteById(logId) == 0) {
@@ -303,25 +307,28 @@ public class MesOpOutsourceService {
     // ---------------------------------------------------------------- 收回检验的结果
 
     /** 检验合格、让步接收、挑选合格：计入合格 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void acceptChecked(Long logId, BigDecimal qty, LocalDate date) {
         settle(logId, qty, qty, BigDecimal.ZERO, date);
     }
 
     /** 评审报废：计入报废 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void scrapChecked(Long logId, BigDecimal qty, LocalDate date) {
         settle(logId, qty, BigDecimal.ZERO, qty, date);
     }
 
     /** 评审退货：退回加工商重做，重新成为在加工商处的数量 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void redoChecked(Long logId, BigDecimal qty) {
         settle(logId, qty, BigDecimal.ZERO, BigDecimal.ZERO, null);
     }
 
     private void settle(Long logId, BigDecimal qty, BigDecimal good, BigDecimal scrap, LocalDate date) {
         MesOpOutsourceLog log = logMapper.selectById(logId);
+        if (log != null) {
+            workOrderService.lock(List.of(itemMapper.selectById(log.getItemId()).getWoId()));
+        }
         if (log == null || logMapper.settleChecking(logId, qty, good, scrap) == 0
                 || itemMapper.move(log.getItemId(), BigDecimal.ZERO, good, scrap, BigDecimal.ZERO, qty.negate()) == 0) {
             throw new BizException("mes.error.opOutsourceCheckingChanged");
