@@ -268,7 +268,14 @@ public class MesInspectionService {
             }
         }
         if (!pass && shipment) {
-            holdService.holdRejected(i.getSourceNo(), i.getInspNo(), oqcService.picked(i.getSourceNo(), i.getMaterialId(), i.getBatchNo()), shipmentQty);
+            BigDecimal frozen = holdService.holdRejected(i.getSourceNo(), i.getInspNo(), oqcService.picked(i.getSourceNo(), i.getMaterialId(), i.getBatchNo()), shipmentQty);
+            if (frozen.compareTo(shipmentQty) < 0) {
+                // 拣出的库存已被其他单据占用：只处置实际冻结的，其余须重新拣货、检验
+                i.setDefectDesc((StringUtils.hasText(i.getDefectDesc()) ? i.getDefectDesc() : "检验单 " + i.getInspNo() + " 判定不合格") // i18n-ignore
+                        + "；库存不足，另有 " + shipmentQty.subtract(frozen).stripTrailingZeros().toPlainString() + " 没有冻结，请核对库存并重新拣货"); // i18n-ignore
+            }
+            shipmentQty = frozen;
+            oqcService.rejected(i, frozen);
         }
         if (FqcCoverageService.woOf(i) != null) {
             fqcService.onConfirmed(i);
@@ -350,13 +357,16 @@ public class MesInspectionService {
             if (req.type() == QcType.IQC) {
                 fillIqcSource(i, sourceNo, req);
             } else if (req.type() == QcType.OQC) {
-                oqcService.check(sourceNo, req.materialId(), req.batchNo(), req.inspectQty(), req.result());
+                i.setBatchNo(oqcService.batchOf(sourceNo, req.materialId(), req.batchNo()));
+                oqcService.check(sourceNo, req.materialId(), i.getBatchNo(), req.inspectQty(), req.result());
             } else {
                 fillWoSource(i, sourceNo, req);
             }
         }
         i.setMaterialId(req.materialId());
-        i.setBatchNo(StringUtils.hasText(req.batchNo()) ? req.batchNo().trim() : null);
+        if (StringUtils.hasText(req.batchNo())) {
+            i.setBatchNo(req.batchNo().trim());
+        }
         i.setInspectQty(req.inspectQty());
         List<QmsInspectionDefect> defects = toDefects(i, req);
         // 主要不良类型：数量最多的一种（数量相同取先填的）

@@ -6,11 +6,16 @@ import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.modules.mes.dto.OqcUnits;
 import com.lemon.erp.modules.mes.entity.MesInspection;
 import com.lemon.erp.modules.mes.entity.MesOqcRecheck;
+import com.lemon.erp.modules.mes.entity.QmsNcr;
 import com.lemon.erp.modules.mes.mapper.MesInspectionMapper;
 import com.lemon.erp.modules.mes.mapper.MesOqcRecheckMapper;
+import com.lemon.erp.modules.mes.mapper.QmsNcrMapper;
+import com.lemon.erp.modules.mes.model.InspectionStatus;
 import com.lemon.erp.modules.mes.model.QcResult;
+import com.lemon.erp.modules.mes.model.QcType;
 import com.lemon.erp.modules.scm.service.ScmQueryService;
 import com.lemon.erp.modules.wms.model.HoldLine;
+import com.lemon.erp.modules.wms.service.StockHoldService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -41,7 +46,9 @@ class OqcCoverageService {
 
     private final MesInspectionMapper inspectionMapper;
     private final MesOqcRecheckMapper recheckMapper;
+    private final QmsNcrMapper ncrMapper;
     private final ScmQueryService scmQueryService;
+    private final StockHoldService holdService;
 
     record Key(Long materialId, String batchNo) {
 
@@ -62,10 +69,28 @@ class OqcCoverageService {
         return map;
     }
 
-    /** 拣货明细；没有填写批次的包括全部批次 */
+    /**
+     * 送检的批次：没有填写、拣货只有一个批次时取该批次，有多个批次时须指明。没有批次管理的物料返回空
+     */
+    String batchOf(String deliveryNo, Long materialId, String batchNo) {
+        if (StringUtils.hasText(batchNo)) {
+            return batchNo.trim();
+        }
+        List<String> batches = scmQueryService.pickedLines(deliveryNo).stream().filter(l -> l.materialId().equals(materialId))
+                .map(l -> Key.of(materialId, l.batchNo()).batchNo()).distinct().sorted().toList();
+        if (batches.isEmpty() || batches.contains("")) {
+            return null;
+        }
+        if (batches.size() > 1) {
+            throw new BizException("mes.error.oqcBatchRequired", String.join("、", batches)); // i18n-ignore
+        }
+        return batches.get(0);
+    }
+
+    /** 拣货明细，按批次；没有批次管理的物料批次为空 */
     List<HoldLine> picked(String deliveryNo, Long materialId, String batchNo) {
         return scmQueryService.pickedLines(deliveryNo).stream().filter(l -> l.materialId().equals(materialId))
-                .filter(l -> !StringUtils.hasText(batchNo) || batchNo.trim().equals(l.batchNo())).toList();
+                .filter(l -> Key.of(materialId, batchNo).equals(Key.of(materialId, l.batchNo()))).toList();
     }
 
     /** 送检数量不超过拣货数量；合格的，合计也不超过拣货数量 */
@@ -89,22 +114,24 @@ class OqcCoverageService {
     /**
      * 确认检验单，状态变为已确认之前调用
      *
-     * @return 由这张检验单决定的数量：不合格的按此冻结库存、生成处理单
+     * @return 不合格时需要新冻结、处置的数量，实际冻结后调用 {@link #rejected}
      */
     BigDecimal confirm(MesInspection i) {
+        fillBatch(i);
         BigDecimal picked = Decimals.sum(picked(i.getSourceNo(), i.getMaterialId(), i.getBatchNo()), HoldLine::qty);
         if (picked.signum() == 0 && i.getResult() == QcResult.FAIL) {
-            // 已经出库或取消的，只登记不合格
-            return i.getInspectQty();
+            // 已经出库或取消的只登记检验结果，没有拣出的产品需要处置
+            return BigDecimal.ZERO;
         }
         check(i.getSourceNo(), i.getMaterialId(), i.getBatchNo(), i.getInspectQty(), i.getResult());
         List<OqcUnits> units = units(i.getSourceNo(), i.getMaterialId(), i.getBatchNo());
+        if (i.getResult() == QcResult.FAIL) {
+            align(i.getSourceNo(), units, picked);
+        }
         BigDecimal fresh = picked.subtract(Decimals.sum(units, OqcUnits::live)).max(BigDecimal.ZERO);
         BigDecimal again = i.getInspectQty().subtract(fresh).max(BigDecimal.ZERO);
         if (i.getResult() == QcResult.FAIL) {
-            BigDecimal handled = reject(i.getSourceNo(), units, again);
-            revoke(i.getId(), BigDecimal.ZERO, handled);
-            return i.getInspectQty().subtract(handled);
+            return i.getInspectQty().subtract(reject(i.getSourceNo(), units, again));
         }
         for (OqcUnits f : units) {
             BigDecimal part = again.min(f.rejected());
@@ -128,19 +155,43 @@ class OqcCoverageService {
      * @return 由原处理单处置的数量，其余由新的处理单处置
      */
     private BigDecimal reject(String deliveryNo, List<OqcUnits> units, BigDecimal again) {
-        BigDecimal left = again;
-        BigDecimal handled = BigDecimal.ZERO;
+        BigDecimal handled = revokeRechecked(deliveryNo, units, again);
+        BigDecimal left = again.subtract(handled);
+        left = left.subtract(revokePassed(units, left));
+        // 剩余的只能是仍待处置的
+        return handled.add(left.min(Decimals.sum(units, OqcUnits::rejected)));
+    }
+
+    /**
+     * 重新拣货减少数量后，放行的数量可能多于现在拣出的。没有新的不合格时继续有效（再增加拣货时不用重新检验）；
+     * 判为不合格时，多出的产品已经不在拣货中，先去掉，不能用来抵消现在判为不合格的数量
+     */
+    private void align(String deliveryNo, List<OqcUnits> units, BigDecimal picked) {
+        BigDecimal surplus = Decimals.sum(units, OqcUnits::passed).subtract(picked).max(BigDecimal.ZERO);
+        surplus = surplus.subtract(revokeRechecked(deliveryNo, units, surplus));
+        revokePassed(units, surplus);
+    }
+
+    /** 撤回复检合格、原处理单还没有处置的数量，回到原处理单；返回撤回的数量 */
+    private BigDecimal revokeRechecked(String deliveryNo, List<OqcUnits> units, BigDecimal qty) {
+        BigDecimal left = qty;
         for (MesOqcRecheck r : recheckMapper.selectByDelivery(deliveryNo)) {
             OqcUnits pass = units.stream().filter(u -> u.getId().equals(r.getInspectionId())).findFirst().orElse(null);
             BigDecimal part = pass == null ? BigDecimal.ZERO : left.min(r.getQty());
             if (part.signum() > 0) {
                 giveBack(r, part);
                 revoke(pass, part);
-                handled = handled.add(part);
+                units.stream().filter(u -> u.getId().equals(r.getSourceInspectionId()))
+                        .forEach(u -> u.setRecheckedQty(u.getRecheckedQty().subtract(part)));
                 left = left.subtract(part);
             }
         }
-        // 复检合格的已经在上面退回：合格的检验单剩下的都不在任何处理单中
+        return qty.subtract(left);
+    }
+
+    /** 撤回其他放行的数量（复检合格的先由 {@link #revokeRechecked} 撤回）：先合格的，再让步接收、挑选合格的；返回撤回的数量 */
+    private BigDecimal revokePassed(List<OqcUnits> units, BigDecimal qty) {
+        BigDecimal left = qty;
         for (boolean failed : new boolean[]{false, true}) {
             for (OqcUnits u : units.stream().filter(x -> x.failed() == failed).toList()) {
                 BigDecimal part = left.min(u.passed());
@@ -148,8 +199,16 @@ class OqcCoverageService {
                 left = left.subtract(part);
             }
         }
-        // 剩余的只能是仍待处置的
-        return handled.add(left.min(Decimals.sum(units, OqcUnits::rejected)));
+        return qty.subtract(left);
+    }
+
+    /**
+     * 不合格的检验单冻结库存之后：只负责实际冻结的数量，处理单按此生成
+     *
+     * @param frozen 实际冻结的数量
+     */
+    void rejected(MesInspection i, BigDecimal frozen) {
+        revoke(i.getId(), BigDecimal.ZERO, i.getInspectQty().subtract(frozen));
     }
 
     /** 处理单执行处置、录入挑选结果：待处置的数量以处理结果为准，撤回其中复检合格的数量 */
@@ -181,10 +240,36 @@ class OqcCoverageService {
         return related(all, materialId, batchNo);
     }
 
+    /** 以前没有填写批次的检验单补上批次：本单按现在的拣货；已确认不合格的按实际冻结的库存（冻结了多个批次的不处理） */
+    private void fillBatch(MesInspection i) {
+        String batch = batchOf(i.getSourceNo(), i.getMaterialId(), i.getBatchNo());
+        if (batch == null) {
+            return;
+        }
+        if (!batch.equals(i.getBatchNo())) {
+            i.setBatchNo(batch);
+            setBatch(i.getId(), batch);
+        }
+        for (MesInspection f : inspectionMapper.selectList(Wrappers.<MesInspection>lambdaQuery().eq(MesInspection::getType, QcType.OQC)
+                .eq(MesInspection::getSourceNo, i.getSourceNo()).eq(MesInspection::getMaterialId, i.getMaterialId())
+                .eq(MesInspection::getStatus, InspectionStatus.CONFIRMED).eq(MesInspection::getResult, QcResult.FAIL)
+                .isNull(MesInspection::getBatchNo))) {
+            List<String> batches = holdService.holdBatches(f.getInspNo());
+            if (batches.size() == 1 && StringUtils.hasText(batches.get(0))) {
+                setBatch(f.getId(), batches.get(0));
+                ncrMapper.update(Wrappers.<QmsNcr>lambdaUpdate().set(QmsNcr::getBatchNo, batches.get(0)).eq(QmsNcr::getInspectionId, f.getId()));
+            }
+        }
+    }
+
+    private void setBatch(Long id, String batchNo) {
+        inspectionMapper.update(Wrappers.<MesInspection>lambdaUpdate().set(MesInspection::getBatchNo, batchNo).eq(MesInspection::getId, id));
+    }
+
     /** 同一物料、批次的检验单，新的在前 */
     private static List<OqcUnits> related(List<OqcUnits> all, Long materialId, String batchNo) {
         return all.stream().filter(u -> u.getMaterialId().equals(materialId))
-                .filter(u -> !StringUtils.hasText(batchNo) || batchNo.trim().equals(u.getBatchNo())).toList();
+                .filter(u -> Key.of(materialId, batchNo).equals(Key.of(materialId, u.getBatchNo()))).toList();
     }
 
     private void giveBack(MesOqcRecheck r, BigDecimal qty) {

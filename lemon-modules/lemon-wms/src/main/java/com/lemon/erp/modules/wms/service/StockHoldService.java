@@ -15,6 +15,7 @@ import com.lemon.erp.modules.wms.mapper.WmsStockMapper;
 import com.lemon.erp.modules.wms.model.HoldLine;
 import com.lemon.erp.modules.wms.model.HoldStatus;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +42,7 @@ public class StockHoldService {
     private final WmsStockHoldMapper holdMapper;
     private final WmsStockMapper stockMapper;
     private final WmsMaterialMapper materialMapper;
+    private final ObjectProvider<StockHoldGuard> guards;
 
     public PageResult<WmsStockHold> page(long current, long size, String status, String keyword, String sourceNo) {
         Page<WmsStockHold> page = Page.of(current, size);
@@ -109,20 +111,18 @@ public class StockHoldService {
      *
      * @param sourceNo 发货通知单号
      * @param qty      最多冻结的数量（检验数量）
+     * @return 实际冻结的数量，库存已被其他单据占用时小于 qty
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void holdRejected(String sourceNo, String inspNo, List<HoldLine> lines, BigDecimal qty) {
+    public BigDecimal holdRejected(String sourceNo, String inspNo, List<HoldLine> lines, BigDecimal qty) {
         BigDecimal remaining = qty;
         for (HoldLine l : lines) {
             if (remaining.signum() <= 0) {
                 break;
             }
             // 该位置已有一部分冻结时，冻结其余可用的数量
-            BigDecimal take = remaining.min(l.qty()).min(available(l));
+            BigDecimal take = freeze(l, remaining.min(l.qty()));
             if (take.signum() <= 0) {
-                continue;
-            }
-            if (stockMapper.freeze(l.warehouseId(), l.locationId(), l.materialId(), l.batchNo(), take) == 0) {
                 continue;
             }
             WmsStockHold h = new WmsStockHold();
@@ -138,6 +138,27 @@ public class StockHoldService {
             holdMapper.insert(h);
             remaining = remaining.subtract(take);
         }
+        return qty.subtract(remaining);
+    }
+
+    /** 冻结不超过 max 的可用数量，返回实际冻结的数量；期间库存被其他单据占用时按最新的数量重试 */
+    private BigDecimal freeze(HoldLine l, BigDecimal max) {
+        for (int n = 0; n < 5; n++) {
+            BigDecimal take = max.min(available(l));
+            if (take.signum() <= 0) {
+                return BigDecimal.ZERO;
+            }
+            if (stockMapper.freeze(l.warehouseId(), l.locationId(), l.materialId(), l.batchNo(), take) > 0) {
+                return take;
+            }
+        }
+        throw new BizException("wms.error.frozenStockHasChangedRefreshTry");
+    }
+
+    /** 检验单冻结的库存所在的批次 */
+    public List<String> holdBatches(String inspNo) {
+        return holdMapper.selectList(Wrappers.<WmsStockHold>lambdaQuery().eq(WmsStockHold::getInspNo, inspNo)).stream()
+                .map(WmsStockHold::getBatchNo).distinct().toList();
     }
 
     private BigDecimal available(HoldLine l) {
@@ -188,6 +209,7 @@ public class StockHoldService {
         if (h == null || !h.getStatus().isHolding()) {
             throw new BizException("wms.error.holdRecordDoesNotExistHas");
         }
+        guards.forEach(g -> g.checkManualRelease(h));
         release(h, null, remark);
     }
 

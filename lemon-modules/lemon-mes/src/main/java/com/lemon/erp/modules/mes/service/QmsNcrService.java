@@ -483,7 +483,13 @@ public class QmsNcrService {
      */
     private List<HoldLine> releaseHolds(QmsNcr ncr, BigDecimal qty, String remark) {
         if (ncr.getInspType() == QcType.OQC) {
-            return holdService.releaseBySource(ncr.getSourceNo(), ncr.getMaterialId(), ncr.getBatchNo(), ncr.getInspNo(), qty, remark);
+            List<HoldLine> released = holdService.releaseBySource(ncr.getSourceNo(), ncr.getMaterialId(), ncr.getBatchNo(), ncr.getInspNo(), qty, remark);
+            BigDecimal actual = Decimals.sum(released, HoldLine::qty);
+            if (actual.compareTo(qty) != 0) {
+                // 处置数量必须与实际冻结的库存一致，不能短量结清
+                throw new BizException("mes.error.ncrHoldInsufficient", ncr.getNcrNo(), plain(actual), plain(qty));
+            }
+            return released;
         }
         return holdService.releaseBySource(ncr.getSourceNo(), ncr.getMaterialId(), ncr.getBatchNo(), null,
                 qty.compareTo(ncr.getQty()) == 0 ? null : qty, remark);
