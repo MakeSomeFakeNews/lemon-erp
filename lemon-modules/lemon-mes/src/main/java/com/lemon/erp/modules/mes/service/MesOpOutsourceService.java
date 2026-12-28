@@ -49,6 +49,7 @@ import java.util.stream.Collectors;
  * <ul>
  *   <li>发出：占用工序的数量（{@code mes_wo_op.outsource_open_qty}），与本厂报工共用上道工序的合格数，不能超过</li>
  *   <li>收回：合格、报废记为该工序的报工（没有工时、操作员和计件工资），下道工序可以继续；未加工退回的释放占用，可以再发</li>
+ *   <li>加工费：按收回合格的数量 × 含税单价生成加工商应付单，计入工单成本；报废、待检的不付</li>
  *   <li>收回检验（工序设置）：收回的数量先待检并生成检验单，检验合格后才计入合格；不合格的按不合格品评审结果处理
  *       （让步接收 → 合格，报废 → 报废，退货 → 退回加工商重做，挑选 → 合格部分计入合格）</li>
  * </ul>
@@ -246,7 +247,7 @@ public class MesOpOutsourceService {
             }
             MesOpOutsourceLog log = log(docNo, item, OpOutsourceMove.RECEIVE, req, qty.add(scrap).add(returned), good, scrap, returned, checking);
             release(item.getOpId(), good.add(scrap).add(returned));
-            reportService.reportOutsource(wo, item.getOpId(), req.bizDate(), good, scrap, log.getId(), order.getOrderNo());
+            reportService.reportOutsource(wo, item.getOpId(), req.bizDate(), good, scrap, source(order, item, log.getId()));
             if (checking.signum() > 0) {
                 Long inspectionId = inspectionTaskService.createForOutsource(wo, item.getOpId(), order.getSupplierId(), checking, log.getId(),
                         order.getOrderNo());
@@ -329,9 +330,13 @@ public class MesOpOutsourceService {
             MesOpOutsourceItem item = itemMapper.selectById(log.getItemId());
             MesOpOutsource order = orderMapper.selectById(log.getOrderId());
             release(item.getOpId(), done);
-            reportService.reportOutsource(executable(item.getWoId()), item.getOpId(), date, good, scrap, logId, order.getOrderNo());
+            reportService.reportOutsource(executable(item.getWoId()), item.getOpId(), date, good, scrap, source(order, item, logId));
         }
         refreshStatus(log.getOrderId());
+    }
+
+    private static WoReportService.OutsourceSource source(MesOpOutsource order, MesOpOutsourceItem item, Long logId) {
+        return new WoReportService.OutsourceSource(logId, order.getOrderNo(), order.getSupplierId(), item.getPrice(), item.getTaxRate());
     }
 
     // ---------------------------------------------------------------- 内部

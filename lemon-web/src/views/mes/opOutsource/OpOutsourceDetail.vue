@@ -38,7 +38,7 @@
         </template>
       </a-table>
       <div class="section-title">{{ $t('mes.opOutsource.logs') }}</div>
-      <a-table row-key="id" size="small" class="block" :columns="logColumns" :data-source="detail.logs" :pagination="false" :scroll="{ x: 1100 }">
+      <a-table row-key="id" size="small" class="block" :columns="logColumns" :data-source="detail.logs" :pagination="false" :scroll="{ x: 1230 }">
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'kind'"><DictTag type="mes_op_outsource_move" :value="record.kind" /></template>
           <template v-else-if="column.key === 'op'">{{ record.woNo }} · {{ record.opSeq }} {{ record.opName }}</template>
@@ -47,6 +47,7 @@
             <template v-if="record.kind === OpOutsourceMove.RECEIVE">{{ $t('mes.opOutsource.resultText', { good: formatQty(record.goodQty), scrap: formatQty(record.scrapQty), returned: formatQty(record.returnedQty) }) }}</template>
             <a-tag v-if="Number(record.checkingQty)" color="blue" :bordered="false">{{ $t('mes.opOutsource.checkingN', { n: formatQty(record.checkingQty) }) }}</a-tag>
           </template>
+          <template v-else-if="column.key === 'amount'">{{ Number(record.amount) ? money(record.amount) : '' }}</template>
           <template v-else-if="column.key === 'action'">
             <TableActions :actions="[{ key: 'revoke', label: $t('mes.opOutsource.revoke'), icon: UndoOutlined, danger: true, show: revocable, perm: 'mes:opOutsource:move', confirm: $t('mes.opOutsource.revokeConfirm'), onClick: () => revoke(record.id) }]" />
           </template>
@@ -130,6 +131,7 @@ const logColumns = [
   { title: t('mes.opOutsource.woOp'), key: 'op', width: 220 },
   { title: t('common.field.quantity'), key: 'qty', width: 90, align: 'right' },
   { title: t('mes.opOutsource.result'), key: 'result', width: 240 },
+  { title: t('mes.opOutsource.payable'), key: 'amount', width: 130, align: 'right' },
   { title: t('qms.trace.inspNo'), dataIndex: 'inspNo', width: 140 },
   { title: t('mes.opOutsource.handler'), dataIndex: 'createByName', width: 100 },
   { title: t('common.field.remark'), dataIndex: 'remark', width: 140, ellipsis: true },

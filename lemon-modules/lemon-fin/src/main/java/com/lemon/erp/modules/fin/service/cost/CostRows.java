@@ -38,7 +38,13 @@ public final class CostRows {
     }
 
     /** 工单本期报工：工时、按费率计算的人工、制造费用 */
-    public record WoReport(BigDecimal hours, BigDecimal labor, BigDecimal overhead) {
+    public record WoReport(BigDecimal hours, BigDecimal labor, BigDecimal overhead, BigDecimal outsource) {
+
+        /** 没有工序委外 */
+        public WoReport(BigDecimal hours, BigDecimal labor, BigDecimal overhead) {
+            this(hours, labor, overhead, BigDecimal.ZERO);
+        }
+
         public static final WoReport ZERO = new WoReport(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
     }
 

@@ -39,7 +39,7 @@ import java.util.stream.Collectors;
  * <ul>
  *   <li>完工入库：产品在所在期间生效的标准成本版本中有标准成本时按标准成本（料工费构成取自标准成本）；否则按工单实际成本 =
  *       净领料成本分摊（{@link WoFinishCost}）+ 工费（{@link WoConversionCost}：报工工时 × 工作中心人工 / 制造费用率，
- *       没有报工工时的工序按标准工时）；既没有已计价的领料也没有工费时按当前均价。每张完工入库单记录口径和料工费（{@code mes_wo_doc}）</li>
+ *       没有报工工时的工序按标准工时；工序委外按已收回合格的加工费）；既没有已计价的领料也没有工费时按当前均价。每张完工入库单记录口径和料工费（{@code mes_wo_doc}）</li>
  *   <li>生产退料：按该工单该物料的领料平均成本入库（不按当前均价），工单的净领料成本 = 领料成本 − 退料成本；
  *       已有完工入库时，退料后已转入产品的材料成本超过「按新的净领料重新计算的已完工部分」的差额冲减产品成本（{@link #afterReturn}）</li>
  *   <li>最后一次完工：累计完工达到 工单数量 − 报工报废 时取全部剩余的净领料成本和工费（报废品的料工费由合格品承担）</li>
@@ -71,7 +71,8 @@ public class MesStockCosts {
      *
      * @param unitCost 成本单价，为空按当前均价（{@link FinishCostBasis#AVERAGE}，料工费在入库后按实际计价金额记录）
      */
-    public record FinishCost(FinishCostBasis basis, BigDecimal unitCost, BigDecimal material, BigDecimal labor, BigDecimal overhead) {
+    public record FinishCost(FinishCostBasis basis, BigDecimal unitCost, BigDecimal material, BigDecimal labor, BigDecimal overhead,
+                             BigDecimal outsource) {
     }
 
     /**
@@ -106,7 +107,7 @@ public class MesStockCosts {
             StandardCost std = provider.costs(bizDate, List.of(wo.getMaterialId())).get(wo.getMaterialId());
             if (std != null) {
                 return new FinishCost(FinishCostBasis.STANDARD, std.unitCost(), money(qty.multiply(std.material())),
-                        money(qty.multiply(std.labor())), money(qty.multiply(std.overhead())));
+                        money(qty.multiply(std.labor())), money(qty.multiply(std.overhead())), money(qty.multiply(std.outsource())));
             }
         }
         Absorbed absorbed = absorbed(wo.getId());
@@ -115,11 +116,11 @@ public class MesStockCosts {
         WoConversionCost.Amount conversion = WoConversionCost.amount(target, wo.getFinishedQty(), qty, ops(wo.getId()),
                 absorbed.conversion());
         if (material == null && conversion.total().signum() == 0) {
-            return new FinishCost(FinishCostBasis.AVERAGE, null, null, BigDecimal.ZERO, BigDecimal.ZERO);
+            return new FinishCost(FinishCostBasis.AVERAGE, null, null, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
         }
         BigDecimal m = material == null ? BigDecimal.ZERO : material;
         BigDecimal unit = m.add(conversion.total()).divide(qty, MovingAverage.PRICE_SCALE, RoundingMode.HALF_UP);
-        return new FinishCost(FinishCostBasis.ACTUAL, unit, m, conversion.labor(), conversion.overhead());
+        return new FinishCost(FinishCostBasis.ACTUAL, unit, m, conversion.labor(), conversion.overhead(), conversion.outsource());
     }
 
     /** 按当前均价入库的完工入库单：材料成本记为实际计价金额 */
@@ -218,6 +219,7 @@ public class MesStockCosts {
         BigDecimal average = BigDecimal.ZERO;
         BigDecimal labor = BigDecimal.ZERO;
         BigDecimal overhead = BigDecimal.ZERO;
+        BigDecimal outsource = BigDecimal.ZERO;
         boolean standard = false;
         for (Map<String, Object> row : docMapper.selectCostSums(woId)) {
             WoDocKind kind = WoDocKind.valueOf(row.get("kind").toString());
@@ -227,13 +229,14 @@ public class MesStockCosts {
             if (kind == WoDocKind.FINISH) {
                 labor = labor.add(decimal(row.get("labor")));
                 overhead = overhead.add(decimal(row.get("overhead")));
+                outsource = outsource.add(decimal(row.get("outsource")));
                 standard |= basis == FinishCostBasis.STANDARD;
                 if (basis == FinishCostBasis.AVERAGE) {
                     average = average.add(m);
                 }
             }
         }
-        return new Absorbed(material, average, new WoConversionCost.Amount(labor, overhead), standard);
+        return new Absorbed(material, average, new WoConversionCost.Amount(labor, overhead, outsource), standard);
     }
 
     /** 工单各物料的净领料（领料 + 补料 − 退料的数量和成本） */
@@ -260,7 +263,8 @@ public class MesStockCosts {
 
     private List<WoConversionCost.Op> ops(Long woId) {
         return woOpMapper.selectCostOps(woId).stream()
-                .map(o -> new WoConversionCost.Op(o.getHours(), o.getStdHours(), o.getGoodQty(), o.getLaborRate(), o.getOverheadRate()))
+                .map(o -> new WoConversionCost.Op(o.getHours(), o.getStdHours(), o.getGoodQty(), o.getLaborRate(), o.getOverheadRate(),
+                        o.getOutsourceFee()))
                 .toList();
     }
 

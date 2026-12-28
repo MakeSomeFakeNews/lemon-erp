@@ -194,3 +194,22 @@ INSERT INTO wf_model (tenant_id, model_key, name, category, sort, status, design
 SELECT t.id, 'mes_op_outsource', '工序委外审批', 'PRODUCTION', 33, 1, '{"form": [], "flow": {"id": "start", "type": "START", "name": "发起人", "next": {"id": "leader", "type": "APPROVER", "name": "部门主管审批", "assignee": {"type": "DEPT_LEADER", "ids": [], "names": [], "level": 1}, "approveMode": "OR", "emptyAction": "TO_ADMIN", "next": null}}}', '内置流程（未发布）：部门主管审批。发布后工序委外单提交需审批，通过后才能发出；流程变量 amount（含税加工费）、totalQty、supplierName、orderNo', NOW(), NOW()
 FROM sys_tenant t
 WHERE NOT EXISTS (SELECT 1 FROM wf_model x WHERE x.tenant_id = t.id AND x.model_key = 'mes_op_outsource');
+
+-- 加工费：应付来源、工单成本、标准成本
+ALTER TABLE mes_report ADD COLUMN IF NOT EXISTS outsource_amount DECIMAL(18, 2) DEFAULT NULL;
+COMMENT ON COLUMN mes_report.outsource_amount IS '工序委外的含税加工费（合格数 × 含税单价），应付单（OP_OUTSOURCE）以本记录为来源';
+ALTER TABLE mes_report ADD COLUMN IF NOT EXISTS outsource_tax DECIMAL(18, 2) DEFAULT NULL;
+COMMENT ON COLUMN mes_report.outsource_tax IS '其中税额';
+ALTER TABLE mes_report ADD COLUMN IF NOT EXISTS outsource_cost DECIMAL(18, 2) DEFAULT NULL;
+COMMENT ON COLUMN mes_report.outsource_cost IS '计入工单成本的加工费：不含税金额，小规模纳税人为含税金额';
+ALTER TABLE mes_wo_doc ADD COLUMN IF NOT EXISTS outsource_cost DECIMAL(18, 2) DEFAULT NULL;
+COMMENT ON COLUMN mes_wo_doc.outsource_cost IS '完工入库的工序委外加工费';
+ALTER TABLE fin_wo_cost ADD COLUMN IF NOT EXISTS outsource_cost DECIMAL(18, 2) NOT NULL DEFAULT 0;
+COMMENT ON COLUMN fin_wo_cost.outsource_cost IS '本期工序委外加工费';
+ALTER TABLE fin_std_cost ADD COLUMN IF NOT EXISTS outsource_cost DECIMAL(18, 6) NOT NULL DEFAULT 0;
+COMMENT ON COLUMN fin_std_cost.outsource_cost IS '单位工序委外加工费（不含税，小规模纳税人含税）';
+COMMENT ON COLUMN fin_std_cost.unit_cost IS '单位标准成本 = 材料 + 人工 + 制造费用 + 委外加工费';
+
+INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, builtin, create_time, update_time)
+SELECT 'fin_bill_source', '工序委外', 'OP_OUTSOURCE', 'orange', 20, 1, 1, NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM sys_dict_data WHERE dict_type = 'fin_bill_source' AND dict_value = 'OP_OUTSOURCE');

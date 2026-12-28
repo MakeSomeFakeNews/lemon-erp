@@ -21,7 +21,8 @@
         SELECT o.id, o.seq,
                CASE WHEN o.outsource = 1 OR EXISTS (SELECT 1 FROM mes_op_outsource_item x WHERE x.op_id = o.id AND x.good_qty &gt; 0)
                     THEN 0 ELSE o.std_hours END AS std_hours, o.good_qty, o.hours,
-               COALESCE(w.labor_rate, 0) AS labor_rate, COALESCE(w.overhead_rate, 0) AS overhead_rate
+               COALESCE(w.labor_rate, 0) AS labor_rate, COALESCE(w.overhead_rate, 0) AS overhead_rate,
+               (SELECT COALESCE(SUM(r.outsource_cost), 0) FROM mes_report r WHERE r.op_id = o.id) AS outsource_fee
         FROM mes_wo_op o
         LEFT JOIN mes_work_center w ON w.id = o.work_center_id
         WHERE o.wo_id = #{woId}

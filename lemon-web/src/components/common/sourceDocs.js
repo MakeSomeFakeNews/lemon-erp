@@ -38,6 +38,8 @@ export const SOURCE_DOCS = {
   [BillSource.OFFSET]: { perm: 'fin:offset:list', path: '/fin/offset' },
   [BillSource.NOTE]: { perm: 'fin:note:list', path: '/fin/note' },
   [BillSource.QUALITY_CLAIM]: { perm: 'qms:claim:list', path: '/qms/claim', byNo: true },
+  // 工序委外加工费：来源为收回合格的报工记录，单号为委外单号
+  [BillSource.OP_OUTSOURCE]: { perm: 'mes:opOutsource:list', path: '/mes/op-outsource', byNo: true },
   [BillSource.ASSET]: { perm: 'fin:asset:list', path: '/fin/asset', byNo: true }
 }
 

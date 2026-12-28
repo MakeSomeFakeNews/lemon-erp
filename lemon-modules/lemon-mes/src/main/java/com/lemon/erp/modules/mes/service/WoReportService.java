@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.common.util.Decimals;
+import com.lemon.erp.framework.company.CompanyProfileProvider;
 import com.lemon.erp.framework.period.BizPeriodGuard;
 import com.lemon.erp.framework.security.SecurityUtils;
 import com.lemon.erp.modules.mes.dto.ReportRequest;
@@ -14,6 +15,8 @@ import com.lemon.erp.modules.mes.entity.MesReport;
 import com.lemon.erp.modules.mes.entity.MesWoDoc;
 import com.lemon.erp.modules.mes.entity.MesWoOp;
 import com.lemon.erp.modules.mes.entity.MesWorkOrder;
+import com.lemon.erp.modules.mes.event.OpOutsourceAcceptedEvent;
+import com.lemon.erp.modules.mes.event.OpOutsourceRevokedEvent;
 import com.lemon.erp.modules.mes.mapper.MesEquipmentMapper;
 import com.lemon.erp.modules.mes.mapper.MesInspectionMapper;
 import com.lemon.erp.modules.mes.mapper.MesReportMapper;
@@ -24,7 +27,9 @@ import com.lemon.erp.modules.mes.model.InspectionStatus;
 import com.lemon.erp.modules.mes.model.QcResult;
 import com.lemon.erp.modules.mes.model.QcType;
 import com.lemon.erp.modules.mes.model.WoDocKind;
+import com.lemon.erp.modules.scm.model.ScmConstants;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,6 +54,8 @@ public class WoReportService {
     private final MesMoldService moldService;
     private final MesWoDocMapper woDocMapper;
     private final MesInspectionTaskService taskService;
+    private final CompanyProfileProvider companyProfile;
+    private final ApplicationEventPublisher eventPublisher;
     private final BizPeriodGuard periodGuard;
 
     /** 报工：合格 + 报废累计不超过工单数量；报废累计到工单，已有完工入库且 完工 + 报废 达到工单数量时工单完工 */
@@ -127,9 +134,16 @@ public class WoReportService {
         doRevoke(wo, report);
     }
 
-    /** 工序委外收回：合格、报废记为该工序的报工（调用前已释放占用的委外数量），没有工时、操作员和计件工资 */
+    /** 工序委外收回的来源和加工费单价 */
+    public record OutsourceSource(Long logId, String orderNo, Long supplierId, BigDecimal price, BigDecimal taxRate) {
+    }
+
+    /**
+     * 工序委外收回：合格、报废记为该工序的报工（调用前已释放占用的委外数量），没有工时、操作员和计件工资。
+     * 合格数量按单价计算加工费，记在报工记录上（工单成本取自它），并通知财务生成应付单；报废不付加工费
+     */
     @Transactional
-    public void reportOutsource(MesWorkOrder wo, Long opId, LocalDate date, BigDecimal good, BigDecimal scrap, Long logId, String orderNo) {
+    public void reportOutsource(MesWorkOrder wo, Long opId, LocalDate date, BigDecimal good, BigDecimal scrap, OutsourceSource source) {
         if (good.add(scrap).signum() <= 0) {
             return;
         }
@@ -145,9 +159,18 @@ public class WoReportService {
         report.setGoodQty(good);
         report.setScrapQty(scrap);
         report.setHours(BigDecimal.ZERO);
-        report.setRemark("工序委外 " + orderNo); // i18n-ignore
-        report.setOutsourceLogId(logId);
+        report.setRemark("工序委外 " + source.orderNo()); // i18n-ignore
+        report.setOutsourceLogId(source.logId());
+        BigDecimal amount = Decimals.money(good.multiply(source.price()));
+        BigDecimal tax = ScmConstants.tax(amount, source.taxRate());
+        report.setOutsourceAmount(amount);
+        report.setOutsourceTax(tax);
+        report.setOutsourceCost(companyProfile.smallScale() ? amount : amount.subtract(tax));
         reportMapper.insert(report);
+        if (amount.signum() > 0) {
+            eventPublisher.publishEvent(new OpOutsourceAcceptedEvent(report.getId(), source.orderNo(), source.supplierId(), date, amount, tax,
+                    "工序委外加工费 工单 " + wo.getWoNo() + " " + op.getName() + " 合格 " + plain(good))); // i18n-ignore
+        }
         afterReport(wo, op, ops, good, scrap, false);
     }
 
@@ -161,6 +184,9 @@ public class WoReportService {
 
     private void doRevoke(MesWorkOrder wo, MesReport report) {
         Long id = wo.getId();
+        if (report.getOutsourceAmount() != null && report.getOutsourceAmount().signum() > 0) {
+            eventPublisher.publishEvent(new OpOutsourceRevokedEvent(report.getId()));
+        }
         if (reportMapper.deleteById(report.getId()) == 0) {
             throw new BizException("mes.error.reportDoesNotExist");
         }

@@ -74,6 +74,10 @@ public class MesWoOp extends BaseEntity {
     @TableField(exist = false)
     private BigDecimal overheadRate;
 
+    /** 委外加工费（计入成本的金额），仅计算完工入库工费时查询 */
+    @TableField(exist = false)
+    private BigDecimal outsourceFee;
+
     /** 前序工序的报废合计（这些数量不会流到本工序），看板、排程计算剩余数量时由 {@code WoOpQty.fillUpstreamScrap} 填写 */
     @TableField(exist = false)
     @com.fasterxml.jackson.annotation.JsonIgnore

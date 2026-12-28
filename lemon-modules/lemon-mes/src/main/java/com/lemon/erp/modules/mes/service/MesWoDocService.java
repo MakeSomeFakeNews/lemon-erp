@@ -205,6 +205,7 @@ public class MesWoDocService {
             doc.setMaterialCost(finishCost.material() == null ? stockCosts.docAmount(stockDoc.getId()) : finishCost.material());
             doc.setLaborCost(finishCost.labor());
             doc.setOverheadCost(finishCost.overhead());
+            doc.setOutsourceCost(finishCost.outsource());
         }
         docMapper.insert(doc);
         items.forEach(i -> i.setDocId(doc.getId()));
@@ -288,6 +289,7 @@ public class MesWoDocService {
                 d.setMaterialCost(null);
                 d.setLaborCost(null);
                 d.setOverheadCost(null);
+                d.setOutsourceCost(null);
                 d.setStockCostAdjust(null);
             });
         }

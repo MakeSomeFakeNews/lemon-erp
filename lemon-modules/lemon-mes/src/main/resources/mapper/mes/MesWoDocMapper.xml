@@ -21,7 +21,8 @@
 
     <select id="selectCostSums" resultType="java.util.Map">
         SELECT kind AS "kind", cost_basis AS "basis", COALESCE(SUM(material_cost), 0) AS "material",
-               COALESCE(SUM(labor_cost), 0) AS "labor", COALESCE(SUM(overhead_cost), 0) AS "overhead"
+               COALESCE(SUM(labor_cost), 0) AS "labor", COALESCE(SUM(overhead_cost), 0) AS "overhead",
+               COALESCE(SUM(outsource_cost), 0) AS "outsource"
         FROM mes_wo_doc
         WHERE wo_id = #{woId} AND kind IN ('FINISH', 'RETURN')
         GROUP BY kind, cost_basis

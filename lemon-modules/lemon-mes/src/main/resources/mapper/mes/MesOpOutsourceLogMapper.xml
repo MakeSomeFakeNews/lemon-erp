@@ -3,7 +3,8 @@
 <mapper namespace="com.lemon.erp.modules.mes.mapper.MesOpOutsourceLogMapper">
 
     <select id="selectByOrder" resultType="com.lemon.erp.modules.mes.entity.MesOpOutsourceLog">
-        SELECT l.*, w.wo_no, p.seq AS op_seq, p.name AS op_name, q.insp_no, u.nickname AS create_by_name
+        SELECT l.*, w.wo_no, p.seq AS op_seq, p.name AS op_name, q.insp_no, u.nickname AS create_by_name,
+               (SELECT SUM(r.outsource_amount) FROM mes_report r WHERE r.outsource_log_id = l.id) AS amount
         FROM mes_op_outsource_log l
         JOIN mes_op_outsource_item i ON i.id = l.item_id
         JOIN mes_work_order w ON w.id = i.wo_id

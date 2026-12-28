@@ -195,6 +195,7 @@
                COUNT(DISTINCT x.wo_id) AS wo_count,
                SUM(CASE WHEN x.kind = 'FINISH'
                         THEN COALESCE(x.material_cost, 0) + COALESCE(x.labor_cost, 0) + COALESCE(x.overhead_cost, 0)
+                             + COALESCE(x.outsource_cost, 0)
                         ELSE 0 END) AS finish_cost
         FROM mes_wo_doc x
         JOIN mes_work_order o ON o.id = x.wo_id

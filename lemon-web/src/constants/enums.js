@@ -383,6 +383,7 @@ export const BillSource = Object.freeze({
   SALES_RETURN_FREIGHT: 'SALES_RETURN_FREIGHT', // 销售退货运费
   PURCHASE_RETURN_FREIGHT: 'PURCHASE_RETURN_FREIGHT', // 采购退货运费
   TRANSFER_FEE: 'TRANSFER_FEE', // 调拨费用
+  OP_OUTSOURCE: 'OP_OUTSOURCE', // 工序委外
 })
 
 /** com.lemon.erp.modules.fin.model.BillStatus（字典 fin_bill_status） */

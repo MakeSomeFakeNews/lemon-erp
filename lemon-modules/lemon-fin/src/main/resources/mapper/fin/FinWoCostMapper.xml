@@ -12,10 +12,10 @@
     </select>
 
     <insert id="insertBatch">
-        INSERT INTO fin_wo_cost (period, wo_id, wip_open, material_cost, labor_cost, overhead_cost, hours, finished_qty,
+        INSERT INTO fin_wo_cost (period, wo_id, wip_open, material_cost, labor_cost, overhead_cost, outsource_cost, hours, finished_qty,
                                  finished_amount, unit_cost, wip_close, loss_amount, create_time, update_time) VALUES
         <foreach collection="list" item="i" separator=",">
-            (#{i.period}, #{i.woId}, #{i.wipOpen}, #{i.materialCost}, #{i.laborCost}, #{i.overheadCost}, #{i.hours},
+            (#{i.period}, #{i.woId}, #{i.wipOpen}, #{i.materialCost}, #{i.laborCost}, #{i.overheadCost}, #{i.outsourceCost}, #{i.hours},
              #{i.finishedQty}, #{i.finishedAmount}, #{i.unitCost}, #{i.wipClose}, #{i.lossAmount}, NOW(), NOW())
         </foreach>
     </insert>

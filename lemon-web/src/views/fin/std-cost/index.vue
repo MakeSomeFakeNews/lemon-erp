@@ -119,7 +119,7 @@
           :data-source="items.list.value"
           :loading="items.loading.value"
           :pagination="items.pagination"
-          :scroll="{ x: 1000 }"
+          :scroll="{ x: 1120 }"
           @change="items.onTableChange"
         >
           <template #bodyCell="{ column, record }">
@@ -173,8 +173,8 @@
             <template v-else-if="column.key === 'amount'">{{ fmt(record.amount) }}</template>
           </template>
         </a-table>
-        <div class="section-title">{{ $t('fin.stdCost.laborSection', { labor: fmt(breakdown.row.laborCost), overhead: fmt(breakdown.row.overheadCost) }) }}</div>
-        <a-table row-key="seq" size="small" :columns="opColumns" :data-source="breakdown.ops" :pagination="false" :scroll="{ x: 720 }">
+        <div class="section-title">{{ $t('fin.stdCost.laborSection', { labor: fmt(breakdown.row.laborCost), overhead: fmt(breakdown.row.overheadCost), outsource: fmt(breakdown.row.outsourceCost) }) }}</div>
+        <a-table row-key="seq" size="small" :columns="opColumns" :data-source="breakdown.ops" :pagination="false" :scroll="{ x: 830 }">
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'op'">{{ record.seq }} {{ record.name }}<div class="sub-text">{{ record.workCenterName }}</div></template>
             <template v-else-if="column.fmt">{{ fmt(record[column.key]) }}</template>
@@ -258,6 +258,7 @@ const itemColumns = [
   { title: t('fin.stdCost.materialCost'), key: 'materialCost', num: true, width: 120, align: 'right' },
   { title: t('fin.stdCost.labor'), key: 'laborCost', num: true, width: 110, align: 'right' },
   { title: t('fin.stdCost.overhead'), key: 'overheadCost', num: true, width: 120, align: 'right' },
+  { title: t('fin.stdCost.outsource'), key: 'outsourceCost', num: true, width: 120, align: 'right' },
   { title: t('fin.stdCost.unitStdCost'), key: 'unitCost', width: 150, align: 'right' },
   { title: t('fin.stdCost.stdHours'), key: 'stdHours', width: 110, align: 'right' },
   actionColumn(2, [t('fin.stdCost.breakdown')])
@@ -357,7 +358,8 @@ const opColumns = [
   { title: t('fin.stdCost.laborRate'), key: 'laborRate', fmt: true, width: 110, align: 'right' },
   { title: t('fin.stdCost.labor'), key: 'labor', fmt: true, width: 100, align: 'right' },
   { title: t('fin.stdCost.overheadRate'), key: 'overheadRate', fmt: true, width: 130, align: 'right' },
-  { title: t('fin.stdCost.overhead'), key: 'overhead', fmt: true, width: 110, align: 'right' }
+  { title: t('fin.stdCost.overhead'), key: 'overhead', fmt: true, width: 110, align: 'right' },
+  { title: t('fin.stdCost.outsource'), key: 'outsource', fmt: true, width: 110, align: 'right' }
 ]
 const breakdownOpen = ref(false)
 const breakdown = ref()

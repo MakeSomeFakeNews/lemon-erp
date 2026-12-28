@@ -2663,6 +2663,9 @@ CREATE TABLE mes_report (
     scrap_qty   DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '报废数量',
     hours       DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '实际工时（小时）',
     outsource_log_id BIGINT DEFAULT NULL COMMENT '工序委外的收回记录',
+    outsource_amount DECIMAL(18, 2) DEFAULT NULL COMMENT '工序委外的含税加工费（合格数 × 含税单价），应付单（OP_OUTSOURCE）以本记录为来源',
+    outsource_tax DECIMAL(18, 2) DEFAULT NULL COMMENT '其中税额',
+    outsource_cost DECIMAL(18, 2) DEFAULT NULL COMMENT '计入工单成本的加工费：不含税金额，小规模纳税人为含税金额',
     remark      VARCHAR(255)            DEFAULT NULL COMMENT '备注',
     create_by   BIGINT                  DEFAULT NULL COMMENT '报工人',
     operator_id BIGINT                  DEFAULT NULL COMMENT '操作员（计件工资归属）',
@@ -2695,6 +2698,7 @@ CREATE TABLE mes_wo_doc (
     material_cost DECIMAL(18, 2)         DEFAULT NULL COMMENT '转入产品的材料成本：完工入库为本次分摊的净领料成本；退料为冲减已完工产品的成本（负数）',
     labor_cost   DECIMAL(18, 2)          DEFAULT NULL COMMENT '完工入库的直接人工',
     overhead_cost DECIMAL(18, 2)         DEFAULT NULL COMMENT '完工入库的制造费用',
+    outsource_cost DECIMAL(18, 2) DEFAULT NULL COMMENT '完工入库的工序委外加工费',
     stock_cost_adjust DECIMAL(18, 2)     DEFAULT NULL COMMENT '退料冲减已完工产品成本中计入库存的部分（负数），其余对应已出库的产品',
     remark       VARCHAR(255)            DEFAULT NULL COMMENT '备注',
     create_by    BIGINT                  DEFAULT NULL COMMENT '制单人',
@@ -4398,6 +4402,7 @@ CREATE TABLE fin_wo_cost (
     material_cost   DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '本期直接材料',
     labor_cost      DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '本期直接人工 = 工时 × 人工费率',
     overhead_cost   DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '本期制造费用 = 工时 × 制造费用率',
+    outsource_cost DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '本期工序委外加工费',
     hours           DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '本期报工工时',
     finished_qty    DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '本期完工入库数量',
     finished_amount DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '本期完工产品成本',
@@ -4438,7 +4443,8 @@ CREATE TABLE fin_std_cost (
     material_cost DECIMAL(18, 6) NOT NULL DEFAULT 0 COMMENT '单位材料成本：采购件为标准单价，自制件为子件标准成本 × 用量（含损耗）',
     labor_cost    DECIMAL(18, 6) NOT NULL DEFAULT 0 COMMENT '单位人工成本 = 标准工时 × 人工费率',
     overhead_cost DECIMAL(18, 6) NOT NULL DEFAULT 0 COMMENT '单位制造费用 = 标准工时 × 制造费用率',
-    unit_cost     DECIMAL(18, 6) NOT NULL DEFAULT 0 COMMENT '单位标准成本 = 材料 + 人工 + 制造费用',
+    outsource_cost DECIMAL(18, 6) NOT NULL DEFAULT 0 COMMENT '单位工序委外加工费（不含税，小规模纳税人含税）',
+    unit_cost     DECIMAL(18, 6) NOT NULL DEFAULT 0 COMMENT '单位标准成本 = 材料 + 人工 + 制造费用 + 委外加工费',
     std_hours     DECIMAL(18, 6) NOT NULL DEFAULT 0 COMMENT '单位标准工时（本级工序合计）',
     create_time   DATETIME                DEFAULT NULL COMMENT '创建时间',
     update_time   DATETIME                DEFAULT NULL COMMENT '更新时间',
@@ -8637,3 +8643,6 @@ INSERT INTO sys_role_menu (role_id, menu_id) VALUES
 (2, 481), (3, 481), (7, 481), (7, 4810), (7, 4811), (8, 481), (8, 4811);
 INSERT INTO wf_model (model_key, name, category, sort, status, design_json, remark, create_time, update_time) VALUES
 ('mes_op_outsource', '工序委外审批', 'PRODUCTION', 33, 1, '{"form": [], "flow": {"id": "start", "type": "START", "name": "发起人", "next": {"id": "leader", "type": "APPROVER", "name": "部门主管审批", "assignee": {"type": "DEPT_LEADER", "ids": [], "names": [], "level": 1}, "approveMode": "OR", "emptyAction": "TO_ADMIN", "next": null}}}', '内置流程（未发布）：部门主管审批。发布后工序委外单提交需审批，通过后才能发出；流程变量 amount（含税加工费）、totalQty、supplierName、orderNo', NOW(), NOW());
+-- 应付来源：工序委外的加工费
+INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, builtin, create_time, update_time) VALUES
+('fin_bill_source', '工序委外', 'OP_OUTSOURCE', 'orange', 20, 1, 1, NOW(), NOW());

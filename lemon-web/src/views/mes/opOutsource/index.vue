@@ -50,6 +50,7 @@ import { deleteOpOutsource, pageOpOutsource } from '@/api/mes/opOutsource'
 import { useAction } from '@/composables/useAction'
 import { useColumns } from '@/composables/useColumns'
 import { useDict } from '@/composables/useDict'
+import { useRouteOpen } from '@/composables/useRouteOpen'
 import { useTable } from '@/composables/useTable'
 import { OpOutsourceStatus } from '@/constants/enums'
 import { toOptions } from '@/utils/dict'
@@ -88,6 +89,7 @@ const { list, loading, size, pagination, load, search, onTableChange, exportAll 
   params: (q) => ({ ...q, overdue: q.overdue || undefined })
 })
 onMounted(load)
+useRouteOpen({ keyword: (kw) => (query.keyword = kw), reload: () => search() })
 
 const rowActions = (record) => [
   { type: 'view', onClick: () => detailRef.value.open(record.id) },

@@ -17,8 +17,9 @@ public interface StandardCostProvider {
      * @param material 其中材料
      * @param labor    其中直接人工
      * @param overhead 其中制造费用
+     * @param outsource 其中工序委外加工费
      */
-    record StandardCost(BigDecimal unitCost, BigDecimal material, BigDecimal labor, BigDecimal overhead) {
+    record StandardCost(BigDecimal unitCost, BigDecimal material, BigDecimal labor, BigDecimal overhead, BigDecimal outsource) {
     }
 
     /**

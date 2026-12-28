@@ -50,6 +50,9 @@ public class MesWoDoc extends BaseEntity {
     /** 完工入库的制造费用 */
     private BigDecimal overheadCost;
 
+    /** 完工入库的委外加工费 */
+    private BigDecimal outsourceCost;
+
     /** 退料冲减已完工产品成本中计入库存的部分（负数），其余对应已出库的产品 */
     private BigDecimal stockCostAdjust;
 

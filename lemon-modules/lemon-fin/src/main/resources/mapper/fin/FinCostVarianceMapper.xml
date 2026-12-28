@@ -15,16 +15,16 @@
     <select id="selectOrders" resultType="com.lemon.erp.modules.fin.dto.CostVariance">
         SELECT o.id AS wo_id, o.wo_no, o.status, o.material_id, m.code AS material_code, m.name AS material_name, m.unit,
                c.finished_qty, c.hours, c.material_cost AS actual_material, c.labor_cost AS actual_labor,
-               c.overhead_cost AS actual_overhead, c.loss_amount,
+               c.overhead_cost AS actual_overhead, c.outsource_cost AS actual_outsource, c.loss_amount,
                CASE WHEN ps.id IS NULL THEN 0 ELSE 1 END AS has_std,
                COALESCE(ps.material_cost, 0) AS std_unit_material, COALESCE(ps.labor_cost, 0) AS std_unit_labor,
-               COALESCE(ps.overhead_cost, 0) AS std_unit_overhead, COALESCE(ps.std_hours, 0) AS std_unit_hours,
+               COALESCE(ps.overhead_cost, 0) AS std_unit_overhead, COALESCE(ps.outsource_cost, 0) AS std_unit_outsource, COALESCE(ps.std_hours, 0) AS std_unit_hours,
                COALESCE(iss.issued_at_std, 0) AS issued_at_std, COALESCE(iss.missing_std, 0) AS missing_std
         FROM mes_work_order o
         JOIN wms_material m ON m.id = o.material_id
         JOIN (
             SELECT wo_id, SUM(finished_qty) AS finished_qty, SUM(hours) AS hours, SUM(material_cost) AS material_cost,
-                   SUM(labor_cost) AS labor_cost, SUM(overhead_cost) AS overhead_cost, SUM(loss_amount) AS loss_amount
+                   SUM(labor_cost) AS labor_cost, SUM(overhead_cost) AS overhead_cost, SUM(outsource_cost) AS outsource_cost, SUM(loss_amount) AS loss_amount
             FROM fin_wo_cost
             WHERE period &lt;= #{period}
             GROUP BY wo_id

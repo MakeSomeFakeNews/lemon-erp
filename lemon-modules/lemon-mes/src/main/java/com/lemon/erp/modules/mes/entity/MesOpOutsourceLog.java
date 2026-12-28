@@ -56,6 +56,9 @@ public class MesOpOutsourceLog extends BaseEntity {
     private String opName;
     @TableField(exist = false)
     private String inspNo;
+    /** 已生成应付的含税加工费 */
+    @TableField(exist = false)
+    private BigDecimal amount;
     @TableField(exist = false)
     private String createByName;
 }
