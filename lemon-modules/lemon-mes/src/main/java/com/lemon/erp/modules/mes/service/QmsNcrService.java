@@ -111,6 +111,10 @@ public class QmsNcrService {
     public Long createFromInspection(MesInspection i) {
         boolean lot = i.getType() == QcType.IQC || i.getType() == QcType.FQC || i.getType() == QcType.OQC || i.getOutsourceLogId() != null;
         BigDecimal qty = lot || i.getDefectQty() == null || i.getDefectQty().signum() == 0 ? i.getInspectQty() : i.getDefectQty();
+        if (i.getType() == QcType.FQC) {
+            // 送检后撤销报工的数量已经不存在
+            qty = qty.subtract(Decimals.nz(i.getRevokedQty()));
+        }
         QmsNcr ncr = newNcr(NcrSource.INSPECTION, i.getMaterialId(), i.getBatchNo(), qty);
         ncr.setInspectionId(i.getId());
         ncr.setSupplierId(i.getSupplierId());

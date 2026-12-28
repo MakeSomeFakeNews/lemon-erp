@@ -58,6 +58,7 @@ public class WoReportService {
     private final MesMoldService moldService;
     private final MesWoDocMapper woDocMapper;
     private final MesInspectionTaskService taskService;
+    private final FqcCoverageService fqcService;
     private final MesStockCosts stockCosts;
     private final CompanyProfileProvider companyProfile;
     private final ApplicationEventPublisher eventPublisher;
@@ -240,7 +241,7 @@ public class WoReportService {
         workOrderService.revokeScrap(id, report.getScrapQty());
         moldService.undoUse(report.getId());
         if (isLast(op, ops)) {
-            taskService.onReportRevoked(wo, report, op.getGoodQty().subtract(report.getGoodQty()));
+            fqcService.onReportRevoked(wo, report, op.getGoodQty().subtract(report.getGoodQty()));
         }
     }
 

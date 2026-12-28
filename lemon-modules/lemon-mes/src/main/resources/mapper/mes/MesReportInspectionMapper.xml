@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lemon.erp.modules.mes.mapper.MesReportInspectionMapper">
+
+    <update id="lockWorkOrder">
+        UPDATE mes_work_order SET update_time = update_time WHERE id = #{woId}
+    </update>
+
+    <select id="selectByWo" resultType="com.lemon.erp.modules.mes.entity.MesReportInspection">
+        SELECT id, wo_id, report_id, inspection_id, source_inspection_id, qty
+        FROM mes_report_inspection
+        WHERE wo_id = #{woId}
+        ORDER BY report_id, id
+        FOR UPDATE
+    </select>
+
+    <!-- 合格、让步接收为送检数量，不合格的为评审让步接收、挑选合格的数量 -->
+    <select id="selectFqc" resultType="com.lemon.erp.modules.mes.entity.MesInspection">
+        SELECT i.id, i.type, i.wo_id, i.material_id, i.inspect_qty, i.revoked_qty, i.result, i.status,
+               CASE WHEN i.status &lt;&gt; 'CONFIRMED' THEN 0
+                    WHEN i.result &lt;&gt; 'FAIL' THEN i.inspect_qty
+                    ELSE COALESCE((
+                        SELECT SUM(CASE WHEN l.disposition = 'SORT' THEN COALESCE(l.good_qty, 0) ELSE l.qty END)
+                        FROM qms_ncr n
+                        JOIN qms_ncr_line l ON l.ncr_id = n.id
+                        WHERE n.inspection_id = i.id AND l.executed = 1 AND l.disposition IN ('CONCESSION', 'SORT')
+                    ), 0) END AS passed_qty
+        FROM mes_inspection i
+        WHERE i.type = 'FQC' AND i.wo_id = #{woId}
+        ORDER BY i.id
+        FOR UPDATE
+    </select>
+
+    <select id="selectLastOpReports" resultType="com.lemon.erp.modules.mes.entity.MesReport">
+        SELECT r.id, r.good_qty
+        FROM mes_report r
+        WHERE r.wo_id = #{woId} AND r.good_qty &gt; 0
+          AND r.op_id IN (SELECT p.id FROM mes_wo_op p WHERE p.wo_id = #{woId}
+                          AND NOT EXISTS (SELECT 1 FROM mes_wo_op n WHERE n.wo_id = p.wo_id AND n.seq &gt; p.seq))
+        ORDER BY r.id
+        FOR UPDATE
+    </select>
+
+</mapper>

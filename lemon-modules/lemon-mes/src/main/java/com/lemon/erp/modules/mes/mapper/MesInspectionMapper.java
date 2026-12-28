@@ -2,7 +2,6 @@ package com.lemon.erp.modules.mes.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.lemon.erp.modules.mes.dto.FqcCredit;
 import com.lemon.erp.modules.mes.dto.InspectionQuery;
 import com.lemon.erp.modules.mes.dto.QualitySummary;
 import com.lemon.erp.modules.mes.entity.MesInspection;
@@ -32,11 +31,11 @@ public interface MesInspectionMapper extends BaseMapper<MesInspection> {
     List<Map<String, Object>> selectIqcStats(@Param("supplierIds") Collection<Long> supplierIds,
                                              @Param("beginDate") LocalDate beginDate, @Param("endDate") LocalDate endDate);
 
-    /** 工单已确认的成品检验单各自可用于完工入库的数量（合格、让步接收，不合格后评审让步接收、挑选合格的），新的在前 */
-    List<FqcCredit> selectFqcCredits(@Param("woId") Long woId);
+    /** 锁定并读取最新的检验单，只含本表字段 */
+    MesInspection selectForUpdate(@Param("id") Long id);
 
-    /** 送检后撤销报工的数量，不超过送检数量 */
-    int addRevoked(@Param("id") Long id, @Param("qty") BigDecimal qty);
+    /** 按工单号锁定工单，不存在时为空 */
+    Long selectWoIdForUpdate(@Param("woNo") String woNo);
 
     /**
      * 发货通知的出货检验合格数量：已确认且不是不合格的，加上不合格品处置中让步接收、挑选合格的

@@ -68,22 +68,13 @@
         GROUP BY supplier_id
     </select>
 
-    <select id="selectFqcCredits" resultType="com.lemon.erp.modules.mes.dto.FqcCredit">
-        SELECT i.id, i.inspect_qty, i.revoked_qty,
-               CASE WHEN i.result &lt;&gt; 'FAIL' THEN i.inspect_qty ELSE COALESCE((
-                   SELECT SUM(CASE WHEN l.disposition = 'SORT' THEN COALESCE(l.good_qty, 0) ELSE l.qty END)
-                   FROM qms_ncr n
-                   JOIN qms_ncr_line l ON l.ncr_id = n.id
-                   WHERE n.inspection_id = i.id AND l.executed = 1 AND l.disposition IN ('CONCESSION', 'SORT')
-               ), 0) END AS passed_qty
-        FROM mes_inspection i
-        WHERE i.type = 'FQC' AND i.status = 'CONFIRMED' AND i.wo_id = #{woId}
-        ORDER BY i.id DESC
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.mes.entity.MesInspection">
+        SELECT * FROM mes_inspection WHERE id = #{id} FOR UPDATE
     </select>
 
-    <update id="addRevoked">
-        UPDATE mes_inspection SET revoked_qty = LEAST(revoked_qty + #{qty}, inspect_qty), update_time = NOW() WHERE id = #{id}
-    </update>
+    <select id="selectWoIdForUpdate" resultType="java.lang.Long">
+        SELECT id FROM mes_work_order WHERE wo_no = #{woNo} FOR UPDATE
+    </select>
 
     <select id="selectOqcPassed" resultType="java.util.Map">
         SELECT i.material_id AS "materialId", COALESCE(i.batch_no, '') AS "batchNo", i.inspect_qty AS "qty"

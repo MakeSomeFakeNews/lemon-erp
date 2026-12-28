@@ -70,7 +70,8 @@
 | `20261227_qms_oqc.sql` | 出货检验：`mes_material_plan.oqc_required`（已有物料不需要），检验类型字典增加「出货检验」（OQC） |
 | `20261227_mes_equipment_check.sql` | 设备点检：新表 `mes_check_item`、`mes_equipment_check`、`mes_equipment_check_item`；菜单「生产制造 → 工艺与设备 → 设备点检」（484，`mes:eqCheck:list / add / setup`），点检和设置授权给车间主管，工人使用的自定义角色须勾选「点检录入」 |
 | `20261227_mes_shift.sql` | 生产分班次：新表 `mes_shift`，`mes_work_center.shift_ids`、`mes_dispatch.shift_id`、`mes_report.shift_id`（已有数据为空，不分班次） |
-| `20261227_mes_report_fqc.sql` | 报工关联成品检验单（`mes_report.fqc_inspection_id`），检验单记录送检后撤销报工的数量（`mes_inspection.revoked_qty`），撤销的数量不再用于完工入库。在 `20261227_mes_shift.sql` 之后执行 |
+| `20261227_mes_report_fqc.sql` | 检验单记录对应的报工已撤销的数量（`mes_inspection.revoked_qty`，已有检验单为 0），撤销的数量不再用于完工入库 |
+| `20261227_mes_report_inspection.sql` | 报工与成品检验单按数量对应（新表 `mes_report_inspection`），撤销报工只影响实际检验过的数量。已有报工没有对应关系；执行过早期开发版 `20261227_mes_report_fqc.sql` 的库，把 `mes_report.fqc_inspection_id` 换算后删除。在 `20261227_mes_report_fqc.sql` 之后执行 |
 
 之后的变更按 `YYYYMMDD_名称.sql`（变更当天的日期）新增，并在上表中登记。
 

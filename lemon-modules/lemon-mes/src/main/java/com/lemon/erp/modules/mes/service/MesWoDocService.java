@@ -3,7 +3,6 @@ package com.lemon.erp.modules.mes.service;
 import java.util.ArrayList;
 import java.time.LocalDate;
 import com.lemon.erp.modules.mes.dto.BackflushLine;
-import com.lemon.erp.modules.mes.dto.FqcCredit;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
@@ -22,7 +21,6 @@ import com.lemon.erp.modules.mes.entity.MesWoDocItem;
 import com.lemon.erp.modules.mes.entity.MesWoMaterial;
 import com.lemon.erp.modules.mes.entity.MesWoOp;
 import com.lemon.erp.modules.mes.entity.MesWorkOrder;
-import com.lemon.erp.modules.mes.mapper.MesInspectionMapper;
 import com.lemon.erp.modules.mes.mapper.MesWoDocItemMapper;
 import com.lemon.erp.modules.mes.mapper.MesWoDocMapper;
 import com.lemon.erp.modules.mes.mapper.MesWoMaterialMapper;
@@ -86,7 +84,7 @@ public class MesWoDocService {
     private final WmsMaterialService materialService;
     private final DocNoService docNoService;
     private final MesWoOpMapper woOpMapper;
-    private final MesInspectionMapper inspectionMapper;
+    private final FqcCoverageService fqcService;
     private final com.lemon.erp.modules.wms.service.WmsWarehouseService warehouseService;
     private final MesStockCosts stockCosts;
     private final PermissionService permissionService;
@@ -339,7 +337,7 @@ public class MesWoDocService {
         }
         MesMaterialPlan plan = materialPlanService.plans(Set.of(wo.getMaterialId())).get(wo.getMaterialId());
         if (plan != null && Integer.valueOf(1).equals(plan.getFqcRequired())) {
-            BigDecimal passed = Decimals.sum(inspectionMapper.selectFqcCredits(wo.getId()), FqcCredit::credit);
+            BigDecimal passed = fqcService.releasable(wo.getId());
             if (after.compareTo(passed) > 0) {
                 throw new BizException("mes.error.productRequiresFinalInspectionBeforeCompletion", plain(passed), plain(wo.getFinishedQty()));
             }

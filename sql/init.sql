@@ -175,6 +175,7 @@ DROP TABLE IF EXISTS mes_wo_doc;
 DROP TABLE IF EXISTS mes_op_outsource_log;
 DROP TABLE IF EXISTS mes_op_outsource_item;
 DROP TABLE IF EXISTS mes_op_outsource;
+DROP TABLE IF EXISTS mes_report_inspection;
 DROP TABLE IF EXISTS mes_report;
 DROP TABLE IF EXISTS mes_dispatch;
 DROP TABLE IF EXISTS mes_wo_op;
@@ -2688,7 +2689,6 @@ CREATE TABLE mes_report (
     hours       DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '实际工时（小时）',
     dispatch_id BIGINT DEFAULT NULL COMMENT '对应的派工，没有派工时为空',
     shift_id BIGINT DEFAULT NULL COMMENT '班次，工作中心不分班次时为空',
-    fqc_inspection_id BIGINT DEFAULT NULL COMMENT '末道工序的合格数量由哪张成品检验单检验',
     outsource_log_id BIGINT DEFAULT NULL COMMENT '工序委外的收回记录',
     outsource_amount DECIMAL(18, 2) DEFAULT NULL COMMENT '工序委外的含税加工费（合格数 × 含税单价），应付单（OP_OUTSOURCE）以本记录为来源',
     outsource_tax DECIMAL(18, 2) DEFAULT NULL COMMENT '其中税额',
@@ -2709,6 +2709,20 @@ CREATE TABLE mes_report (
     KEY idx_report_equipment (equipment_id, report_date),
     KEY idx_report_outsource (outsource_log_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '报工记录';
+
+CREATE TABLE mes_report_inspection (
+    id                   BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id            BIGINT         NOT NULL DEFAULT 1 COMMENT '租户ID',
+    wo_id                BIGINT         NOT NULL COMMENT '工单',
+    report_id            BIGINT         NOT NULL COMMENT '末道工序的报工',
+    inspection_id        BIGINT         NOT NULL COMMENT '检验这部分数量的成品检验单',
+    source_inspection_id BIGINT                  DEFAULT NULL COMMENT '返工后重新检验的：原来判为不合格的检验单，不再由它放行',
+    qty                  DECIMAL(18, 4) NOT NULL COMMENT '数量',
+    create_time          DATETIME                DEFAULT NULL COMMENT '创建时间',
+    update_time          DATETIME                DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_report_inspection_wo (wo_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '报工与成品检验单的数量对应';
 
 -- 派工：把工序任务派给人员、班组或设备
 CREATE TABLE mes_dispatch (
@@ -2871,7 +2885,7 @@ CREATE TABLE mes_inspection (
     material_id   BIGINT         NOT NULL COMMENT '物料',
     batch_no      VARCHAR(64)             DEFAULT NULL COMMENT '批次号',
     inspect_qty   DECIMAL(18, 4) NOT NULL COMMENT '送检数量',
-    revoked_qty   DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '成品检验送检后又撤销报工的数量，不再用于完工入库',
+    revoked_qty   DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '成品检验对应的报工已撤销的数量，不再用于完工入库',
     sample_qty    DECIMAL(18, 4) NOT NULL COMMENT '抽检数量',
     defect_qty    DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '不良数量',
     result        VARCHAR(16)             DEFAULT NULL COMMENT '检验结论(字典 mes_qc_result) PASS合格 FAIL不合格 CONCESSION让步接收，待检为空',

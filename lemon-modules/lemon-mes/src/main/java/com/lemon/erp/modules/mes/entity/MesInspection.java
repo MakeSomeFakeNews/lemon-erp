@@ -2,6 +2,7 @@ package com.lemon.erp.modules.mes.entity;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.lemon.erp.common.base.BaseEntity;
@@ -58,7 +59,7 @@ public class MesInspection extends BaseEntity {
 
     private BigDecimal inspectQty;
 
-    /** 成品检验：送检后又撤销报工的数量，不再用于完工入库 */
+    /** 成品检验：对应的报工已撤销的数量，不再用于完工入库 */
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private BigDecimal revokedQty;
 
@@ -113,6 +114,11 @@ public class MesInspection extends BaseEntity {
     /** 逐项检验结果（详情） */
     @TableField(exist = false)
     private List<QmsInspectionItem> items;
+
+    /** 判定可以完工入库的数量（成品检验） */
+    @JsonIgnore
+    @TableField(exist = false)
+    private BigDecimal passedQty;
 
     /** 不良明细（详情） */
     @TableField(exist = false)

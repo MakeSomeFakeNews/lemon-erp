@@ -51,7 +51,9 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -90,6 +92,7 @@ public class MesInspectionService {
     private final StockHoldService holdService;
     private final MessageSender messageSender;
     private final MesInspectionTaskService taskService;
+    private final FqcCoverageService fqcService;
     private final MesOpOutsourceService outsourceService;
 
     public PageResult<MesInspection> page(long current, long size, InspectionQuery query) {
@@ -117,6 +120,7 @@ public class MesInspectionService {
 
     @Transactional
     public Long create(InspectionRequest req) {
+        lockWorkOrders(null, req);
         Prepared p = prepare(req);
         MesInspection inspection = p.inspection();
         inspection.setInspNo(docNoService.next(DOC_NO));
@@ -131,6 +135,7 @@ public class MesInspectionService {
 
     @Transactional
     public void update(Long id, InspectionRequest req) {
+        lockWorkOrders(id, req);
         MesInspection old = getDraft(id);
         boolean pending = old.getStatus() == InspectionStatus.PENDING;
         Prepared p = prepare(req);
@@ -172,18 +177,36 @@ public class MesInspectionService {
                 itemMapper::insertBatch);
         DetailLines.replace(defectMapper, QmsInspectionDefect::getInspectionId, id, p.defects(), QmsInspectionDefect::setInspectionId,
                 defectMapper::insertBatch);
+        fqcService.onUpdated(old, get(id));
     }
 
     @Transactional
     public void delete(List<Long> ids) {
-        ids.forEach(id -> {
-            if (getDraft(id).getOutsourceLogId() != null) {
-                throw new BizException("mes.error.outsourceInspectionCannotDelete");
-            }
-        });
+        ids.forEach(id -> lockWorkOrders(id, null));
+        List<MesInspection> olds = ids.stream().distinct().map(this::getDraft).toList();
+        if (olds.stream().anyMatch(i -> i.getOutsourceLogId() != null)) {
+            throw new BizException("mes.error.outsourceInspectionCannotDelete");
+        }
         inspectionMapper.deleteByIds(ids);
         itemMapper.delete(Wrappers.<QmsInspectionItem>lambdaQuery().in(QmsInspectionItem::getInspectionId, ids));
         defectMapper.delete(Wrappers.<QmsInspectionDefect>lambdaQuery().in(QmsInspectionDefect::getInspectionId, ids));
+        olds.forEach(fqcService::onDeleted);
+    }
+
+    /** 成品检验涉及的工单（修改前、修改后）先锁定再读取，与报工、撤销报工串行 */
+    private void lockWorkOrders(Long id, InspectionRequest req) {
+        Set<Long> woIds = new HashSet<>();
+        MesInspection old = id == null ? null : inspectionMapper.selectForUpdate(id);
+        if (old != null && FqcCoverageService.woOf(old) != null) {
+            woIds.add(old.getWoId());
+        }
+        if (req != null && req.type() == QcType.FQC && StringUtils.hasText(req.sourceNo())) {
+            Long woId = inspectionMapper.selectWoIdForUpdate(req.sourceNo().trim());
+            if (woId != null) {
+                woIds.add(woId);
+            }
+        }
+        fqcService.lock(woIds.toArray(Long[]::new));
     }
 
     /**
@@ -192,6 +215,7 @@ public class MesInspectionService {
      */
     @Transactional
     public void confirm(Long id) {
+        lockWorkOrders(id, null);
         MesInspection i = getDraft(id);
         if (i.getStatus() == InspectionStatus.PENDING) {
             throw new BizException("mes.error.enterInspectionResultFirst", i.getInspNo());
@@ -217,7 +241,10 @@ public class MesInspectionService {
             holdService.holdRejected(i.getSourceNo(), i.getInspNo(), pickedLines(i.getSourceNo(), i.getMaterialId(), i.getBatchNo()), i.getInspectQty());
         }
         if (!pass) {
-            ncrService.createFromInspection(i);
+            // 送检后全部撤销报工的成品检验单，没有需要处置的产品
+            if (i.getType() != QcType.FQC || i.getInspectQty().compareTo(Decimals.nz(i.getRevokedQty())) > 0) {
+                ncrService.createFromInspection(i);
+            }
         } else if (i.getOutsourceLogId() != null) {
             outsourceService.acceptChecked(i.getOutsourceLogId(), i.getInspectQty(), i.getInspectDate());
         }
