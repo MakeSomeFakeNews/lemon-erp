@@ -1166,6 +1166,7 @@ export const NcrSource = Object.freeze({
 export const NcrStatus = Object.freeze({
   OPEN: 'OPEN', // 待评审
   APPROVING: 'APPROVING', // 审批中
+  SORTING: 'SORTING', // 待挑选
   DONE: 'DONE', // 已处置
   CANCELLED: 'CANCELLED', // 已取消
 })

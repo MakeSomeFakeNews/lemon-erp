@@ -19,4 +19,8 @@ public interface MesWoOpMapper extends BaseMapper<MesWoOp> {
     /** 累加报工：合格 + 报废累计不超过 maxQty */
     int addReport(@Param("id") Long id, @Param("goodQty") BigDecimal goodQty, @Param("scrapQty") BigDecimal scrapQty,
                   @Param("hours") BigDecimal hours, @Param("maxQty") BigDecimal maxQty);
+
+    /** 撤销报工：扣减累计数量，扣减后的合格数不少于 minGood（下道工序、完工入库已使用的数量） */
+    int revokeReport(@Param("id") Long id, @Param("goodQty") BigDecimal goodQty, @Param("scrapQty") BigDecimal scrapQty,
+                     @Param("hours") BigDecimal hours, @Param("minGood") BigDecimal minGood);
 }

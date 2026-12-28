@@ -49,7 +49,7 @@
             <WoDocsTab :docs="docs" />
           </a-tab-pane>
           <a-tab-pane key="reports" :tab="$t('mes.wo.tab.reports')">
-            <WoReportsTab :reports="reports" />
+            <WoReportsTab :detail="detail" :reports="reports" @revoked="refreshDetail" />
           </a-tab-pane>
           <a-tab-pane key="attachment" :tab="$t('mes.wo.tab.attachment')">
             <AttachmentPanel biz-type="mes_wo" :biz-id="detail.id" :editable="userStore.hasPerm('mes:wo:edit')" />

@@ -380,6 +380,7 @@ export default {
   1625: 'Production Report', // 报工
   1626: 'Completion Receipt', // 完工入库
   1627: 'Change Qty & Split', // 改量与拆分
+  1628: 'Revoke Report', // 撤销报工
   1630: 'Add Inspection', // 检验新增
   1631: 'Edit Inspection', // 检验修改
   1632: 'Delete Inspection', // 检验删除

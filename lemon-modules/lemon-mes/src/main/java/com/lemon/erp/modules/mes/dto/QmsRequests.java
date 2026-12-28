@@ -80,15 +80,38 @@ public final class QmsRequests {
     }
 
     /**
-     * 评审处置：提交后按处置执行（启用审批时审批通过后执行）
+     * 评审处置：提交后按处置执行（启用审批时审批通过后执行）。按数量拆成多种处置时填 lines；
+     * 全部待处置数量用同一种处置时可以只填 disposition、reworkWarehouseId
      *
-     * @param reworkWarehouseId 返工工单的完工入库仓库（返工时必填）
+     * @param reworkWarehouseId 返工工单的完工入库仓库
+     * @param lines             处置明细，合计等于待处置数量，每种处置方式一行
      */
     public record NcrReview(
-            @NotNull(message = "{mes.valid.selectDisposition}") Disposition disposition,
+            Disposition disposition,
             @NotBlank(message = "{mes.valid.selectResponsibility}") String responsibility,
             @Size(max = 500, message = "{mes.valid.reviewOpinionCannotExceedCharacters}") String reviewOpinion,
+            Long reworkWarehouseId,
+            @Size(max = 5) List<@Valid @NotNull NcrLine> lines) {
+    }
+
+    /**
+     * 一种处置
+     *
+     * @param reworkInPlace     返工：true 在原工单内返工（产品还没有入库），否则生成返工工单
+     * @param reworkWarehouseId 返工工单的完工入库仓库（生成返工工单时必填）
+     */
+    public record NcrLine(
+            @NotNull(message = "{mes.valid.selectDisposition}") Disposition disposition,
+            @NotNull(message = "{mes.valid.enterQuantity}") @DecimalMin(value = "0", inclusive = false, message = "{mes.valid.quantityMustGreater}")
+            @Digits(integer = 14, fraction = 4) BigDecimal qty,
+            Boolean reworkInPlace,
             Long reworkWarehouseId) {
+    }
+
+    /** 挑选结果：合格数量，其余为不合格，重新评审 */
+    public record NcrSortResult(
+            @NotNull(message = "{mes.valid.enterGoodQuantity}") @DecimalMin(value = "0", message = "{mes.valid.goodQuantityCannotLess}")
+            @Digits(integer = 14, fraction = 4) BigDecimal goodQty) {
     }
 
     public record Capa(

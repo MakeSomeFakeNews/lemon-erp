@@ -391,11 +391,11 @@
     </select>
 
     <select id="ncrCounts" resultType="com.lemon.erp.modules.bi.dto.BiScreen$NcrCounts">
-        SELECT COALESCE(SUM(CASE WHEN status IN ('OPEN', 'APPROVING') THEN 1 ELSE 0 END), 0) AS "open",
+        SELECT COALESCE(SUM(CASE WHEN status IN ('OPEN', 'APPROVING', 'SORTING') THEN 1 ELSE 0 END), 0) AS "open",
                COALESCE(SUM(CASE WHEN create_time &gt;= #{begin} AND create_time &lt; #{nextDay} THEN 1 ELSE 0 END), 0) AS "created",
                COALESCE(SUM(CASE WHEN status = 'DONE' AND done_time &gt;= #{begin} AND done_time &lt; #{nextDay} THEN 1 ELSE 0 END), 0) AS "done"
         FROM qms_ncr
-        WHERE status IN ('OPEN', 'APPROVING') OR create_time &gt;= #{begin} OR done_time &gt;= #{begin}
+        WHERE status IN ('OPEN', 'APPROVING', 'SORTING') OR create_time &gt;= #{begin} OR done_time &gt;= #{begin}
     </select>
 
     <select id="openNcrs" resultType="com.lemon.erp.modules.bi.dto.BiScreen$OpenNcr">
@@ -408,7 +408,7 @@
         LEFT JOIN sys_dict_data ds ON ds.dict_type = 'qms_ncr_source' AND ds.dict_value = n.source AND ds.tenant_id = 1
         LEFT JOIN sys_dict_data dt ON dt.dict_type = 'mes_defect_type' AND dt.dict_value = n.defect_type AND dt.tenant_id = #{dictTenant}
         LEFT JOIN sys_dict_data st ON st.dict_type = 'qms_ncr_status' AND st.dict_value = n.status AND st.tenant_id = 1
-        WHERE n.status IN ('OPEN', 'APPROVING')
+        WHERE n.status IN ('OPEN', 'APPROVING', 'SORTING')
         ORDER BY n.id DESC
         LIMIT #{limit}
     </select>

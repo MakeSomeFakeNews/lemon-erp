@@ -39,7 +39,10 @@ public interface MesWorkOrderMapper extends BaseMapper<MesWorkOrder> {
     /** 已下达 / 生产中的工单：完工入库满数量，或已有完工且 完工 + 报工报废 达到工单数量时改为已完工 */
     int markCompleted(@Param("id") Long id);
 
-    /** 累计报工报废数量 */
+    /** 锁定已下达 / 生产中的工单行（撤销报工），状态不符时返回 0 */
+    int lockExecutable(@Param("id") Long id);
+
+    /** 累计报工报废数量（撤销报工时为负数） */
     int addScrap(@Param("id") Long id, @Param("qty") BigDecimal qty);
 
     /** 回写完工数量：不超过计划数量 */

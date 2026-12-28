@@ -57,6 +57,10 @@
         UPDATE mes_mold SET used_count = used_count + #{shots}, update_time = NOW() WHERE id = #{id}
     </update>
 
+    <update id="subtractUsed">
+        UPDATE mes_mold SET used_count = GREATEST(used_count - #{shots}, 0), update_time = NOW() WHERE id = #{id}
+    </update>
+
     <select id="selectLogs" resultType="com.lemon.erp.modules.mes.entity.MesMoldLog">
         SELECT l.*, o.wo_no, e.name AS equipment_name, u.nickname AS create_by_name
         FROM mes_mold_log l

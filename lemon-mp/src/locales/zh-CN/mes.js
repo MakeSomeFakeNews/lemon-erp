@@ -110,7 +110,7 @@ export default {
     critical: '关键',
     spec: '规格',
     measuredPh: '{n} 个实测值，用空格或逗号分隔',
-    measuredCount: '已填 {n} 个',
+    measuredCount: '已填 {n} / {total} 个',
     outOfSpec: '超差 {n}',
     defectCount: '不合格数',
     pass: '合格',
@@ -140,6 +140,7 @@ export default {
       all: '全部',
       OPEN: '待评审',
       APPROVING: '审批中',
+      SORTING: '待挑选',
       DONE: '已处置'
     },
     searchPh: '单号、物料',
@@ -155,12 +156,11 @@ export default {
     responsibility: '责任方',
     reviewOpinion: '评审意见',
     resultNote: '处置结果',
-    reworkWo: '返工工单',
     inspection: '检验单',
     supplier: '供应商',
     createBy: '登记人',
     createTime: '登记时间',
     created: '已登记',
-    reviewOnPc: '评审处置请在电脑端「质量 - 不合格品处理」中进行'
+    reviewOnPc: '评审处置、录入挑选结果请在电脑端「质量 - 不合格品处理」中进行'
   }
 }

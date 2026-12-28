@@ -11,6 +11,8 @@ export const closeWo = (id) => request.post(`/mes/wo/${id}/close`)
 export const getWoCloseCost = (id) => request.get(`/mes/wo/${id}/close-cost`)
 export const deleteWo = (ids) => request.delete(`/mes/wo/${[].concat(ids).join(',')}`)
 export const reportWo = (id, data) => request.post(`/mes/wo/${id}/report`, data)
+/** 撤销报工（报错时使用） */
+export const revokeReport = (id, reportId) => request.delete(`/mes/wo/${id}/report/${reportId}`)
 export const pageReport = (params) => request.get('/mes/wo/reports', { params })
 /** 改量：{ qty }，不少于已完工 / 已报工数量 */
 export const changeWoQty = (id, qty) => request.put(`/mes/wo/${id}/qty`, { qty })

@@ -21,6 +21,7 @@ import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -103,19 +104,36 @@ public class StockHoldService {
     }
 
     /**
-     * 不合格品处置（让步接收、报废）：放行来源单据该物料（批次）的待检、不合格冻结库存
+     * 不合格品处置（让步接收、报废、挑选合格）：放行来源单据该物料（批次）的待检、不合格冻结库存
      *
-     * @return 放行的冻结记录（报废时据此生成报废出库单）
+     * @param qty 放行的数量，为空时全部放行；冻结的数量不足时按实际冻结的放行
+     * @return 放行的库存位置和数量（报废时据此生成报废出库单）
      */
     @Transactional
-    public List<WmsStockHold> releaseBySource(String sourceNo, Long materialId, String batchNo, String remark) {
+    public List<HoldLine> releaseBySource(String sourceNo, Long materialId, String batchNo, BigDecimal qty, String remark) {
         List<WmsStockHold> holds = holdMapper.selectList(Wrappers.<WmsStockHold>lambdaQuery()
                 .eq(WmsStockHold::getSourceNo, sourceNo)
                 .eq(WmsStockHold::getMaterialId, materialId)
                 .eq(StringUtils.hasText(batchNo), WmsStockHold::getBatchNo, batchNo)
-                .in(WmsStockHold::getStatus, HoldStatus.HOLDING));
-        holds.forEach(h -> release(h, null, remark));
-        return holds;
+                .in(WmsStockHold::getStatus, HoldStatus.HOLDING)
+                .orderByAsc(WmsStockHold::getId));
+        List<HoldLine> released = new ArrayList<>();
+        BigDecimal remaining = qty;
+        for (WmsStockHold h : holds) {
+            BigDecimal take = remaining == null ? h.getQty() : remaining.min(h.getQty());
+            if (take.signum() <= 0) {
+                break;
+            }
+            if (take.compareTo(h.getQty()) == 0) {
+                release(h, null, remark);
+            } else if (holdMapper.consume(h.getId(), take, HoldStatus.RELEASED) == 0
+                    || stockMapper.unfreeze(h.getWarehouseId(), h.getLocationId(), h.getMaterialId(), h.getBatchNo(), take) == 0) {
+                throw new BizException("wms.error.frozenStockHasChangedRefreshTry");
+            }
+            released.add(new HoldLine(h.getWarehouseId(), h.getLocationId(), h.getMaterialId(), h.getBatchNo(), take));
+            remaining = remaining == null ? null : remaining.subtract(take);
+        }
+        return released;
     }
 
     /** 手工放行（让步接收、误判复检），待检、不合格的都可以 */

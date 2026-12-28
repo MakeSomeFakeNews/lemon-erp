@@ -130,13 +130,13 @@
                 <a-input
                   v-if="record.method === ItemMethod.QUANTITATIVE"
                   v-model:value="record.measuredText"
-                  :placeholder="$t('mes.inspection.measuredPh', { n: formatQty(match.sampleQty) })"
+                  :placeholder="$t('mes.inspection.measuredPh', { n: requiredMeasured })"
                 />
                 <a-input-number v-else v-model:value="record.defectCount" :min="0" :max="Number(match.sampleQty)" :addon-before="$t('mes.inspection.fail')" :addon-after="$t('mes.inspection.pcs')" class="full" />
               </template>
               <template v-else-if="column.key === 'judge'">
                 <template v-if="record.method === ItemMethod.QUANTITATIVE">
-                  <span class="sub-text">{{ $t('mes.inspection.measuredCount', { n: parseMeasured(record.measuredText).length }) }}</span>
+                  <span :class="['sub-text', { danger: parseMeasured(record.measuredText).length !== requiredMeasured }]">{{ $t('mes.inspection.measuredCount', { n: parseMeasured(record.measuredText).length, total: requiredMeasured }) }}</span>
                   <span :class="{ danger: defectsOf(record) > 0 }">{{ $t('mes.inspection.outOfSpec', { n: defectsOf(record) }) }}</span>
                 </template>
                 <a-tag v-else :color="defectsOf(record) > 0 ? 'red' : 'green'" :bordered="false">{{ defectsOf(record) > 0 ? $t('mes.inspection.fail') : $t('mes.inspection.pass') }}</a-tag>
@@ -420,6 +420,8 @@ watch(
     timer = setTimeout(rematch, 300)
   }
 )
+/** 确认前每个定量项目应录入的实测值个数（与后端 MesInspectionService.checkMeasured 一致，最多 200 个），草稿可以少录 */
+const requiredMeasured = computed(() => Math.max(1, Math.min(Math.floor(Number(match.value?.sampleQty) || 0), 200)))
 const usePlan = computed(() => !!match.value?.plan && !form.value.manual)
 
 function defectsOf(item) {

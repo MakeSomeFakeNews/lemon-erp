@@ -36,7 +36,9 @@ public class MesFlowBusinesses {
     public FlowBusiness ncrFlow() {
         return FlowBusiness.of(QmsNcrService.PROCESS_KEY, "mes.label.nonconformanceDispositionApproval",
                 number("qty", "mes.label.nonconformingQty"),
-                dict("disposition", "mes.label.disposition", "qms_disposition"),
+                dict("disposition", "mes.label.mainDisposition", "qms_disposition"),
+                number("scrapQty", "mes.label.dispositionScrapQty"),
+                number("concessionQty", "mes.label.dispositionConcessionQty"),
                 dict("responsibility", "mes.label.responsibility", "qms_responsibility"),
                 text("ncrNo", "mes.label.ncrNo"));
     }

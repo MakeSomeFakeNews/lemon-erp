@@ -99,6 +99,10 @@
         WHERE id = #{id} AND status IN ('RELEASED', 'STARTED') AND finished_qty &gt; 0 AND finished_qty + scrap_qty &gt;= qty
     </update>
 
+    <update id="lockExecutable">
+        UPDATE mes_work_order SET update_time = NOW() WHERE id = #{id} AND status IN ('RELEASED', 'STARTED')
+    </update>
+
     <update id="addScrap">
         UPDATE mes_work_order SET scrap_qty = scrap_qty + #{qty}, update_time = NOW() WHERE id = #{id}
     </update>

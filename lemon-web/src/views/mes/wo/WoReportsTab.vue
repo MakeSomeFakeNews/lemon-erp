@@ -9,6 +9,9 @@
         {{ record.equipmentName || '-' }}
         <div v-if="record.moldCode" class="sub-text">{{ $t('mes.wo.moldShots', { code: record.moldCode, shots: record.shots }) }}</div>
       </template>
+      <template v-else-if="column.key === 'action'">
+        <TableActions :actions="[{ key: 'revoke', label: $t('mes.wo.revokeReport'), icon: UndoOutlined, danger: true, onClick: () => revoke(record) }]" />
+      </template>
     </template>
   </a-table>
 </template>
@@ -16,13 +19,35 @@
 <script setup>
 import { baseMoney } from '@/utils/baseCurrency'
 import { useI18n } from 'vue-i18n'
+import { computed } from 'vue'
+import { UndoOutlined } from '@ant-design/icons-vue'
+import { revokeReport } from '@/api/mes/wo'
+import TableActions from '@/components/common/TableActions.vue'
+import { actionColumn } from '@/components/common/tableActions'
 import { formatQty } from '@/components/wms/wms'
+import { useAction } from '@/composables/useAction'
+import { WorkOrderStatus } from '@/constants/enums'
+import { useUserStore } from '@/store/user'
 
-/** 工单详情 - 报工记录 */
-defineProps({ reports: { type: Array, default: () => [] } })
+/** 工单详情 - 报工记录：未完工的工单可以撤销报错的记录 */
+const props = defineProps({ detail: { type: Object, required: true }, reports: { type: Array, default: () => [] } })
+const emit = defineEmits(['revoked'])
 const { t } = useI18n()
+const userStore = useUserStore()
 
-const columns = [
+const canRevoke = computed(
+  () => userStore.hasPerm('mes:wo:reportRevoke') && [WorkOrderStatus.RELEASED, WorkOrderStatus.STARTED].includes(props.detail.status)
+)
+const revoke = useAction((r) => revokeReport(props.detail.id, r.id), {
+  confirm: (r) => ({
+    title: t('mes.wo.revokeReportConfirm', { op: `${r.opSeq} ${r.opName}`, good: formatQty(r.goodQty), scrap: formatQty(r.scrapQty) }),
+    content: t('mes.wo.revokeReportContent')
+  }),
+  successKey: 'mes.wo.reportRevoked',
+  reload: () => emit('revoked')
+})
+
+const columns = computed(() => [
   { title: t('common.field.date'), dataIndex: 'reportDate', width: 110 },
   { title: t('mes.wo.op'), key: 'op', width: 140 },
   { title: t('mes.wo.good'), key: 'goodQty', width: 80, align: 'right' },
@@ -31,8 +56,9 @@ const columns = [
   { title: t('mes.wo.operator'), key: 'operator', width: 100 },
   { title: t('mes.wo.pieceWage'), key: 'pieceWage', width: 100, align: 'right' },
   { title: t('mes.wo.equipmentMold'), key: 'equipment', width: 160 },
-  { title: t('common.field.remark'), dataIndex: 'remark', ellipsis: true }
-]
+  { title: t('common.field.remark'), dataIndex: 'remark', ellipsis: true },
+  ...(canRevoke.value ? [actionColumn(1, [t('mes.wo.revokeReport')])] : [])
+])
 </script>
 
 <style scoped>

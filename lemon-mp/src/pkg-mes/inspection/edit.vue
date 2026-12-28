@@ -70,11 +70,11 @@
             class="ie__measured"
             auto-height
             :disabled="readonly"
-            :placeholder="t('mes.inspection.measuredPh', { n: qty(match?.sampleQty ?? '') })"
+            :placeholder="t('mes.inspection.measuredPh', { n: requiredMeasured })"
             placeholder-class="l-placeholder"
           />
           <view class="ie__item-foot">
-            <text>{{ t('mes.inspection.measuredCount', { n: parseMeasured(item.measuredText).length }) }}</text>
+            <text>{{ t('mes.inspection.measuredCount', { n: parseMeasured(item.measuredText).length, total: requiredMeasured }) }}</text>
             <text :class="{ 'ie__danger': defectsOf(item) > 0 }">{{ t('mes.inspection.outOfSpec', { n: defectsOf(item) }) }}</text>
           </view>
         </template>
@@ -185,6 +185,8 @@ const sourcePh = computed(() =>
 const opLabel = computed(() => ops.value.find((o) => o.value === form.woOpId)?.label || '')
 /** 已确认的检验单显示保存的方案；草稿按当前条件匹配 */
 const usePlan = computed(() => (readonly.value ? !!saved.value?.planId : !!match.value?.plan))
+/** 确认前每个定量项目应录入的实测值个数（与后端一致，最多 200 个），草稿可以少录 */
+const requiredMeasured = computed(() => Math.max(1, Math.min(Math.floor(Number(match.value?.sampleQty) || 0), 200)))
 const planName = computed(() => (readonly.value ? saved.value?.planName : match.value?.plan?.name) || '')
 
 onLoad(async (q) => {

@@ -11,16 +11,19 @@ import com.lemon.erp.modules.mes.dto.ReportRequest;
 import com.lemon.erp.modules.mes.entity.MesEquipment;
 import com.lemon.erp.modules.mes.entity.MesInspection;
 import com.lemon.erp.modules.mes.entity.MesReport;
+import com.lemon.erp.modules.mes.entity.MesWoDoc;
 import com.lemon.erp.modules.mes.entity.MesWoOp;
 import com.lemon.erp.modules.mes.entity.MesWorkOrder;
 import com.lemon.erp.modules.mes.mapper.MesEquipmentMapper;
 import com.lemon.erp.modules.mes.mapper.MesInspectionMapper;
 import com.lemon.erp.modules.mes.mapper.MesReportMapper;
+import com.lemon.erp.modules.mes.mapper.MesWoDocMapper;
 import com.lemon.erp.modules.mes.mapper.MesWoOpMapper;
 import com.lemon.erp.modules.mes.model.EquipmentStatus;
 import com.lemon.erp.modules.mes.model.InspectionStatus;
 import com.lemon.erp.modules.mes.model.QcResult;
 import com.lemon.erp.modules.mes.model.QcType;
+import com.lemon.erp.modules.mes.model.WoDocKind;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +32,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.List;
 
 /**
  * 生产报工：按工序累计合格、报废数量与工时，计件工资，模具使用次数
@@ -43,6 +47,7 @@ public class WoReportService {
     private final MesEquipmentMapper equipmentMapper;
     private final MesInspectionMapper inspectionMapper;
     private final MesMoldService moldService;
+    private final MesWoDocMapper woDocMapper;
     private final BizPeriodGuard periodGuard;
 
     /** 报工：合格 + 报废累计不超过工单数量；报废累计到工单，已有完工入库且 完工 + 报废 达到工单数量时工单完工 */
@@ -103,6 +108,53 @@ public class WoReportService {
             workOrderService.addScrap(id, scrap);
             workOrderService.completeIfDone(id);
         }
+    }
+
+    /**
+     * 撤销报工（报错时使用，撤销后重新报工）：删除报工记录，扣回工序的合格、报废、工时，工单的报废数量和模具模次，计件工资随记录删除。
+     * 已完工、已关闭的工单和已结账期间的不能撤销；撤销后的合格数不能少于下道工序已报工的数量，末道工序不能少于已完工入库的数量，
+     * 报废数不能少于已报废入库的数量
+     */
+    @Transactional
+    public void revoke(Long id, Long reportId) {
+        // 先锁定工单再读取，之后读到的都是最新数量
+        workOrderService.lockForRevoke(id);
+        MesWorkOrder wo = workOrderService.getExecutable(id);
+        MesReport report = reportMapper.selectById(reportId);
+        if (report == null || !report.getWoId().equals(id) || reportMapper.deleteById(reportId) == 0) {
+            throw new BizException("mes.error.reportDoesNotExist");
+        }
+        periodGuard.checkStockOpen(report.getReportDate(), "mes.label.productionReport");
+        List<MesWoOp> ops = woOpMapper.selectByWo(id);
+        if (report.getScrapQty().signum() > 0) {
+            BigDecimal scrapLeft = Decimals.sum(ops, MesWoOp::getScrapQty).subtract(report.getScrapQty());
+            BigDecimal received = Decimals.sum(woDocMapper.selectList(Wrappers.<MesWoDoc>lambdaQuery()
+                    .eq(MesWoDoc::getWoId, id).eq(MesWoDoc::getKind, WoDocKind.SCRAP)), MesWoDoc::getTotalQty);
+            if (received.compareTo(scrapLeft) > 0) {
+                throw new BizException("mes.error.reportRevokeScrapReceived", plain(received));
+            }
+        }
+        MesWoOp op = ops.stream().filter(o -> o.getId().equals(report.getOpId())).findFirst().orElseThrow();
+        BigDecimal minGood = report.getGoodQty().signum() > 0 ? usedGood(wo, op, ops) : BigDecimal.ZERO;
+        if (woOpMapper.revokeReport(op.getId(), report.getGoodQty(), report.getScrapQty(), report.getHours(), minGood) == 0) {
+            throw new BizException("mes.error.reportRevokeQtyUsed", op.getSeq(), op.getName(), plain(minGood));
+        }
+        workOrderService.revokeScrap(id, report.getScrapQty());
+        moldService.undoUse(reportId);
+    }
+
+    /**
+     * 工序的合格数中已被使用的数量：下道工序的累计报工数，末道工序为已完工入库数量。
+     * 使用数量本来就超过合格数的（没有报工就完工入库，之后才补报工），不受此限制
+     */
+    private static BigDecimal usedGood(MesWorkOrder wo, MesWoOp op, List<MesWoOp> ops) {
+        BigDecimal used = ops.stream().filter(o -> o.getSeq() > op.getSeq()).min(Comparator.comparing(MesWoOp::getSeq))
+                .map(next -> next.getGoodQty().add(next.getScrapQty())).orElse(wo.getFinishedQty());
+        return used.compareTo(op.getGoodQty()) > 0 ? BigDecimal.ZERO : used;
+    }
+
+    private static String plain(BigDecimal v) {
+        return v.stripTrailingZeros().toPlainString();
     }
 
     public PageResult<MesReport> reports(long current, long size, Long woId, LocalDate beginDate, LocalDate endDate) {

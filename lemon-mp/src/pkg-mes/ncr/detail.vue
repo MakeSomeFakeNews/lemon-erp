@@ -21,13 +21,20 @@
         <l-cell :label="t('mes.ncr.createBy')" :value="[d.createByName, shortTime(d.createTime)].filter(Boolean).join(' ')" />
       </l-card>
       <l-card v-if="d.disposition || d.reviewOpinion || d.resultNote">
-        <l-cell :label="t('mes.ncr.disposition')" :value="dictText(dict.qms_disposition, d.disposition)" />
+        <template v-if="d.lines?.length">
+          <l-cell
+            v-for="l in d.lines"
+            :key="l.id"
+            :label="dictText(dict.qms_disposition, l.disposition)"
+            :value="[qty(l.qty) + ' ' + (d.unit || ''), l.reworkWoNo].filter(Boolean).join(' · ')"
+          />
+        </template>
+        <l-cell v-else :label="t('mes.ncr.disposition')" :value="dictText(dict.qms_disposition, d.disposition)" />
         <l-cell v-if="d.responsibility" :label="t('mes.ncr.responsibility')" :value="dictText(dict.qms_responsibility, d.responsibility)" />
         <l-cell v-if="d.reviewOpinion" :label="t('mes.ncr.reviewOpinion')" :value="d.reviewOpinion" />
-        <l-cell v-if="d.reworkWoNo" :label="t('mes.ncr.reworkWo')" :value="d.reworkWoNo" />
         <l-cell v-if="d.resultNote" :label="t('mes.ncr.resultNote')" :value="d.resultNote" />
       </l-card>
-      <view v-if="d.status === NcrStatus.OPEN" class="nd__tip">{{ t('mes.ncr.reviewOnPc') }}</view>
+      <view v-if="d.status === NcrStatus.OPEN || d.status === NcrStatus.SORTING" class="nd__tip">{{ t('mes.ncr.reviewOnPc') }}</view>
     </template>
   </view>
 </template>

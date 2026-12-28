@@ -162,6 +162,7 @@ public class MesInspectionService {
     @Transactional
     public void confirm(Long id) {
         MesInspection i = getDraft(id);
+        checkMeasured(i);
         if (!StatusTransitions.tryChange(inspectionMapper, MesInspection::getId, id, MesInspection::getStatus, InspectionStatus.DRAFT,
                 InspectionStatus.CONFIRMED,
                 w -> w.set(MesInspection::getConfirmBy, SecurityUtils.getUserId()).set(MesInspection::getConfirmTime, LocalDateTime.now()))) {
@@ -199,6 +200,22 @@ public class MesInspectionService {
             throw new BizException("mes.error.inspectionConfirmedCannotModifiedDeleted", i.getInspNo());
         }
         return i;
+    }
+
+    /** 确认前：定量项目的实测值个数须等于抽样数量（草稿可以先录一部分），抽样数量超过 {@link InspectionItemRequest#MAX_MEASURED} 时录满该个数 */
+    private void checkMeasured(MesInspection i) {
+        if (i.getPlanId() == null) {
+            return;
+        }
+        int required = Math.max(1, Math.min(i.getSampleQty().intValue(), InspectionItemRequest.MAX_MEASURED));
+        for (QmsInspectionItem item : detail(i.getId()).getItems()) {
+            if (item.getMethod() == ItemMethod.QUANTITATIVE) {
+                int count = StringUtils.hasText(item.getMeasured()) ? item.getMeasured().split(",").length : 0;
+                if (count != required) {
+                    throw new BizException("mes.error.measuredCountNotMatchSample", item.getName(), required, count);
+                }
+            }
+        }
     }
 
     private Prepared prepare(InspectionRequest req) {

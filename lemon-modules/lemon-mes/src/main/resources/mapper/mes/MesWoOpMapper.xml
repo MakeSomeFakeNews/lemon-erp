@@ -37,4 +37,10 @@
         WHERE id = #{id} AND good_qty + scrap_qty + #{goodQty} + #{scrapQty} &lt;= #{maxQty}
     </update>
 
+    <update id="revokeReport">
+        UPDATE mes_wo_op SET good_qty = good_qty - #{goodQty}, scrap_qty = scrap_qty - #{scrapQty}, hours = hours - #{hours},
+                             update_time = NOW()
+        WHERE id = #{id} AND good_qty - #{goodQty} &gt;= #{minGood} AND scrap_qty &gt;= #{scrapQty} AND hours &gt;= #{hours}
+    </update>
+
 </mapper>

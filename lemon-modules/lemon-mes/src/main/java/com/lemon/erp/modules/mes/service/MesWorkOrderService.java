@@ -205,9 +205,18 @@ public class MesWorkOrderService {
      */
     @Transactional
     public Long createRework(WorkOrderRequest req, Long sourceWoId) {
+        return insertRework(req, sourceWoId == null ? null : getAccessible(sourceWoId));
+    }
+
+    /** 不合格品处置生成返工工单：能否处置由评审和审批决定，不按执行人（可能是审批人）的数据权限限制原工单 */
+    @Transactional
+    public Long createReworkOfNcr(WorkOrderRequest req, Long sourceWoId) {
+        return insertRework(req, workOrderMapper.selectById(sourceWoId));
+    }
+
+    private Long insertRework(WorkOrderRequest req, MesWorkOrder source) {
         MesBom bom = resolveBom(new WorkOrderRequest(req.materialId(), null, req.qty(), req.planStart(), req.planEnd(), req.warehouseId(),
                 req.remark()));
-        MesWorkOrder source = sourceWoId == null ? null : getAccessible(sourceWoId);
         LoginUser user = SecurityUtils.getLoginUser();
         MesWorkOrder wo = new MesWorkOrder();
         wo.setWoNo(docNoService.next(MesDocNos.REWORK_ORDER));
@@ -222,7 +231,7 @@ public class MesWorkOrderService {
         wo.setFinishedQty(BigDecimal.ZERO);
         wo.setScrapQty(BigDecimal.ZERO);
         wo.setSource(WorkOrderSource.REWORK);
-        wo.setSourceWoId(sourceWoId);
+        wo.setSourceWoId(source == null ? null : source.getId());
         wo.setRemark(req.remark());
         // 返工在车间执行：取工艺路线的生产车间，没有时取原工单的部门（品质部发起的返工计划员、车间也能看到），再没有取制单人部门
         Long workshop = lineService.productionDept(bom);
@@ -268,6 +277,20 @@ public class MesWorkOrderService {
     void addScrap(Long id, BigDecimal qty) {
         if (qty != null && qty.signum() > 0) {
             workOrderMapper.addScrap(id, qty);
+        }
+    }
+
+    /** 撤销报工：锁定未结束的工单（与完工入库、关闭互斥），已完工、已关闭的报错 */
+    void lockForRevoke(Long id) {
+        if (workOrderMapper.lockExecutable(id) == 0) {
+            throw new BizException("mes.error.reportRevokeWorkOrderEnded");
+        }
+    }
+
+    /** 撤销报工报废：从工单的报废数量中扣除 */
+    void revokeScrap(Long id, BigDecimal qty) {
+        if (qty.signum() > 0) {
+            workOrderMapper.addScrap(id, qty.negate());
         }
     }
 

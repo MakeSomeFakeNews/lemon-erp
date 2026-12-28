@@ -967,6 +967,7 @@ export default {
   qms_ncr_status: {
     'OPEN': 'Pending Review', // 待评审
     'APPROVING': 'In Approval', // 审批中
+    'SORTING': 'Sorting', // 待挑选
     'DONE': 'Dispositioned', // 已处置
     'CANCELLED': 'Canceled', // 已取消
   },

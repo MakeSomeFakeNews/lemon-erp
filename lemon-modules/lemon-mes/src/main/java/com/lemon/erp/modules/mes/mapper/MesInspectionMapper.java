@@ -31,6 +31,6 @@ public interface MesInspectionMapper extends BaseMapper<MesInspection> {
     List<Map<String, Object>> selectIqcStats(@Param("supplierIds") Collection<Long> supplierIds,
                                              @Param("beginDate") LocalDate beginDate, @Param("endDate") LocalDate endDate);
 
-    /** 工单已确认的成品检验合格数量（合格、让步接收的送检数量合计） */
+    /** 工单可完工入库的成品数量：已确认合格 / 让步接收的成品检验，加上检验不合格后评审让步接收、挑选合格的数量 */
     BigDecimal sumFqcPassed(@Param("woId") Long woId);
 }

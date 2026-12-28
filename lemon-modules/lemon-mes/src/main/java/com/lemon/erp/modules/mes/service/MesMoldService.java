@@ -217,6 +217,17 @@ public class MesMoldService {
         return shots;
     }
 
+    /** 撤销报工：扣回该次报工累计的模次，删除使用履历（模具已归还也可以） */
+    @Transactional
+    public void undoUse(Long reportId) {
+        List<MesMoldLog> logs = logMapper.selectList(Wrappers.<MesMoldLog>lambdaQuery()
+                .eq(MesMoldLog::getReportId, reportId).eq(MesMoldLog::getAction, MoldAction.USE));
+        for (MesMoldLog l : logs) {
+            moldMapper.subtractUsed(l.getMoldId(), l.getShots());
+            logMapper.deleteById(l.getId());
+        }
+    }
+
     private void transit(Long id, MoldStatus from, MoldStatus to, Long woId, Long equipmentId, String location, String fromTextKey) {
         if (!StatusTransitions.tryChange(moldMapper, MesMold::getId, id, MesMold::getStatus, from, to,
                 w -> w.set(MesMold::getWoId, woId).set(MesMold::getEquipmentId, equipmentId)

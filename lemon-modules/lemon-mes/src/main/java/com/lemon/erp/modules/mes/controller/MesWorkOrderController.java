@@ -110,6 +110,15 @@ public class MesWorkOrderController {
         return R.ok();
     }
 
+    /** 撤销报工：报错时使用，撤销后重新报工 */
+    @DeleteMapping("/{id}/report/{reportId}")
+    @PreAuthorize("@ss.hasPerm('mes:wo:reportRevoke')")
+    @OperLog(title = "生产工单-撤销报工", type = OperType.DELETE) // i18n-ignore
+    public R<Void> revokeReport(@PathVariable Long id, @PathVariable Long reportId) {
+        reportService.revoke(id, reportId);
+        return R.ok();
+    }
+
     /** 报工记录：按工单或报工日期查询 */
     @GetMapping("/reports")
     @PreAuthorize("@ss.hasPerm('mes:wo:list')")

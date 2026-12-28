@@ -111,6 +111,7 @@ DROP TABLE IF EXISTS scm_purchase_contract;
 DROP TABLE IF EXISTS qms_supplier_claim;
 DROP TABLE IF EXISTS qms_capa_step;
 DROP TABLE IF EXISTS qms_capa;
+DROP TABLE IF EXISTS qms_ncr_line;
 DROP TABLE IF EXISTS qms_ncr;
 DROP TABLE IF EXISTS qms_inspection_item;
 DROP TABLE IF EXISTS qms_inspection_plan_item;
@@ -3418,10 +3419,10 @@ CREATE TABLE qms_ncr (
     source_no        VARCHAR(32)             DEFAULT NULL COMMENT '来源单号（采购入库单、工单）',
     defect_type      VARCHAR(32)             DEFAULT NULL COMMENT '不良类型(字典 mes_defect_type)',
     description      VARCHAR(500)            DEFAULT NULL COMMENT '不合格描述',
-    disposition      VARCHAR(16)             DEFAULT NULL COMMENT '处置(字典 qms_disposition) RETURN退货 REWORK返工 SCRAP报废 CONCESSION让步接收 SORT挑选',
+    disposition      VARCHAR(16)             DEFAULT NULL COMMENT '主要处置(字典 qms_disposition) RETURN退货 REWORK返工 SCRAP报废 CONCESSION让步接收 SORT挑选，各种处置的数量见 qms_ncr_line',
     responsibility   VARCHAR(16)             DEFAULT NULL COMMENT '责任方(字典 qms_responsibility) SUPPLIER供应商 PRODUCTION生产 DESIGN设计 OTHER其他',
     review_opinion   VARCHAR(500)            DEFAULT NULL COMMENT '评审意见',
-    status           VARCHAR(16)    NOT NULL DEFAULT 'OPEN' COMMENT '状态(字典 qms_ncr_status) OPEN待评审 APPROVING审批中 DONE已处置 CANCELLED已取消',
+    status           VARCHAR(16)    NOT NULL DEFAULT 'OPEN' COMMENT '状态(字典 qms_ncr_status) OPEN待评审 APPROVING审批中 SORTING待挑选 DONE已处置 CANCELLED已取消',
     flow_instance_id VARCHAR(64)             DEFAULT NULL COMMENT '审批流程实例',
     result_note      VARCHAR(255)            DEFAULT NULL COMMENT '处置执行结果（如返工工单号、报废出库单号）',
     rework_wo_id     BIGINT                  DEFAULT NULL COMMENT '返工工单',
@@ -3434,6 +3435,24 @@ CREATE TABLE qms_ncr (
     KEY idx_ncr_status (status),
     KEY idx_ncr_inspection (inspection_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '不合格品处理单';
+
+CREATE TABLE qms_ncr_line (
+    id                  BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id           BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
+    ncr_id              BIGINT         NOT NULL COMMENT '不合格品处理单',
+    disposition         VARCHAR(16)    NOT NULL COMMENT '处置(字典 qms_disposition)',
+    qty                 DECIMAL(18, 4) NOT NULL COMMENT '数量',
+    rework_in_place     TINYINT        NOT NULL DEFAULT 0 COMMENT '返工方式 1在原工单内返工 0生成返工工单',
+    rework_warehouse_id BIGINT                  DEFAULT NULL COMMENT '返工工单的完工入库仓库',
+    rework_wo_id        BIGINT                  DEFAULT NULL COMMENT '返工工单',
+    good_qty            DECIMAL(18, 4)          DEFAULT NULL COMMENT '挑选出的合格数量，其余重新评审',
+    executed            TINYINT        NOT NULL DEFAULT 0 COMMENT '1已执行 0未执行（审批中、已拒绝、待录入挑选结果）',
+    result_note         VARCHAR(255)            DEFAULT NULL COMMENT '执行结果',
+    create_time         DATETIME                DEFAULT NULL COMMENT '创建时间',
+    update_time         DATETIME                DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_ncr_line_ncr (ncr_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '不合格品处置明细';
 
 -- 纠正预防措施（8D）：由不合格、客诉、内部发现、审核发起
 CREATE TABLE qms_capa (
@@ -6915,7 +6934,8 @@ INSERT INTO sys_role_menu (role_id, menu_id) VALUES (2, 274);
 INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
 (275, 921, '产能排程', 'C', 'capacity', 'mes/capacity/index', 'mes:capacity:list', 'ScheduleOutlined', 3, 1, 1, NOW(), NOW()),
 (2750, 275, '排程与日历', 'F', NULL, NULL, 'mes:capacity:edit', NULL, 1, 1, 1, NOW(), NOW()),
-(1627, 162, '改量与拆分', 'F', NULL, NULL, 'mes:wo:change', NULL, 8, 1, 1, NOW(), NOW());
+(1627, 162, '改量与拆分', 'F', NULL, NULL, 'mes:wo:change', NULL, 8, 1, 1, NOW(), NOW()),
+(1628, 162, '撤销报工', 'F', NULL, NULL, 'mes:wo:reportRevoke', NULL, 9, 1, 1, NOW(), NOW());
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES (2, 275);
 
 INSERT INTO sys_dict_type (id, name, type, status, remark, create_time, update_time) VALUES
@@ -7123,7 +7143,7 @@ INSERT INTO sys_role_menu (role_id, menu_id) VALUES
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES
 (8, 3), (8, 4), (8, 6), (8, 7), (8, 8), (8, 120), (8, 121), (8, 122), (8, 123), (8, 124), (8, 134), (8, 137),
 (8, 160), (8, 162), (8, 163), (8, 164), (8, 165), (8, 166), (8, 167), (8, 169), (8, 170), (8, 209), (8, 279), (8, 280),
-(8, 1624), (8, 1625), (8, 1626), (8, 1630), (8, 1631), (8, 1632), (8, 1640), (8, 1641), (8, 1642), (8, 1650), (8, 1651), (8, 1652),
+(8, 1624), (8, 1625), (8, 1626), (8, 1628), (8, 1630), (8, 1631), (8, 1632), (8, 1640), (8, 1641), (8, 1642), (8, 1650), (8, 1651), (8, 1652),
 (8, 1700), (8, 2790), (8, 2800);
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES
 (9, 3), (9, 4), (9, 5), (9, 7), (9, 8), (9, 10), (9, 120), (9, 121), (9, 122), (9, 123), (9, 124), (9, 134),
@@ -8487,3 +8507,6 @@ INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, s
 ('scm_price_validity', '未生效', 'PENDING', 'blue', 1, 1, 1, NOW(), NOW()),
 ('scm_price_validity', '生效中', 'ACTIVE', 'green', 2, 1, 1, NOW(), NOW()),
 ('scm_price_validity', '已过期', 'EXPIRED', 'default', 3, 1, 1, NOW(), NOW());
+-- 不合格处理状态：待挑选（评审为挑选，等待录入挑选结果）
+INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, builtin, create_time, update_time) VALUES
+('qms_ncr_status', '待挑选', 'SORTING', 'cyan', 5, 1, 1, NOW(), NOW());

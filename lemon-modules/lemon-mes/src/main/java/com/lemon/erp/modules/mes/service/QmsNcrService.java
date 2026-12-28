@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.common.i18n.Messages;
 import com.lemon.erp.common.result.PageResult;
+import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.framework.data.StatusTransitions;
 import com.lemon.erp.framework.dict.DictLookup;
 import com.lemon.erp.framework.message.MessageCategory;
@@ -19,7 +20,9 @@ import com.lemon.erp.modules.mes.dto.WorkOrderRequest;
 import com.lemon.erp.modules.mes.entity.MesInspection;
 import com.lemon.erp.modules.mes.entity.MesWorkOrder;
 import com.lemon.erp.modules.mes.entity.QmsNcr;
+import com.lemon.erp.modules.mes.entity.QmsNcrLine;
 import com.lemon.erp.modules.mes.mapper.MesWorkOrderMapper;
+import com.lemon.erp.modules.mes.mapper.QmsNcrLineMapper;
 import com.lemon.erp.modules.mes.mapper.QmsNcrMapper;
 import com.lemon.erp.modules.mes.model.Disposition;
 import com.lemon.erp.modules.mes.model.NcrSource;
@@ -29,7 +32,7 @@ import com.lemon.erp.modules.wms.dto.StockDocItemRequest;
 import com.lemon.erp.modules.wms.dto.StockDocRequest;
 import com.lemon.erp.modules.wms.entity.WmsMaterial;
 import com.lemon.erp.modules.wms.entity.WmsStockDoc;
-import com.lemon.erp.modules.wms.entity.WmsStockHold;
+import com.lemon.erp.modules.wms.model.HoldLine;
 import com.lemon.erp.modules.wms.model.StockBizType;
 import com.lemon.erp.modules.wms.service.DocNoService;
 import com.lemon.erp.modules.wms.service.StockHoldService;
@@ -44,8 +47,10 @@ import org.springframework.util.StringUtils;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -54,10 +59,11 @@ import java.util.stream.Collectors;
  * <ul>
  *     <li>让步接收：来料放行冻结库存</li>
  *     <li>报废：来料放行冻结库存并生成报废出库单（草稿，仓库确认）</li>
- *     <li>返工：按工单产品生成返工工单（草稿）</li>
+ *     <li>返工：产品已入库的按工单产品生成返工工单（草稿），还没有入库的在原工单内返工、返工后重新检验</li>
  *     <li>退货：来料保持冻结，通知采购办理采购退货</li>
- *     <li>挑选：只记录</li>
+ *     <li>挑选：待挑选，录入结果后合格的放行，不合格的退回待评审继续处置</li>
  * </ul>
+ * 一张处理单可以按数量拆成多种处置（{@link QmsNcrLine}），部分处置时只放行相应数量的冻结库存
  */
 @Service
 @RequiredArgsConstructor
@@ -70,6 +76,7 @@ public class QmsNcrService {
     private static final ApprovalFlow FLOW = new ApprovalFlow(PROCESS_KEY, PROCESS_KEY + ":");
 
     private final QmsNcrMapper ncrMapper;
+    private final QmsNcrLineMapper lineMapper;
     private final MesWorkOrderMapper workOrderMapper;
     private final WmsMaterialService materialService;
     private final StockHoldService holdService;
@@ -83,6 +90,7 @@ public class QmsNcrService {
     public PageResult<QmsNcr> page(long current, long size, NcrStatus status, String keyword) {
         Page<QmsNcr> page = Page.of(current, size);
         ncrMapper.selectPageList(page, status, keyword);
+        fillLines(page.getRecords());
         return PageResult.of(page);
     }
 
@@ -91,6 +99,7 @@ public class QmsNcrService {
         if (ncr == null) {
             throw new BizException("mes.error.nonconformanceReportDoesNotExist");
         }
+        fillLines(List.of(ncr));
         return ncr;
     }
 
@@ -137,42 +146,65 @@ public class QmsNcrService {
     }
 
     /**
-     * 提交评审处置：启用审批时进入审批，审批通过后执行处置；否则立即执行
+     * 提交评审处置：启用审批时进入审批，审批通过后执行处置；否则立即执行。处置明细的合计须等于待处置数量
      *
      * @return 是否进入审批
      */
     @Transactional
     public boolean review(Long id, QmsRequests.NcrReview req) {
         QmsNcr ncr = requireStatus(id, NcrStatus.OPEN, "mes.label.review");
-        checkDisposition(ncr, req);
+        List<QmsNcrLine> lines = toLines(ncr, req);
         dictLookup.check("qms_responsibility", req.responsibility(), "mes.label.responsibility");
+        // 上次评审被拒绝、撤回时留下的未执行明细由本次的替换
+        lineMapper.delete(Wrappers.<QmsNcrLine>lambdaQuery().eq(QmsNcrLine::getNcrId, id).eq(QmsNcrLine::getExecuted, 0));
+        lineMapper.insertBatch(lines);
+        Disposition main = lines.stream().max(Comparator.comparing(QmsNcrLine::getQty)).orElseThrow().getDisposition();
         ncrMapper.update(Wrappers.<QmsNcr>lambdaUpdate()
-                .set(QmsNcr::getDisposition, req.disposition())
+                .set(QmsNcr::getDisposition, main)
                 .set(QmsNcr::getResponsibility, req.responsibility())
                 .set(QmsNcr::getReviewOpinion, req.reviewOpinion())
                 .eq(QmsNcr::getId, id));
-        ncr.setDisposition(req.disposition());
-        ncr.setResponsibility(req.responsibility());
         return approvalSupport.submit(FLOW, id, Map.of(
-                        "qty", ncr.getQty().doubleValue(),
-                        "disposition", req.disposition().name(),
+                        "qty", ncr.getPendingQty().doubleValue(),
+                        "disposition", main.name(),
+                        "scrapQty", qtyOf(lines, Disposition.SCRAP),
+                        "concessionQty", qtyOf(lines, Disposition.CONCESSION),
                         "responsibility", req.responsibility(),
                         "ncrNo", ncr.getNcrNo()),
-                () -> execute(ncr, req.reworkWarehouseId(), NcrStatus.OPEN),
+                () -> execute(ncr, NcrStatus.OPEN),
                 () -> transit(id, NcrStatus.OPEN, NcrStatus.APPROVING),
                 instanceId -> ncrMapper.update(Wrappers.<QmsNcr>lambdaUpdate().set(QmsNcr::getFlowInstanceId, instanceId).eq(QmsNcr::getId, id)));
+    }
+
+    /** 录入挑选结果：合格的放行（来料解冻，成品计入可完工入库数量），不合格的退回待评审，按剩余数量继续处置 */
+    @Transactional
+    public void sortResult(Long id, BigDecimal goodQty) {
+        QmsNcr ncr = requireStatus(id, NcrStatus.SORTING, "mes.label.sortResult");
+        QmsNcrLine line = ncr.getLines().stream().filter(l -> !l.done()).findFirst().orElseThrow();
+        if (goodQty.compareTo(line.getQty()) > 0) {
+            throw new BizException("mes.error.sortGoodExceedsQty", plain(line.getQty()));
+        }
+        BigDecimal bad = line.getQty().subtract(goodQty);
+        line.setGoodQty(goodQty);
+        String note = "挑选：合格 " + plain(goodQty) + "，不合格 " + plain(bad); // i18n-ignore
+        if (incoming(ncr) && goodQty.signum() > 0) {
+            note += "，" + releaseIncoming(ncr, goodQty, "挑选合格"); // i18n-ignore
+        }
+        finishLine(line, note);
+        changeStatus(ncr, NcrStatus.SORTING, bad.signum() > 0 ? NcrStatus.OPEN : NcrStatus.DONE);
     }
 
     /** 审批结束：通过 → 执行处置；拒绝、撤回 → 退回待评审 */
     @EventListener
     public void onFlowFinished(FlowFinishedEvent e) {
         FLOW.onFinished(e, (id, approved) -> {
-            QmsNcr ncr = ncrMapper.selectById(id);
+            QmsNcr ncr = ncrMapper.selectDetail(id);
             if (ncr == null || ncr.getStatus() != NcrStatus.APPROVING) {
                 return;
             }
             if (approved) {
-                execute(ncr, null, NcrStatus.APPROVING);
+                fillLines(List.of(ncr));
+                execute(ncr, NcrStatus.APPROVING);
             } else {
                 transit(id, NcrStatus.APPROVING, NcrStatus.OPEN);
             }
@@ -182,7 +214,7 @@ public class QmsNcrService {
     /** 取消：只有待评审的可以取消（误登记） */
     @Transactional
     public void cancel(Long id) {
-        requireStatus(id, NcrStatus.OPEN, "mes.label.cancel");
+        checkNotExecuted(requireStatus(id, NcrStatus.OPEN, "mes.label.cancel"));
         transit(id, NcrStatus.OPEN, NcrStatus.CANCELLED);
     }
 
@@ -196,6 +228,8 @@ public class QmsNcrService {
         if (ncr.getStatus() != NcrStatus.OPEN && ncr.getStatus() != NcrStatus.CANCELLED) {
             throw new BizException("mes.error.ncrsSubmittedReviewCannotDeleted");
         }
+        checkNotExecuted(ncr);
+        lineMapper.delete(Wrappers.<QmsNcrLine>lambdaQuery().eq(QmsNcrLine::getNcrId, id));
         ncrMapper.deleteById(id);
     }
 
@@ -217,67 +251,155 @@ public class QmsNcrService {
         return ncr.getSupplierId() != null && ncr.getSourceNo() != null && ncr.getWoId() == null;
     }
 
-    private void checkDisposition(QmsNcr ncr, QmsRequests.NcrReview req) {
-        if (req.disposition() == Disposition.REWORK) {
+    /** 已经执行过部分处置（挑选后重新评审）的不能取消、删除 */
+    private static void checkNotExecuted(QmsNcr ncr) {
+        if (ncr.getLines().stream().anyMatch(QmsNcrLine::done)) {
+            throw new BizException("mes.error.ncrPartlyExecuted");
+        }
+    }
+
+    private void fillLines(List<QmsNcr> list) {
+        if (list.isEmpty()) {
+            return;
+        }
+        Map<Long, List<QmsNcrLine>> byNcr = lineMapper.selectByNcrs(list.stream().map(QmsNcr::getId).toList()).stream()
+                .collect(Collectors.groupingBy(QmsNcrLine::getNcrId));
+        for (QmsNcr n : list) {
+            n.setLines(byNcr.getOrDefault(n.getId(), List.of()));
+            n.setPendingQty(n.getQty().subtract(Decimals.sum(n.getLines(), QmsNcrLine::settledQty)));
+        }
+    }
+
+    private List<QmsNcrLine> toLines(QmsNcr ncr, QmsRequests.NcrReview req) {
+        List<QmsRequests.NcrLine> reqs = req.lines();
+        if (reqs == null || reqs.isEmpty()) {
+            if (req.disposition() == null) {
+                throw new BizException("mes.valid.selectDisposition");
+            }
+            reqs = List.of(new QmsRequests.NcrLine(req.disposition(), ncr.getPendingQty(), false, req.reworkWarehouseId()));
+        }
+        if (reqs.stream().map(QmsRequests.NcrLine::disposition).distinct().count() < reqs.size()) {
+            throw new BizException("mes.error.dispositionDuplicated");
+        }
+        BigDecimal total = Decimals.sum(reqs, QmsRequests.NcrLine::qty);
+        if (total.compareTo(ncr.getPendingQty()) != 0) {
+            throw new BizException("mes.error.dispositionQtyNotMatch", plain(total), plain(ncr.getPendingQty()));
+        }
+        return reqs.stream().map(r -> {
+            boolean inPlace = r.disposition() == Disposition.REWORK && Boolean.TRUE.equals(r.reworkInPlace());
+            checkDisposition(ncr, r, inPlace);
+            QmsNcrLine line = new QmsNcrLine();
+            line.setNcrId(ncr.getId());
+            line.setDisposition(r.disposition());
+            line.setQty(r.qty());
+            line.setReworkInPlace(inPlace ? 1 : 0);
+            line.setReworkWarehouseId(r.disposition() == Disposition.REWORK && !inPlace ? r.reworkWarehouseId() : null);
+            return line;
+        }).toList();
+    }
+
+    private void checkDisposition(QmsNcr ncr, QmsRequests.NcrLine line, boolean inPlace) {
+        if (line.disposition() == Disposition.REWORK) {
             if (ncr.getWoId() == null) {
                 throw new BizException("mes.error.reworkOnlyAppliesNonconformingProductsWork");
             }
-            if (req.reworkWarehouseId() == null) {
+            if (inPlace && (ncr.getWoStatus() == null || !ncr.getWoStatus().isExecutable())) {
+                throw new BizException("mes.error.reworkInPlaceWorkOrderEnded");
+            }
+            if (!inPlace && line.reworkWarehouseId() == null) {
                 throw new BizException("mes.error.selectCompletionWarehouseReworkOrder");
             }
         }
-        if (req.disposition() == Disposition.RETURN && !incoming(ncr)) {
+        if (line.disposition() == Disposition.RETURN && !incoming(ncr)) {
             throw new BizException("mes.error.returnOnlyAppliesNonconformingIncomingMaterials");
         }
     }
 
-    /** 执行处置并标记已处置 */
-    private void execute(QmsNcr ncr, Long reworkWarehouseId, NcrStatus from) {
-        String note = switch (ncr.getDisposition()) {
-            case CONCESSION -> incoming(ncr) ? releaseIncoming(ncr, "让步接收") : "让步接收"; // i18n-ignore
-            case SCRAP -> incoming(ncr) ? scrapIncoming(ncr) : "已判定报废"; // i18n-ignore
-            case REWORK -> rework(ncr, reworkWarehouseId);
+    /** 执行评审的各项处置；有挑选时等待录入挑选结果，否则标记已处置 */
+    private void execute(QmsNcr ncr, NcrStatus from) {
+        List<QmsNcrLine> lines = lineMapper.selectByNcrs(List.of(ncr.getId())).stream().filter(l -> !l.done()).toList();
+        boolean sorting = false;
+        for (QmsNcrLine line : lines) {
+            if (line.getDisposition() == Disposition.SORT) {
+                sorting = true;
+            } else {
+                finishLine(line, dispose(ncr, line));
+            }
+        }
+        changeStatus(ncr, from, sorting ? NcrStatus.SORTING : NcrStatus.DONE);
+    }
+
+    /** @return 执行结果说明 */
+    private String dispose(QmsNcr ncr, QmsNcrLine line) {
+        return switch (line.getDisposition()) {
+            case CONCESSION -> incoming(ncr) ? releaseIncoming(ncr, line.getQty(), "让步接收") : "让步接收"; // i18n-ignore
+            case SCRAP -> incoming(ncr) ? scrapIncoming(ncr, line.getQty()) : "已判定报废"; // i18n-ignore
+            case REWORK -> rework(ncr, line);
             case RETURN -> {
                 WmsMaterial m = materialService.get(ncr.getMaterialId());
                 messageSender.sendToPermission("scm:purchaseReturn:add", MessageSender.Message.of(MessageCategory.ALERT,
                         "不合格品退货：" + m.getCode() + " " + m.getName(), // i18n-ignore
-                        "采购入库单 " + ncr.getSourceNo() + " 的 " + m.getName() + " 评审为退货（" + ncr.getNcrNo() + "），请办理采购退货", // i18n-ignore
+                        "采购入库单 " + ncr.getSourceNo() + " 的 " + m.getName() + " 评审退货 " + plain(line.getQty()) + "（" + ncr.getNcrNo() + "），请办理采购退货", // i18n-ignore
                         "/scm/purchase-return"));
                 yield "冻结库存保持冻结，已通知采购办理退货"; // i18n-ignore
             }
-            case SORT -> "挑选处理"; // i18n-ignore
+            case SORT -> throw new IllegalStateException("SORT");
         };
-        if (!StatusTransitions.tryChange(ncrMapper, QmsNcr::getId, ncr.getId(), QmsNcr::getStatus, from, NcrStatus.DONE,
+    }
+
+    private void finishLine(QmsNcrLine line, String note) {
+        line.setResultNote(truncate(note));
+        lineMapper.update(Wrappers.<QmsNcrLine>lambdaUpdate()
+                .set(QmsNcrLine::getExecuted, 1)
+                .set(QmsNcrLine::getGoodQty, line.getGoodQty())
+                .set(QmsNcrLine::getReworkWoId, line.getReworkWoId())
+                .set(QmsNcrLine::getResultNote, line.getResultNote())
+                .set(QmsNcrLine::getUpdateTime, LocalDateTime.now())
+                .eq(QmsNcrLine::getId, line.getId()));
+    }
+
+    /** 更新状态和处理单上的结果摘要（全部已执行明细的说明） */
+    private void changeStatus(QmsNcr ncr, NcrStatus from, NcrStatus to) {
+        List<QmsNcrLine> done = lineMapper.selectByNcrs(List.of(ncr.getId())).stream().filter(QmsNcrLine::done).toList();
+        String note = truncate(done.stream().map(QmsNcrLine::getResultNote).filter(StringUtils::hasText).collect(Collectors.joining("；")));
+        Long reworkWoId = done.stream().map(QmsNcrLine::getReworkWoId).filter(Objects::nonNull).reduce((x, y) -> y).orElse(null);
+        if (!StatusTransitions.tryChange(ncrMapper, QmsNcr::getId, ncr.getId(), QmsNcr::getStatus, from, to,
                 w -> w.set(QmsNcr::getResultNote, note)
-                        .set(QmsNcr::getReworkWoId, ncr.getReworkWoId())
-                        .set(QmsNcr::getDoneTime, LocalDateTime.now()))) {
+                        .set(QmsNcr::getReworkWoId, reworkWoId)
+                        .set(QmsNcr::getUpdateTime, LocalDateTime.now())
+                        .set(to == NcrStatus.DONE, QmsNcr::getDoneTime, LocalDateTime.now()))) {
             throw new BizException("mes.error.ncrStatusHasChangedRefreshTry");
         }
     }
 
-    private String releaseIncoming(QmsNcr ncr, String action) {
-        List<WmsStockHold> holds = holdService.releaseBySource(ncr.getSourceNo(), ncr.getMaterialId(), ncr.getBatchNo(),
-                action + " " + ncr.getNcrNo());
-        return holds.isEmpty() ? action + "（没有冻结库存）" : action + "，已放行冻结库存 " + holds.size() + " 条"; // i18n-ignore
+    /** 放行冻结库存：处置的是全部不合格数量时，该来源的冻结库存全部放行，否则按数量放行 */
+    private List<HoldLine> releaseHolds(QmsNcr ncr, BigDecimal qty, String remark) {
+        return holdService.releaseBySource(ncr.getSourceNo(), ncr.getMaterialId(), ncr.getBatchNo(),
+                qty.compareTo(ncr.getQty()) == 0 ? null : qty, remark);
+    }
+
+    private String releaseIncoming(QmsNcr ncr, BigDecimal qty, String action) {
+        List<HoldLine> released = releaseHolds(ncr, qty, action + " " + ncr.getNcrNo());
+        return released.isEmpty() ? action + "（没有冻结库存）" // i18n-ignore
+                : action + "，已放行冻结库存 " + plain(Decimals.sum(released, HoldLine::qty)); // i18n-ignore
     }
 
     /** 来料报废：放行冻结库存后生成报废出库单草稿（序列号物料需在出库单中补填序列号） */
-    private String scrapIncoming(QmsNcr ncr) {
-        List<WmsStockHold> holds = holdService.releaseBySource(ncr.getSourceNo(), ncr.getMaterialId(), ncr.getBatchNo(),
-                "报废 " + ncr.getNcrNo()); // i18n-ignore
-        if (holds.isEmpty()) {
+    private String scrapIncoming(QmsNcr ncr, BigDecimal qty) {
+        List<HoldLine> released = releaseHolds(ncr, qty, "报废 " + ncr.getNcrNo()); // i18n-ignore
+        if (released.isEmpty()) {
             return "报废（没有冻结库存）"; // i18n-ignore
         }
         WmsMaterial m = materialService.get(ncr.getMaterialId());
         if (m.isSerialManaged()) {
             return "已放行冻结库存，序列号物料请手工办理报废出库"; // i18n-ignore
         }
-        Map<Long, List<WmsStockHold>> byWarehouse = holds.stream().collect(Collectors.groupingBy(WmsStockHold::getWarehouseId));
+        Map<Long, List<HoldLine>> byWarehouse = released.stream().collect(Collectors.groupingBy(HoldLine::warehouseId));
         StringBuilder docs = new StringBuilder();
-        for (Map.Entry<Long, List<WmsStockHold>> e : byWarehouse.entrySet()) {
+        for (Map.Entry<Long, List<HoldLine>> e : byWarehouse.entrySet()) {
             List<StockDocItemRequest> items = e.getValue().stream()
-                    .map(h -> new StockDocItemRequest(h.getMaterialId(), h.getLocationId(), null, h.getBatchNo(), null, null,
-                            h.getHoldQty(), null, ncr.getNcrNo()))
+                    .map(h -> new StockDocItemRequest(h.materialId(), h.locationId(), null, h.batchNo(), null, null,
+                            h.qty(), null, ncr.getNcrNo()))
                     .toList();
             Long docId = stockDocService.create(StockBizType.OUT, new StockDocRequest(StockOutType.SCRAP, e.getKey(), null, LocalDate.now(),
                     "不合格品报废 " + ncr.getNcrNo(), items)); // i18n-ignore
@@ -287,14 +409,28 @@ public class QmsNcrService {
         return "已放行冻结库存，报废出库单 " + docs + "（草稿，请仓库确认）"; // i18n-ignore
     }
 
-    private String rework(QmsNcr ncr, Long warehouseId) {
-        if (warehouseId == null) {
+    private String rework(QmsNcr ncr, QmsNcrLine line) {
+        if (Integer.valueOf(1).equals(line.getReworkInPlace())) {
+            return "在原工单内返工，返工后重新检验"; // i18n-ignore
+        }
+        if (line.getReworkWarehouseId() == null) {
             throw new BizException("mes.error.approvedWithoutReworkReceivingWarehouseReview");
         }
-        Long woId = workOrderService.createRework(new WorkOrderRequest(ncr.getMaterialId(), null, ncr.getQty(), LocalDate.now(),
-                null, warehouseId, "不合格品返工 " + ncr.getNcrNo()), ncr.getWoId()); // i18n-ignore
-        ncr.setReworkWoId(woId);
+        line.setReworkWoId(workOrderService.createReworkOfNcr(new WorkOrderRequest(ncr.getMaterialId(), null, line.getQty(), LocalDate.now(),
+                null, line.getReworkWarehouseId(), "不合格品返工 " + ncr.getNcrNo()), ncr.getWoId())); // i18n-ignore
         return "已生成返工工单（草稿）"; // i18n-ignore
+    }
+
+    private static double qtyOf(List<QmsNcrLine> lines, Disposition disposition) {
+        return lines.stream().filter(l -> l.getDisposition() == disposition).mapToDouble(l -> l.getQty().doubleValue()).sum();
+    }
+
+    private static String plain(BigDecimal v) {
+        return v.stripTrailingZeros().toPlainString();
+    }
+
+    private static String truncate(String text) {
+        return text.length() > 255 ? text.substring(0, 255) : text;
     }
 
     /** 状态变更（校验原状态），同时更新修改时间 */

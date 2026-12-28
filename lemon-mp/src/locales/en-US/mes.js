@@ -110,7 +110,7 @@ export default {
     critical: 'Critical',
     spec: 'Spec',
     measuredPh: '{n} measured values, separated by spaces or commas',
-    measuredCount: '{n} entered',
+    measuredCount: '{n} / {total} entered',
     outOfSpec: '{n} out of spec',
     defectCount: 'Defectives',
     pass: 'Pass',
@@ -140,6 +140,7 @@ export default {
       all: 'All',
       OPEN: 'To review',
       APPROVING: 'Approving',
+      SORTING: 'Sorting',
       DONE: 'Disposed'
     },
     searchPh: 'Report no., material',
@@ -155,12 +156,11 @@ export default {
     responsibility: 'Responsibility',
     reviewOpinion: 'Review opinion',
     resultNote: 'Disposition result',
-    reworkWo: 'Rework order',
     inspection: 'Inspection',
     supplier: 'Supplier',
     createBy: 'Reported by',
     createTime: 'Reported at',
     created: 'Submitted',
-    reviewOnPc: 'Review and disposition are done on a computer under Quality - Nonconformance'
+    reviewOnPc: 'Review and enter sorting results on the web: Quality - Nonconformances'
   }
 }
