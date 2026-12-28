@@ -682,6 +682,13 @@ export const DictKind = Object.freeze({
   BUSINESS: 'BUSINESS', // 业务字典
 })
 
+/** com.lemon.erp.modules.mes.model.DispatchStatus（字典 mes_dispatch_status） */
+export const DispatchStatus = Object.freeze({
+  PENDING: 'PENDING', // 待完成
+  DONE: 'DONE', // 已完成
+  CLOSED: 'CLOSED', // 已取消
+})
+
 /** com.lemon.erp.modules.mes.model.Disposition（字典 qms_disposition） */
 export const Disposition = Object.freeze({
   RETURN: 'RETURN', // 退货

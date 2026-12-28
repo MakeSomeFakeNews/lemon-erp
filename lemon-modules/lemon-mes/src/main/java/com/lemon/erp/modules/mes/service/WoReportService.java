@@ -1,5 +1,7 @@
 package com.lemon.erp.modules.mes.service;
 
+import com.lemon.erp.modules.mes.mapper.MesDispatchMapper;
+import com.lemon.erp.modules.mes.entity.MesDispatch;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
@@ -49,6 +51,7 @@ public class WoReportService {
     private final MesWorkOrderService workOrderService;
     private final MesWoOpMapper woOpMapper;
     private final MesReportMapper reportMapper;
+    private final MesDispatchMapper dispatchMapper;
     private final MesEquipmentMapper equipmentMapper;
     private final MesInspectionMapper inspectionMapper;
     private final MesMoldService moldService;
@@ -62,6 +65,19 @@ public class WoReportService {
     @Transactional
     public void report(Long id, ReportRequest req) {
         MesWorkOrder wo = workOrderService.getExecutable(id);
+        Long operator = req.operatorId() != null ? req.operatorId() : SecurityUtils.getUserId();
+        // 操作员有这道工序的派工时计入派工
+        doReport(wo, req, dispatchMapper.selectMatch(req.opId(), operator).stream().findFirst().orElse(null));
+    }
+
+    /** 从派工任务报工：调用方已校验任务归属，不要求有工单的数据权限 */
+    @Transactional
+    public void reportDispatch(MesDispatch dispatch, ReportRequest req) {
+        doReport(workOrderService.getExecutableUnscoped(dispatch.getWoId()), req, dispatch.getId());
+    }
+
+    private void doReport(MesWorkOrder wo, ReportRequest req, Long dispatchId) {
+        Long id = wo.getId();
         periodGuard.checkStockOpen(req.reportDate(), "mes.label.productionReport");
         MesWoOp op = woOpMapper.selectById(req.opId());
         if (op == null || !op.getWoId().equals(id)) {
@@ -106,10 +122,14 @@ public class WoReportService {
         report.setCreateBy(SecurityUtils.getUserId());
         report.setEquipmentId(req.equipmentId());
         report.setMoldId(req.moldId());
+        report.setDispatchId(dispatchId);
         reportMapper.insert(report);
         if (req.moldId() != null) {
             int shots = moldService.use(req.moldId(), id, req.equipmentId(), report.getId(), req.reportDate(), req.goodQty().add(scrap));
             reportMapper.update(Wrappers.<MesReport>lambdaUpdate().set(MesReport::getShots, shots).eq(MesReport::getId, report.getId()));
+        }
+        if (dispatchId != null) {
+            dispatchMapper.addDone(dispatchId, req.goodQty(), scrap, req.hours());
         }
         afterReport(wo, op, ops, req.goodQty(), scrap, true);
     }
@@ -191,6 +211,9 @@ public class WoReportService {
             throw new BizException("mes.error.reportDoesNotExist");
         }
         periodGuard.checkStockOpen(report.getReportDate(), "mes.label.productionReport");
+        if (report.getDispatchId() != null) {
+            dispatchMapper.addDone(report.getDispatchId(), report.getGoodQty().negate(), report.getScrapQty().negate(), report.getHours().negate());
+        }
         List<MesWoOp> ops = woOpMapper.selectByWo(id);
         if (report.getScrapQty().signum() > 0) {
             BigDecimal scrapLeft = Decimals.sum(ops, MesWoOp::getScrapQty).subtract(report.getScrapQty());

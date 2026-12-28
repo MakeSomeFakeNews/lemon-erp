@@ -1288,6 +1288,12 @@ export default {
     'CANCEL': 'Cancelled', // 取消
     'REOPEN': 'Reopened', // 重新打开
   },
+  // 派工状态
+  mes_dispatch_status: {
+    'PENDING': 'Pending', // 待完成
+    'DONE': 'Completed', // 已完成
+    'CLOSED': 'Cancelled', // 已取消
+  },
   // 工序委外状态
   mes_op_outsource_status: {
     'DRAFT': 'Draft', // 草稿

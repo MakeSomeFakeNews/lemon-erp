@@ -297,6 +297,23 @@ public class MesWorkOrderService {
         }
     }
 
+    /** 锁定已下达、生产中的工单（派工），之后读到的都是最新数量 */
+    void lockExecutable(Long id) {
+        if (workOrderMapper.lockExecutable(id) == 0) {
+            MesWorkOrder wo = getAccessible(id);
+            throw new BizException("mes.error.workOrderNotReleasedProduction", wo.getWoNo());
+        }
+    }
+
+    /** 已下达、生产中的工单，不校验数据权限（从派给自己的任务报工，调用方已校验任务归属） */
+    MesWorkOrder getExecutableUnscoped(Long id) {
+        MesWorkOrder wo = workOrderMapper.selectById(id);
+        if (wo == null || !wo.getStatus().isExecutable()) {
+            throw new BizException("mes.error.workOrderNotReleasedProduction", wo == null ? "" : wo.getWoNo());
+        }
+        return wo;
+    }
+
     /** 撤销报工报废：从工单的报废数量中扣除 */
     void revokeScrap(Long id, BigDecimal qty) {
         if (qty.signum() > 0) {

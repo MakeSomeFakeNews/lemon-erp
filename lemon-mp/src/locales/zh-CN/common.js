@@ -46,6 +46,7 @@ export default {
   yes: '是',
   no: '否',
   scan: '扫码',
+  clear: '清除',
   scanPlaceholder: '扫描或输入条码',
   relogin: '登录已过期，请重新登录',
   forbidden: '没有权限',

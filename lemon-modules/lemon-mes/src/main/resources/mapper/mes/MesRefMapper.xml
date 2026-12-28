@@ -50,12 +50,14 @@
         SELECT CASE
             WHEN EXISTS (SELECT 1 FROM mes_work_order WHERE create_by = #{id}) THEN 'mes.label.workOrder'
             WHEN EXISTS (SELECT 1 FROM mes_plan WHERE create_by = #{id}) THEN 'mes.label.productionPlan'
+            WHEN EXISTS (SELECT 1 FROM mes_dispatch WHERE user_id = #{id}) THEN 'mes.label.dispatch'
         END
     </select>
 
     <select id="findDept" resultType="java.lang.String">
         SELECT CASE
             WHEN EXISTS (SELECT 1 FROM mes_work_order WHERE dept_id = #{id}) THEN 'mes.label.workOrder'
+            WHEN EXISTS (SELECT 1 FROM mes_dispatch WHERE dept_id = #{id}) THEN 'mes.label.dispatch'
         END
     </select>
 

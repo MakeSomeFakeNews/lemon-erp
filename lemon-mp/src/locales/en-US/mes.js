@@ -1,10 +1,26 @@
 /** Equipment & quality (mes.xxx): maintenance and repair, quality inspection, nonconformance; production reporting texts are in wms.report */
 export default {
   entry: {
+    task: 'My Tasks',
     equipment: 'Equipment',
     maintenance: 'Maintenance',
     inspection: 'Inspection',
     ncr: 'Nonconformance'
+  },
+  task: {
+    scanPh: 'Scan the traveler card, or enter work order, product or operation',
+    pending: 'Pending',
+    done: 'Completed',
+    remaining: 'Remaining {n} {unit}',
+    progress: 'Good {good}, scrap {scrap}, dispatched {qty}',
+    planDate: 'Planned {d}',
+    overdue: 'Overdue',
+    team: 'Team task',
+    noTaskOfWo: 'No task of this work order is assigned to you',
+    goReport: 'No task is assigned to you. Report on the work order directly?',
+    canReport: 'Reportable now {n}',
+    waiting: 'The previous operation is not finished; nothing can be reported yet',
+    reportTitle: 'Report'
   },
   common: {
     material: 'Material',

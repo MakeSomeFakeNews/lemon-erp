@@ -94,6 +94,8 @@
     {
       "root": "pkg-mes",
       "pages": [
+        { "path": "task/index", "style": { "navigationBarTitleText": "我的任务", "enablePullDownRefresh": true } },
+        { "path": "task/report", "style": { "navigationBarTitleText": "报工" } },
         { "path": "equipment/index", "style": { "navigationBarTitleText": "设备", "enablePullDownRefresh": true } },
         { "path": "equipment/detail", "style": { "navigationBarTitleText": "设备详情" } },
         { "path": "maintenance/index", "style": { "navigationBarTitleText": "保养维修", "enablePullDownRefresh": true } },

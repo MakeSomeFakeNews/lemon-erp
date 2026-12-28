@@ -173,6 +173,7 @@ DROP TABLE IF EXISTS mes_op_outsource_log;
 DROP TABLE IF EXISTS mes_op_outsource_item;
 DROP TABLE IF EXISTS mes_op_outsource;
 DROP TABLE IF EXISTS mes_report;
+DROP TABLE IF EXISTS mes_dispatch;
 DROP TABLE IF EXISTS mes_wo_op;
 DROP TABLE IF EXISTS mes_wo_material;
 DROP TABLE IF EXISTS mes_work_order;
@@ -2666,6 +2667,7 @@ CREATE TABLE mes_report (
     good_qty    DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '合格数量',
     scrap_qty   DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '报废数量',
     hours       DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '实际工时（小时）',
+    dispatch_id BIGINT DEFAULT NULL COMMENT '对应的派工，没有派工时为空',
     outsource_log_id BIGINT DEFAULT NULL COMMENT '工序委外的收回记录',
     outsource_amount DECIMAL(18, 2) DEFAULT NULL COMMENT '工序委外的含税加工费（合格数 × 含税单价），应付单（OP_OUTSOURCE）以本记录为来源',
     outsource_tax DECIMAL(18, 2) DEFAULT NULL COMMENT '其中税额',
@@ -2686,6 +2688,32 @@ CREATE TABLE mes_report (
     KEY idx_report_equipment (equipment_id, report_date),
     KEY idx_report_outsource (outsource_log_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '报工记录';
+
+-- 派工：把工序任务派给人员、班组或设备
+CREATE TABLE mes_dispatch (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
+    wo_id BIGINT NOT NULL COMMENT '生产工单',
+    op_id BIGINT NOT NULL COMMENT '工单工序',
+    user_id BIGINT DEFAULT NULL COMMENT '派给的人员，填写时只有本人能看到',
+    dept_id BIGINT DEFAULT NULL COMMENT '派给的班组（部门），没有填写人员时成员都能看到',
+    equipment_id BIGINT DEFAULT NULL COMMENT '使用的设备',
+    qty DECIMAL(18, 4) NOT NULL COMMENT '派工数量',
+    good_qty DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '已报工合格数量',
+    scrap_qty DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '已报工报废数量',
+    hours DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '已报工工时',
+    plan_date DATE DEFAULT NULL COMMENT '计划日期',
+    status VARCHAR(16) NOT NULL COMMENT '状态(字典 mes_dispatch_status) PENDING待完成 DONE已完成 CLOSED已取消',
+    remark VARCHAR(255) DEFAULT NULL COMMENT '备注',
+    create_by BIGINT DEFAULT NULL COMMENT '派工人',
+    create_time DATETIME DEFAULT NULL COMMENT '创建时间',
+    update_time DATETIME DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_dispatch_op (op_id, status),
+    KEY idx_dispatch_wo (wo_id),
+    KEY idx_dispatch_user (user_id, status),
+    KEY idx_dispatch_dept (dept_id, status)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '派工';
 
 CREATE TABLE mes_wo_doc (
     id           BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
@@ -8653,3 +8681,16 @@ INSERT INTO wf_model (model_key, name, category, sort, status, design_json, rema
 -- 应付来源：工序委外的加工费
 INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, builtin, create_time, update_time) VALUES
 ('fin_bill_source', '工序委外', 'OP_OUTSOURCE', 'orange', 20, 1, 1, NOW(), NOW());
+-- 派工：状态字典，菜单（生产计划员、车间主管派工，总经理查看；车间主管、普通用户有我的任务）
+INSERT INTO sys_dict_type (id, name, type, kind, status, remark, create_time, update_time) VALUES
+(235, '派工状态', 'mes_dispatch_status', 'SYSTEM', 1, '工序派工任务的状态', NOW(), NOW());
+INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, builtin, create_time, update_time) VALUES
+('mes_dispatch_status', '待完成', 'PENDING', 'processing', 1, 1, 1, NOW(), NOW()),
+('mes_dispatch_status', '已完成', 'DONE', 'green', 2, 1, 1, NOW(), NOW()),
+('mes_dispatch_status', '已取消', 'CLOSED', 'default', 3, 1, 1, NOW(), NOW());
+INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
+(482, 922, '派工', 'C', 'dispatch', 'mes/dispatch/index', 'mes:dispatch:list', 'TeamOutlined', 6, 1, 1, NOW(), NOW()),
+(4820, 482, '派工与改派', 'F', NULL, NULL, 'mes:dispatch:edit', NULL, 1, 1, 1, NOW(), NOW()),
+(483, 922, '我的任务', 'C', 'my-task', 'mes/dispatch/mine', 'mes:dispatch:mine', 'CarryOutOutlined', 7, 1, 1, NOW(), NOW());
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES
+(2, 483), (3, 482), (7, 482), (7, 4820), (8, 482), (8, 4820), (8, 483);

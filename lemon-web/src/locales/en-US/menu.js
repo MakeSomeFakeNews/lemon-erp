@@ -651,4 +651,7 @@ export default {
   481: 'Operation Outsourcing', // 工序委外
   4810: 'Maintain Orders', // 委外单维护
   4811: 'Send & Receive', // 发出与收回
+  482: 'Dispatch', // 派工
+  4820: 'Dispatch & Reassign', // 派工与改派
+  483: 'My Tasks', // 我的任务
 }

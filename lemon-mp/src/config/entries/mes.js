@@ -1,6 +1,16 @@
 /** 工作台入口（见 index.js）：设备与质量，权限与后端接口一致 */
 export default [
   {
+    // 我的任务：派给本人或本人班组的工序任务，扫流转卡或点任务直接报工
+    key: 'mes-task',
+    group: 'warehouse',
+    title: 'mes.entry.task',
+    color: '#eb2f96',
+    url: '/pkg-mes/task/index',
+    perm: 'mes:dispatch:mine',
+    links: ['/mes/my-task']
+  },
+  {
     key: 'mes-equipment',
     group: 'quality',
     title: 'mes.entry.equipment',

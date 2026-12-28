@@ -185,14 +185,17 @@ const shotsHint = computed(() => {
   return m.designLife ? t('wms.report.shotsHintLife', { shots, used, life: m.designLife }) : t('wms.report.shotsHint', { shots, used })
 })
 
-onLoad(() => searchWo())
+// ?woNo= 从「我的任务」扫流转卡转来
+onLoad((q) => searchWo(q?.woNo ? decodeURIComponent(q.woNo) : undefined))
 
 /** 已下达、生产中的工单；扫描工单号时只有一个结果直接进入 */
 async function searchWo(woNo) {
   try {
     const lists = await Promise.all(REPORTABLE.map((status) => pageWorkOrder({ woNo: woNo || undefined, status, current: 1, size: 50 })))
     workOrders.value = lists.flatMap((r) => r.records || []).sort((a, b) => String(a.planStart || '').localeCompare(String(b.planStart || '')))
-    if (woNo && workOrders.value.length === 1) selectWo(workOrders.value[0].id)
+    // 工单号按包含查询，完全一致的优先
+    const hit = woNo && (workOrders.value.find((w) => w.woNo === woNo) || (workOrders.value.length === 1 ? workOrders.value[0] : null))
+    if (hit) selectWo(hit.id)
     else if (woNo && !workOrders.value.length) uni.showToast({ title: t('wms.report.woNotFound', { no: woNo }), icon: 'none' })
   } finally {
     loaded.value = true

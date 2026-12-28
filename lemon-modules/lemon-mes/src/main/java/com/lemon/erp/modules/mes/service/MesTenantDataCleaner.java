@@ -26,7 +26,7 @@ public class MesTenantDataCleaner implements TenantDataCleaner {
         return TenantTable.concat(
                 TenantTable.business("mes_plan", "mes_mrp_run", "mes_forecast", "mes_outsource_material",
                         "mes_outsource_consume", "mes_mrp_result", "mes_work_order", "mes_wo_material", "mes_wo_op",
-                        "mes_report", "mes_op_outsource", "mes_op_outsource_item", "mes_op_outsource_log", "mes_wo_doc", "mes_wo_doc_item", "mes_wo_supplement", "mes_wo_supplement_item",
+                        "mes_report", "mes_dispatch", "mes_op_outsource", "mes_op_outsource_item", "mes_op_outsource_log", "mes_wo_doc", "mes_wo_doc_item", "mes_wo_supplement", "mes_wo_supplement_item",
                         "mes_inspection", "mes_maintenance", "mes_equipment_stop", "mes_mold_log", "mes_ecn",
                         "qms_inspection_item", "qms_inspection_defect", "qms_ncr", "qms_ncr_line", "qms_capa", "qms_capa_step", "qms_supplier_claim"),
                 TenantTable.master("mes_work_center", "mes_calendar", "mes_bom", "mes_bom_item", "mes_bom_op",

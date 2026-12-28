@@ -1,10 +1,26 @@
 /** 设备与质量（mes.xxx）：设备保养维修、质量检验、不合格品登记；报工的文字在 wms.report */
 export default {
   entry: {
+    task: '我的任务',
     equipment: '设备',
     maintenance: '保养维修',
     inspection: '质量检验',
     ncr: '不合格品'
+  },
+  task: {
+    scanPh: '扫描流转卡，或输入工单号、产品、工序',
+    pending: '待完成',
+    done: '已完成',
+    remaining: '未完成 {n} {unit}',
+    progress: '合格 {good}，报废 {scrap}，派工 {qty}',
+    planDate: '计划 {d}',
+    overdue: '已逾期',
+    team: '班组任务',
+    noTaskOfWo: '该工单没有派给您的任务',
+    goReport: '没有派给您的任务，要直接按工单报工吗？',
+    canReport: '现在可报 {n}',
+    waiting: '上道工序还没有完成，暂时不能报工',
+    reportTitle: '报工'
   },
   common: {
     material: '物料',
