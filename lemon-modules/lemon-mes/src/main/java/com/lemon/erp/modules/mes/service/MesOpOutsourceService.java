@@ -1,5 +1,7 @@
 package com.lemon.erp.modules.mes.service;
 
+import java.util.Set;
+import java.util.HashSet;
 import org.springframework.transaction.annotation.Isolation;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -120,8 +122,9 @@ public class MesOpOutsourceService {
         return withQty(orderMapper.selectCandidates(supplierId, keyword, all, excludeOrderId, null, MAX_CANDIDATES));
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long create(OpOutsourceRequests.Save req) {
+        lock(null, req.items());
         MesOpOutsource order = new MesOpOutsource();
         apply(order, req);
         List<MesOpOutsourceItem> items = toItems(req, null);
@@ -133,8 +136,9 @@ public class MesOpOutsourceService {
         return order.getId();
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void update(Long id, OpOutsourceRequests.Save req) {
+        lock(id, req.items());
         MesOpOutsource order = require(id, OpOutsourceStatus.DRAFT);
         apply(order, req);
         List<MesOpOutsourceItem> items = toItems(req, id);
@@ -146,8 +150,9 @@ public class MesOpOutsourceService {
         saveItems(id, items);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(Long id) {
+        lock(id, List.of());
         require(id, OpOutsourceStatus.DRAFT);
         itemMapper.delete(Wrappers.<MesOpOutsourceItem>lambdaQuery().eq(MesOpOutsourceItem::getOrderId, id));
         orderMapper.deleteById(id);
@@ -158,8 +163,9 @@ public class MesOpOutsourceService {
      *
      * @return 是否进入审批
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public boolean submit(Long id) {
+        lock(id, List.of());
         require(id, OpOutsourceStatus.DRAFT);
         MesOpOutsource order = detail(id);
         return approvalSupport.submit(FLOW, id, Map.of(
@@ -181,8 +187,9 @@ public class MesOpOutsourceService {
     }
 
     /** 关闭：没有发出的数量不再委外；加工商处还有在制品或收回待检的不能关闭 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void close(Long id) {
+        lock(id, List.of());
         MesOpOutsource order = require(id, OpOutsourceStatus.EXECUTING);
         for (MesOpOutsourceItem i : itemMapper.selectByOrder(id)) {
             if (i.getAtSupplierQty().add(i.getCheckingQty()).signum() > 0) {
@@ -198,9 +205,9 @@ public class MesOpOutsourceService {
     /** 发出：不超过委外单未发出的数量，以及上道工序已完成、本工序没有报工也没有发出的数量 */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public String send(Long id, OpOutsourceRequests.Move req) {
+        lock(id, List.of());
         require(id, OpOutsourceStatus.EXECUTING);
         periodGuard.checkStockOpen(req.bizDate(), "mes.label.opOutsource");
-        workOrderService.lock(items(id).values().stream().map(MesOpOutsourceItem::getWoId).toList());
         Map<Long, MesOpOutsourceItem> items = items(id);
         String docNo = docNoService.next(MOVE_NO);
         boolean any = false;
@@ -226,9 +233,9 @@ public class MesOpOutsourceService {
     /** 收回：合格 + 报废 + 未加工退回不超过在加工商处的数量 */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public String receive(Long id, OpOutsourceRequests.Move req) {
+        lock(id, List.of());
         MesOpOutsource order = require(id, OpOutsourceStatus.EXECUTING);
         periodGuard.checkStockOpen(req.bizDate(), "mes.label.opOutsource");
-        workOrderService.lock(items(id).values().stream().map(MesOpOutsourceItem::getWoId).toList());
         Map<Long, MesOpOutsourceItem> items = items(id);
         String docNo = docNoService.next(MOVE_NO);
         boolean any = false;
@@ -271,12 +278,17 @@ public class MesOpOutsourceService {
         if (log == null) {
             throw new BizException("mes.error.opOutsourceLogDoesNotExist");
         }
+        lock(log.getOrderId(), List.of());
+        // 锁定后重新读取：等待期间可能已收回检验或被撤销
+        log = logMapper.selectById(logId);
+        if (log == null) {
+            throw new BizException("mes.error.opOutsourceLogDoesNotExist");
+        }
         MesOpOutsource order = orderMapper.selectById(log.getOrderId());
         if (order.getStatus() != OpOutsourceStatus.EXECUTING && order.getStatus() != OpOutsourceStatus.DONE) {
             throw new BizException("mes.error.opOutsourceStatusNotAllowed", order.getOrderNo());
         }
         periodGuard.checkStockOpen(log.getBizDate(), "mes.label.opOutsource");
-        workOrderService.lock(List.of(items(order.getId()).get(log.getItemId()).getWoId()));
         MesOpOutsourceItem item = items(order.getId()).get(log.getItemId());
         MesWorkOrder wo = executable(item.getWoId());
         if (logMapper.deleteById(logId) == 0) {
@@ -328,6 +340,7 @@ public class MesOpOutsourceService {
         MesOpOutsourceLog log = logMapper.selectById(logId);
         if (log != null) {
             workOrderService.lock(List.of(itemMapper.selectById(log.getItemId()).getWoId()));
+            orderMapper.selectForUpdate(log.getOrderId());
         }
         if (log == null || logMapper.settleChecking(logId, qty, good, scrap) == 0
                 || itemMapper.move(log.getItemId(), BigDecimal.ZERO, good, scrap, BigDecimal.ZERO, qty.negate()) == 0) {
@@ -360,6 +373,24 @@ public class MesOpOutsourceService {
         if (done) {
             StatusTransitions.tryChange(orderMapper, MesOpOutsource::getId, orderId, MesOpOutsource::getStatus,
                     OpOutsourceStatus.EXECUTING, OpOutsourceStatus.DONE);
+        }
+    }
+
+    /**
+     * 先按 ID 顺序锁定委外单和本次选择的工序涉及的工单，再锁定委外单，之后重新读取状态和数量。
+     * 开单、修改、提交、关闭、收发、撤销依次处理
+     */
+    private void lock(Long id, List<OpOutsourceRequests.Item> selected) {
+        Set<Long> woIds = new HashSet<>();
+        if (id != null) {
+            items(id).values().forEach(i -> woIds.add(i.getWoId()));
+        }
+        if (!selected.isEmpty()) {
+            woOpMapper.selectByIds(selected.stream().map(OpOutsourceRequests.Item::opId).distinct().toList()).forEach(o -> woIds.add(o.getWoId()));
+        }
+        workOrderService.lock(woIds);
+        if (id != null) {
+            orderMapper.selectForUpdate(id);
         }
     }
 

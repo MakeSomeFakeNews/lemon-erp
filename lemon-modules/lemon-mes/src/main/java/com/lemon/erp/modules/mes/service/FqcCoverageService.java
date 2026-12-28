@@ -1,7 +1,8 @@
 package com.lemon.erp.modules.mes.service;
 
-import java.util.Map;
-import java.util.LinkedHashMap;
+import java.util.stream.Collectors;
+import java.util.LinkedHashSet;
+import com.lemon.erp.common.exception.BizException;
 import java.util.Comparator;
 import java.util.Collection;
 import java.time.LocalDateTime;
@@ -138,10 +139,17 @@ class FqcCoverageService {
 
     /** 检验单确认之后：由它重新检验的数量，不再按原来的不合格品处理单处置 */
     void onConfirmed(MesInspection i) {
-        Map<Long, BigDecimal> bySource = new LinkedHashMap<>();
-        load(i.getWoId()).of(i.getId()).stream().filter(l -> l.getSourceInspectionId() != null)
-                .forEach(l -> bySource.merge(l.getSourceInspectionId(), l.getQty(), BigDecimal::add));
-        bySource.forEach(ncrSync::onReinspected);
+        Set<Long> sources = load(i.getWoId()).of(i.getId()).stream().map(MesReportInspection::getSourceInspectionId)
+                .filter(Objects::nonNull).collect(Collectors.toCollection(LinkedHashSet::new));
+        State s = load(i.getWoId());
+        BigDecimal finished = finished(i.getWoId());
+        sources.forEach(id -> ncrSync.sync(id, s.present(s.find(id), finished), "已重新检验")); // i18n-ignore
+    }
+
+    /** 检验单对应的、实际存在的产品数量：对应到报工的、没有使用报工的，以及复检的已入库产品；多填的送检数量不算 */
+    BigDecimal presentQty(MesInspection i) {
+        State s = load(i.getWoId());
+        return s.present(s.find(i.getId()), finished(i.getWoId()));
     }
 
     /** 工单完工、关闭后删除待检任务之前 */
@@ -150,18 +158,27 @@ class FqcCoverageService {
         s.inspections().stream().filter(i -> i.getStatus() == InspectionStatus.PENDING).forEach(i -> remove(s.of(i.getId())));
     }
 
-    /** 撤销末道工序的报工之前（报工记录还在）：补齐以前没有记录的对应关系 */
-    void beforeRevoke(Long woId) {
-        lock(List.of(woId));
-        normalize(woId, null);
+    /** 撤销末道工序的报工之前（报工记录还在）：补齐以前没有记录的对应关系，返回当前可完工入库的数量 */
+    BigDecimal beforeRevoke(Long woId) {
+        return releasable(woId);
     }
 
-    /** 撤销末道工序的报工（报工记录已删除） */
-    void onReportRevoked(Long woId, MesReport report) {
+    /**
+     * 撤销末道工序的报工（报工记录已删除）。需要成品检验的产品，撤销后检验合格的数量不能少于已完工入库的数量：
+     * 已入库的产品依据的就是这次报工的检验，不能撤销
+     *
+     * @param before 撤销前可完工入库的数量
+     */
+    void onReportRevoked(MesWorkOrder wo, MesReport report, BigDecimal before) {
+        Long woId = wo.getId();
+        Set<Long> rejected = new LinkedHashSet<>();
         for (MesReportInspection l : load(woId).links().stream().filter(x -> report.getId().equals(x.getReportId())).toList()) {
             linkMapper.deleteById(l.getId());
             MesInspection i = load(woId).find(l.getInspectionId());
-            supersede(l, i == null || i.getStatus() != InspectionStatus.CONFIRMED);
+            supersede(l);
+            if (l.getSourceInspectionId() != null) {
+                rejected.add(l.getSourceInspectionId());
+            }
             if (i == null) {
                 continue;
             }
@@ -169,10 +186,16 @@ class FqcCoverageService {
                 tasks.changeQty(i, i.getInspectQty().subtract(l.getQty()));
                 continue;
             }
-            if (i.getStatus() == InspectionStatus.CONFIRMED && i.getResult() == QcResult.FAIL) {
-                ncrSync.onRevoked(i, l.getQty());
-            }
+            rejected.add(i.getId());
             addRevoked(i, l.getQty());
+        }
+        State s = load(woId);
+        BigDecimal finished = finished(woId);
+        rejected.stream().map(s::find).filter(i -> i != null && i.getStatus() == InspectionStatus.CONFIRMED)
+                .forEach(i -> ncrSync.sync(i.getId(), s.present(i, finished), "报工已撤销")); // i18n-ignore
+        BigDecimal after = s.released();
+        if (after.compareTo(before) < 0 && after.compareTo(finished) < 0 && required(wo.getMaterialId())) {
+            throw new BizException("mes.error.reportRevokeInspectedReceived", plain(finished), plain(after));
         }
     }
 
@@ -208,6 +231,14 @@ class FqcCoverageService {
         /** 检验单放行的数量 */
         BigDecimal released(MesInspection i) {
             return i.getPassedQty().min(reports.isEmpty() ? free(i) : real(i));
+        }
+
+        /** 实际存在的产品：对应了报工的、没有使用报工的、改由还没有确认的检验单检验的，以及复检的已入库产品 */
+        BigDecimal present(MesInspection i, BigDecimal finished) {
+            BigDecimal extra = sum(of(i.getId()).stream().filter(l -> l.getReportId() == null).toList());
+            BigDecimal rechecking = sum(links.stream().filter(l -> i.getId().equals(l.getSourceInspectionId()))
+                    .filter(l -> find(l.getInspectionId()) != null && find(l.getInspectionId()).getStatus() != InspectionStatus.CONFIRMED).toList());
+            return real(i).add(free(i)).add(rechecking).add(extra.min(finished));
         }
 
         BigDecimal released() {
@@ -284,7 +315,7 @@ class FqcCoverageService {
             }
         }
         // 复检：已经入库的不再占用
-        BigDecimal spare = load(woId).released().subtract(workOrderMapper.selectById(woId).getFinishedQty());
+        BigDecimal spare = load(woId).released().subtract(finished(woId));
         for (MesInspection f : reversed(s.inspections())) {
             if (confirmed(f, inspectionId)) {
                 State now = load(woId);
@@ -307,7 +338,7 @@ class FqcCoverageService {
         List<MesReportInspection> own = reversed(now.of(f.getId()).stream().filter(l -> l.getReportId() != null).toList());
         List<MesReportInspection> units = take(own, qty);
         for (MesReportInspection u : units) {
-            supersede(u, false);
+            supersede(u);
             link(woId, u.getReportId(), inspectionId, f.getId(), u.getQty());
         }
         return sum(units);
@@ -340,13 +371,10 @@ class FqcCoverageService {
         return task.getId();
     }
 
-    /** 重新检验的数量再次变动时，原检验单不再恢复这部分数量；新检验单还没有确认就撤销报工的，原处理单同步减少 */
-    private void supersede(MesReportInspection link, boolean revoked) {
+    /** 重新检验的数量再次变动时，原检验单不再恢复这部分数量 */
+    private void supersede(MesReportInspection link) {
         MesInspection source = link.getSourceInspectionId() == null ? null : inspectionMapper.selectById(link.getSourceInspectionId());
         if (source != null) {
-            if (revoked) {
-                ncrSync.onRevoked(source, link.getQty());
-            }
             addRevoked(source, link.getQty());
         }
     }
@@ -407,6 +435,14 @@ class FqcCoverageService {
 
     private void setRevoked(Long inspectionId, BigDecimal qty) {
         inspectionMapper.update(Wrappers.<MesInspection>lambdaUpdate().set(MesInspection::getRevokedQty, qty).eq(MesInspection::getId, inspectionId));
+    }
+
+    private BigDecimal finished(Long woId) {
+        return Decimals.nz(workOrderMapper.selectById(woId).getFinishedQty());
+    }
+
+    private static String plain(BigDecimal v) {
+        return v.stripTrailingZeros().toPlainString();
     }
 
     private boolean required(Long materialId) {

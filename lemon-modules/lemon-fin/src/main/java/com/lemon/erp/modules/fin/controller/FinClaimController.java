@@ -84,4 +84,20 @@ public class FinClaimController {
         claimService.pay(id, req.accountId(), req.date());
         return R.ok();
     }
+
+    @PostMapping("/claim/{id}/revoke-pay")
+    @PreAuthorize("@ss.hasPerm('fin:claim:pay')")
+    @OperLog(title = "撤销报销付款", type = OperType.UPDATE) // i18n-ignore
+    public R<Void> revokeClaimPay(@PathVariable Long id) {
+        claimService.revokePay(id);
+        return R.ok();
+    }
+
+    @PostMapping("/claim/{id}/reopen")
+    @PreAuthorize("@ss.hasPerm('fin:claim:pay')")
+    @OperLog(title = "报销单退回草稿", type = OperType.UPDATE) // i18n-ignore
+    public R<Void> reopenClaim(@PathVariable Long id) {
+        claimService.reopen(id);
+        return R.ok();
+    }
 }

@@ -183,6 +183,8 @@ public class MesDispatchService {
     /** 从任务报工，操作员为本人；可以多于派工数量，工序的数量限制与按工单报工相同 */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void report(Long id, DispatchRequests.Report req) {
+        // 先锁定工单再读取：等待期间可能已改派、取消
+        workOrderService.lock(List.of(requireMine(id).getWoId()));
         MesDispatch d = requireMine(id);
         if (d.getStatus() != DispatchStatus.PENDING) {
             throw new BizException("mes.error.dispatchEnded");

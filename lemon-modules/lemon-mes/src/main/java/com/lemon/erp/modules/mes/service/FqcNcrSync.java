@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.framework.workflow.FlowApi;
 import com.lemon.erp.framework.workflow.FlowStatus;
-import com.lemon.erp.modules.mes.entity.MesInspection;
 import com.lemon.erp.modules.mes.entity.QmsNcr;
 import com.lemon.erp.modules.mes.entity.QmsNcrLine;
 import com.lemon.erp.modules.mes.mapper.QmsNcrLineMapper;
@@ -25,7 +24,7 @@ import java.util.List;
  *     <li>待评审：减少数量，全部减完时取消</li>
  *     <li>审批中：审批的数量已经不对，撤销审批，按剩下的数量重新评审</li>
  *     <li>待挑选：减少待挑选的数量</li>
- *     <li>已执行的处置不变。判定报废后撤销报工、按报废重新报工的，先抵已判定报废的数量</li>
+ *     <li>已执行的处置不变。判定报废后撤销报工、按报废重新报工的，不减少其余待处置的数量</li>
  * </ul>
  */
 @Component
@@ -36,31 +35,21 @@ class FqcNcrSync {
     private final QmsNcrLineMapper lineMapper;
     private final FlowApi flowApi;
 
-    /** @param i 检验单，撤销数量为本次之前的 */
-    void onRevoked(MesInspection i, BigDecimal qty) {
-        QmsNcr ncr = active(i.getId());
+    /**
+     * 待处置数量不超过实际还存在的产品：检验单对应的产品 − 已处置并且还在的（让步接收、返工、挑选合格等）。
+     * 判定报废的产品可能已经撤销报工、按报废重新报工，不占用
+     *
+     * @param present 检验单对应的、实际还存在的产品数量
+     */
+    void sync(Long inspectionId, BigDecimal present, String reason) {
+        QmsNcr ncr = active(inspectionId);
         if (ncr == null) {
             return;
         }
-        BigDecimal scrapped = Decimals.sum(lines(ncr).stream().filter(l -> l.done() && l.getDisposition() == Disposition.SCRAP).toList(),
-                QmsNcrLine::getQty);
-        // 之前撤销的数量中，没有减少处理单数量的就是抵了报废的
-        BigDecimal used = Decimals.nz(i.getRevokedQty()).subtract(i.getInspectQty().subtract(ncr.getQty())).max(BigDecimal.ZERO);
-        reduce(ncr, qty.subtract(scrapped.subtract(used).max(BigDecimal.ZERO)), "报工已撤销"); // i18n-ignore
-    }
-
-    /** 重新检验已确认，由新的检验单决定 */
-    void onReinspected(Long inspectionId, BigDecimal qty) {
-        QmsNcr ncr = active(inspectionId);
-        if (ncr != null) {
-            reduce(ncr, qty, "已重新检验"); // i18n-ignore
-        }
-    }
-
-    private void reduce(QmsNcr ncr, BigDecimal qty, String reason) {
         BigDecimal settled = Decimals.sum(lines(ncr), QmsNcrLine::settledQty);
+        BigDecimal kept = Decimals.sum(lines(ncr).stream().filter(l -> l.getDisposition() != Disposition.SCRAP).toList(), QmsNcrLine::settledQty);
         BigDecimal pending = ncr.getQty().subtract(settled);
-        BigDecimal cut = qty.min(pending);
+        BigDecimal cut = pending.subtract(present.subtract(kept).max(BigDecimal.ZERO));
         if (cut.signum() <= 0) {
             return;
         }

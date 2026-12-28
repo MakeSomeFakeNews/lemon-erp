@@ -39,4 +39,8 @@
         WHERE n.id = #{id}
     </select>
 
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.mes.entity.QmsNcr" flushCache="true">
+        SELECT * FROM qms_ncr WHERE id = #{id} FOR UPDATE
+    </select>
+
 </mapper>

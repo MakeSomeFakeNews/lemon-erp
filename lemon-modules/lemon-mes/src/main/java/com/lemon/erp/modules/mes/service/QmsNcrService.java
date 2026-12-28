@@ -107,15 +107,13 @@ public class QmsNcrService {
         return ncr;
     }
 
-    /** 检验不合格确认时生成：来料、成品按送检批量，过程、首件按不良数（没有时按送检数量） */
+    /**
+     * 检验不合格确认时生成
+     *
+     * @param qty 需要处置的数量，按实际存在的产品计算
+     */
     @Transactional
-    public Long createFromInspection(MesInspection i) {
-        boolean lot = i.getType() == QcType.IQC || i.getType() == QcType.FQC || i.getType() == QcType.OQC || i.getOutsourceLogId() != null;
-        BigDecimal qty = lot || i.getDefectQty() == null || i.getDefectQty().signum() == 0 ? i.getInspectQty() : i.getDefectQty();
-        if (i.getType() == QcType.FQC) {
-            // 送检后撤销报工的数量已经不存在
-            qty = qty.subtract(Decimals.nz(i.getRevokedQty()));
-        }
+    public Long createFromInspection(MesInspection i, BigDecimal qty) {
         QmsNcr ncr = newNcr(NcrSource.INSPECTION, i.getMaterialId(), i.getBatchNo(), qty);
         ncr.setInspectionId(i.getId());
         ncr.setSupplierId(i.getSupplierId());
@@ -183,7 +181,7 @@ public class QmsNcrService {
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public boolean review(Long id, QmsRequests.NcrReview req) {
-        lockWorkOrder(id);
+        lock(id);
         QmsNcr ncr = requireStatus(id, NcrStatus.OPEN, "mes.label.review");
         List<QmsNcrLine> lines = toLines(ncr, req);
         dictLookup.check("qms_responsibility", req.responsibility(), "mes.label.responsibility");
@@ -211,7 +209,7 @@ public class QmsNcrService {
     /** 录入挑选结果：合格的放行（来料解冻，成品计入可完工入库数量），不合格的退回待评审，按剩余数量继续处置 */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void sortResult(Long id, BigDecimal goodQty) {
-        lockWorkOrder(id);
+        lock(id);
         QmsNcr ncr = requireStatus(id, NcrStatus.SORTING, "mes.label.sortResult");
         QmsNcrLine line = ncr.getLines().stream().filter(l -> !l.done()).findFirst().orElseThrow();
         if (goodQty.compareTo(line.getQty()) > 0) {
@@ -233,7 +231,7 @@ public class QmsNcrService {
     @EventListener
     public void onFlowFinished(FlowFinishedEvent e) {
         FLOW.onFinished(e, (id, approved) -> {
-            lockWorkOrder(id);
+            lock(id);
             QmsNcr ncr = ncrMapper.selectDetail(id);
             if (ncr == null || ncr.getStatus() != NcrStatus.APPROVING) {
                 return;
@@ -250,7 +248,7 @@ public class QmsNcrService {
     /** 取消：只有待评审的可以取消（误登记） */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void cancel(Long id) {
-        lockWorkOrder(id);
+        lock(id);
         QmsNcr ncr = requireStatus(id, NcrStatus.OPEN, "mes.label.cancel");
         checkNotExecuted(ncr);
         if (ncr.getOutsourceLogId() != null) {
@@ -260,8 +258,9 @@ public class QmsNcrService {
     }
 
     /** 删除：只有手工登记、待评审或已取消的 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(Long id) {
+        lock(id);
         QmsNcr ncr = detail(id);
         if (ncr.getSource() == NcrSource.INSPECTION) {
             throw new BizException("mes.error.ncrsGeneratedFailedInspectionsCannotDeleted");
@@ -276,11 +275,14 @@ public class QmsNcrService {
 
     // ---------------------------------------------------------------- 内部
 
-    /** 先锁定来源工单再读取：撤销报工会同时减少待处置数量 */
-    private void lockWorkOrder(Long id) {
+    /** 先锁定来源工单，再锁定处理单，之后重新读取：评审、挑选、取消、删除、审批结果和撤销报工依次处理 */
+    private void lock(Long id) {
         QmsNcr ncr = id == null ? null : ncrMapper.selectById(id);
-        if (ncr != null && ncr.getWoId() != null) {
-            workOrderMapper.lock(ncr.getWoId());
+        if (ncr != null) {
+            if (ncr.getWoId() != null) {
+                workOrderMapper.lock(ncr.getWoId());
+            }
+            ncrMapper.selectForUpdate(id);
         }
     }
 

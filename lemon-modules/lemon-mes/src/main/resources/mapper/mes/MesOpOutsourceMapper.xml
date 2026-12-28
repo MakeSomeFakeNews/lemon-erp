@@ -86,4 +86,8 @@
         ORDER BY CASE WHEN o.due_date IS NULL THEN 1 ELSE 0 END, o.due_date, i.id
     </select>
 
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.mes.entity.MesOpOutsource" flushCache="true">
+        SELECT * FROM mes_op_outsource WHERE id = #{id} FOR UPDATE
+    </select>
+
 </mapper>

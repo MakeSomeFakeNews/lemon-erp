@@ -822,6 +822,13 @@ export default {
     skipped: '{n} rows with duplicate reference numbers skipped'
   },
   claim: {
+    revokePay: 'Revoke Payment',
+    revokePayConfirm: 'Revoke the payment of expense claim {no}?',
+    revokePayContent: 'The payment voucher is deleted, the loan offset is restored and the claim returns to pending payment. Unapprove an approved voucher first; reverse a posted voucher within the same period and post the reversal first.',
+    payRevoked: 'Payment revoked',
+    reopen: 'Return to Draft',
+    reopenConfirm: 'Return expense claim {no} to draft? It must be submitted again',
+    reopened: 'Returned to draft',
     attachments: 'Attachments (photos or screenshots of invoices, tickets, etc.)',
     attachmentRequired: '(required before submitting)',
     keywordPh: 'No., claimant or reason',
@@ -1374,6 +1381,16 @@ export default {
     rateRequired: 'Please enter the commission rate'
   },
   loan: {
+    revokePay: 'Revoke Payment',
+    revokePayConfirm: 'Revoke the payment of loan {no}?',
+    revokePayContent: 'The payment voucher is deleted and the loan returns to pending payment. Unapprove an approved voucher first; reverse a posted voucher within the same period and post the reversal first.',
+    payRevoked: 'Payment revoked',
+    reopen: 'Return to Draft',
+    reopenConfirm: 'Return loan {no} to draft? It must be submitted again',
+    reopened: 'Returned to draft',
+    revokeRepay: 'Revoke Repayment',
+    revokeRepayConfirm: 'Revoke this repayment of ¥{amount}? Its voucher is deleted too',
+    repayRevoked: 'Repayment revoked',
     attachments: 'Attachments (supporting documents, payment screenshots, etc.)',
     addLoan: 'Add Loan',
     outstanding: 'Outstanding',

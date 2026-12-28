@@ -27,4 +27,7 @@ public interface MesOpOutsourceMapper extends BaseMapper<MesOpOutsource> {
 
     IPage<OpOutsourceViews.AtSupplier> selectAtSupplier(IPage<OpOutsourceViews.AtSupplier> page, @Param("q") OpOutsourceRequests.Query query,
                                                         @Param("today") LocalDate today);
+
+    /** 锁定并读取最新的记录，只含本表字段；涉及工单的先锁定工单 */
+    MesOpOutsource selectForUpdate(@Param("id") Long id);
 }

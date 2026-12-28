@@ -16,4 +16,7 @@ public interface QmsNcrMapper extends BaseMapper<QmsNcr> {
 
     /** 服务工单转入的 */
     List<QmsNcr> selectByTicket(@Param("ticketId") Long ticketId);
+
+    /** 锁定并读取最新的记录，只含本表字段；涉及工单的先锁定工单 */
+    QmsNcr selectForUpdate(@Param("id") Long id);
 }

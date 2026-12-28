@@ -822,6 +822,13 @@ export default {
     skipped: '{n} 条流水号重复，已跳过'
   },
   claim: {
+    revokePay: '撤销付款',
+    revokePayConfirm: '撤销报销单 {no} 的付款？',
+    revokePayContent: '删除付款凭证，退回冲抵的借款，报销单恢复为待付款。凭证已审核的请先反审核；已记账的请先在同一期间红字冲销并记账。',
+    payRevoked: '已撤销付款',
+    reopen: '退回草稿',
+    reopenConfirm: '把报销单 {no} 退回草稿？修改后需要重新提交',
+    reopened: '已退回草稿',
     attachments: '附件（发票、车票等票据照片或截图，可多张）',
     attachmentRequired: '（提交审批时必须上传）',
     keywordPh: '单号、报销人或事由',
@@ -1374,6 +1381,16 @@ export default {
     rateRequired: '请填写提成比例'
   },
   loan: {
+    revokePay: '撤销付款',
+    revokePayConfirm: '撤销借款单 {no} 的付款？',
+    revokePayContent: '删除付款凭证，借款单恢复为待付款。凭证已审核的请先反审核；已记账的请先在同一期间红字冲销并记账。',
+    payRevoked: '已撤销付款',
+    reopen: '退回草稿',
+    reopenConfirm: '把借款单 {no} 退回草稿？需要重新提交',
+    reopened: '已退回草稿',
+    revokeRepay: '撤销还款',
+    revokeRepayConfirm: '撤销这笔还款 ¥{amount}？还款凭证一并删除',
+    repayRevoked: '已撤销还款',
     attachments: '附件（借款依据、付款截图等）',
     addLoan: '新增借款',
     outstanding: '未还',

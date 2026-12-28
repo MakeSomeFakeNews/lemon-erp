@@ -222,9 +222,7 @@ public class WoReportService {
         }
         List<MesWoOp> ops = woOpMapper.selectByWo(id);
         MesWoOp op = ops.stream().filter(o -> o.getId().equals(report.getOpId())).findFirst().orElseThrow();
-        if (isLast(op, ops)) {
-            fqcService.beforeRevoke(id);
-        }
+        BigDecimal released = isLast(op, ops) ? fqcService.beforeRevoke(id) : BigDecimal.ZERO;
         if (reportMapper.deleteById(report.getId()) == 0) {
             throw new BizException("mes.error.reportDoesNotExist");
         }
@@ -247,7 +245,7 @@ public class WoReportService {
         workOrderService.revokeScrap(id, report.getScrapQty());
         moldService.undoUse(report.getId());
         if (isLast(op, ops)) {
-            fqcService.onReportRevoked(id, report);
+            fqcService.onReportRevoked(wo, report, released);
         }
     }
 

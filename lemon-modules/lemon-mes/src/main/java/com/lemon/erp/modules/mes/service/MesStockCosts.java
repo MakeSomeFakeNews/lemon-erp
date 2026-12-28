@@ -213,7 +213,7 @@ public class MesStockCosts {
                 .max(BigDecimal.ZERO);
         BigDecimal total = material.add(conversion);
         BigDecimal toStock = finished.signum() <= 0 || lastFinishWmsDoc(wo.getId()) == null ? BigDecimal.ZERO
-                : money(total.multiply(stockRatio(wo)));
+                : inStock(wo, total);
         return new CloseCost(false, finished, material, conversion, toStock);
     }
 
@@ -315,11 +315,11 @@ public class MesStockCosts {
         return wo.getQty().subtract(scrap).max(BigDecimal.ZERO);
     }
 
-    /** 仍在库的比例 = min(产品当前计价数量, 完工数量) / 完工数量 */
-    private BigDecimal stockRatio(MesWorkOrder wo) {
+    /** 金额中仍在库的部分 = 金额 × min(产品当前计价数量, 完工数量) / 完工数量 */
+    private BigDecimal inStock(MesWorkOrder wo, BigDecimal amount) {
         BigDecimal finished = wo.getFinishedQty();
-        BigDecimal stock = costService.valuedQty(wo.getMaterialId()).max(BigDecimal.ZERO);
-        return stock.min(finished).divide(finished, 10, RoundingMode.HALF_UP);
+        BigDecimal stock = costService.valuedQty(wo.getMaterialId()).max(BigDecimal.ZERO).min(finished);
+        return amount.multiply(stock).divide(finished, 2, RoundingMode.HALF_UP);
     }
 
     /** 一张完工入库单冲减的成本 */
@@ -331,34 +331,31 @@ public class MesStockCosts {
         return Decimals.nz(d.getMaterialCost()).subtract(Decimals.nz(d.getReturnedCost())).max(BigDecimal.ZERO);
     }
 
-    /** 金额按各单剩余的材料成本分摊并记在单据上，最后一张取尾差 */
+    /** 金额按各单剩余的材料成本分摊并记在单据上 */
     private List<DocCost> allocate(BigDecimal amount, List<MesWoDoc> docs) {
-        BigDecimal total = Decimals.sum(docs, MesStockCosts::materialLeft);
+        List<BigDecimal> parts = Decimals.allocate(amount, docs.stream().map(MesStockCosts::materialLeft).toList());
         List<DocCost> list = new ArrayList<>();
-        BigDecimal rest = amount;
-        BigDecimal base = total;
-        for (MesWoDoc d : docs) {
-            BigDecimal part = money(rest.multiply(materialLeft(d)).divide(base, 10, RoundingMode.HALF_UP)).min(materialLeft(d));
-            docMapper.update(Wrappers.<MesWoDoc>lambdaUpdate().set(MesWoDoc::getReturnedCost, Decimals.nz(d.getReturnedCost()).add(part))
+        for (int i = 0; i < docs.size(); i++) {
+            MesWoDoc d = docs.get(i);
+            docMapper.update(Wrappers.<MesWoDoc>lambdaUpdate().set(MesWoDoc::getReturnedCost, Decimals.nz(d.getReturnedCost()).add(parts.get(i)))
                     .eq(MesWoDoc::getId, d.getId()));
-            list.add(new DocCost(d.getWmsDocId(), part));
-            rest = rest.subtract(part);
-            base = base.subtract(materialLeft(d));
+            list.add(new DocCost(d.getWmsDocId(), parts.get(i)));
         }
         return list;
     }
 
-    /** 各完工入库单冲减的成本 × 在库比例，从该单的入库流水扣减，最后一张取尾差；返回实际计入库存的金额（负数） */
+    /**
+     * 从各完工入库单的入库流水扣减成本，只扣仍在库的部分：合计 = 冲减的成本合计 × 在库比例，再按各单冲减的成本分摊，
+     * 各单分摊额不超过该单冲减的成本；返回实际计入库存的金额（负数）
+     */
     private BigDecimal reduceStock(MesWorkOrder wo, List<DocCost> cuts) {
-        BigDecimal ratio = stockRatio(wo);
-        BigDecimal left = money(cuts.stream().map(DocCost::amount).reduce(BigDecimal.ZERO, BigDecimal::add).multiply(ratio));
+        List<BigDecimal> weights = cuts.stream().map(DocCost::amount).toList();
+        List<BigDecimal> parts = Decimals.allocate(inStock(wo, Decimals.sum(weights)), weights);
         BigDecimal applied = BigDecimal.ZERO;
-        for (int i = 0; i < cuts.size() && left.signum() > 0; i++) {
-            DocCost c = cuts.get(i);
-            BigDecimal part = (i == cuts.size() - 1 ? left : money(c.amount().multiply(ratio))).min(left).min(c.amount());
-            left = left.subtract(part);
-            if (c.wmsDocId() != null && part.signum() > 0) {
-                applied = applied.add(costService.addCost(StockBizType.IN, c.wmsDocId(), Map.of(wo.getMaterialId(), part.negate()))
+        for (int i = 0; i < cuts.size(); i++) {
+            Long wmsDocId = cuts.get(i).wmsDocId();
+            if (wmsDocId != null && parts.get(i).signum() > 0) {
+                applied = applied.add(costService.addCost(StockBizType.IN, wmsDocId, Map.of(wo.getMaterialId(), parts.get(i).negate()))
                         .getOrDefault(wo.getMaterialId(), BigDecimal.ZERO));
             }
         }

@@ -44,7 +44,14 @@ public final class ScmFreights {
             allocated = allocated.add(share);
             result.add(share);
         }
-        result.set(largest, total.subtract(allocated));
+        BigDecimal rest = total.subtract(allocated);
+        for (int i = 0; i < result.size() && rest.signum() < 0; i++) {
+            // 各行都进位、尾差为负时（行数多、运费很少）：从其他行扣回，分摊额不出现负数
+            BigDecimal back = result.get(i).min(rest.negate());
+            result.set(i, result.get(i).subtract(back));
+            rest = rest.add(back);
+        }
+        result.set(largest, rest);
         return result;
     }
 }

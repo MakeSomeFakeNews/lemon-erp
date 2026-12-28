@@ -81,4 +81,8 @@
         WHERE i.type = 'OQC' AND i.source_no = #{deliveryNo} AND l.executed = 1 AND l.disposition IN ('CONCESSION', 'SORT')
     </select>
 
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.mes.entity.MesInspection" flushCache="true">
+        SELECT * FROM mes_inspection WHERE id = #{id} FOR UPDATE
+    </select>
+
 </mapper>

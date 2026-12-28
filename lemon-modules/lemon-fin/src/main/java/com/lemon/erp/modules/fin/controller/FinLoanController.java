@@ -82,4 +82,28 @@ public class FinLoanController {
         loanService.repay(id, req.accountId(), req.amount(), req.date());
         return R.ok();
     }
+
+    @PostMapping("/loan/{id}/revoke-pay")
+    @PreAuthorize("@ss.hasPerm('fin:loan:pay')")
+    @OperLog(title = "撤销借款付款", type = OperType.UPDATE) // i18n-ignore
+    public R<Void> revokeLoanPay(@PathVariable Long id) {
+        loanService.revokePay(id);
+        return R.ok();
+    }
+
+    @PostMapping("/loan/{id}/reopen")
+    @PreAuthorize("@ss.hasPerm('fin:loan:pay')")
+    @OperLog(title = "借款单退回草稿", type = OperType.UPDATE) // i18n-ignore
+    public R<Void> reopenLoan(@PathVariable Long id) {
+        loanService.reopen(id);
+        return R.ok();
+    }
+
+    @PostMapping("/loan/{id}/repay/{repayId}/revoke")
+    @PreAuthorize("@ss.hasPerm('fin:loan:pay')")
+    @OperLog(title = "撤销借款还款", type = OperType.UPDATE) // i18n-ignore
+    public R<Void> revokeLoanRepay(@PathVariable Long id, @PathVariable Long repayId) {
+        loanService.revokeRepay(id, repayId);
+        return R.ok();
+    }
 }

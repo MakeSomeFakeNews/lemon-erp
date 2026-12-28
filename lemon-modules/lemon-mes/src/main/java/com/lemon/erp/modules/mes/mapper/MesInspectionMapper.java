@@ -37,4 +37,7 @@ public interface MesInspectionMapper extends BaseMapper<MesInspection> {
      * @return [{materialId, batchNo, qty}]
      */
     List<Map<String, Object>> selectOqcPassed(@Param("deliveryNo") String deliveryNo);
+
+    /** 锁定并读取最新的记录，只含本表字段；涉及工单的先锁定工单 */
+    MesInspection selectForUpdate(@Param("id") Long id);
 }
