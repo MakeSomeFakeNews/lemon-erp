@@ -43,7 +43,7 @@
     <select id="selectSummaryByType" resultType="com.lemon.erp.modules.mes.dto.QualitySummary">
         SELECT i.type AS group_key, i.type AS group_name, <include refid="summaryColumns"/>
         FROM mes_inspection i
-        WHERE 1 = 1 <include refid="dateFilter"/>
+        WHERE i.status &lt;&gt; 'PENDING' <include refid="dateFilter"/>
         GROUP BY i.type
         ORDER BY i.type
     </select>
@@ -52,7 +52,7 @@
         SELECT s.id AS supplier_id, s.code AS group_key, s.name AS group_name, <include refid="summaryColumns"/>
         FROM mes_inspection i
         JOIN scm_supplier s ON s.id = i.supplier_id
-        WHERE i.type = 'IQC' <include refid="dateFilter"/>
+        WHERE i.type = 'IQC' AND i.status &lt;&gt; 'PENDING' <include refid="dateFilter"/>
         GROUP BY s.id, s.name
         ORDER BY total_count DESC
     </select>

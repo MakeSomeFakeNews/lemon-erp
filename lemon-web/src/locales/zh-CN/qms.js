@@ -249,5 +249,29 @@ export default {
     individual: '单值',
     average: '均值',
     tooltip: '{label}：{v}'
+  },
+  trace: {
+    search: '追溯',
+    tip: '按工单关联：同一工单领用的全部批次都视为用于该工单的全部产出',
+    truncated: '关联的批次过多，只展开了前 1000 条',
+    stockQty: '在库数量',
+    impact: '影响范围',
+    impactText: '{batches} 个产品批次，{customers} 个客户',
+    unfinished: '未完工',
+    noBatch: '未启用批次',
+    repeated: '已在上方展开',
+    unconfirmed: '未确认',
+    quality: '检验与不合格',
+    empty: '选择物料并输入批次号，查看用料来源和产品去向',
+    required: '请选择物料并输入批次号',
+    backward: '用料（反向）',
+    forward: '去向（正向）',
+    usedQty: '领用数量',
+    outputQty: '完工数量',
+    purchases: '采购来源',
+    sales: '销售去向',
+    customer: '客户',
+    inspNo: '检验单号',
+    kind: '单据类型'
   }
 }

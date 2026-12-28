@@ -21,6 +21,7 @@ public class MesTodoProvider implements TodoProvider {
     private static final List<Def> DEFS = List.of(
             new Def("supplementToIssue", "mes:supplement:issue", "mes.label.supplementPendingIssue", "/mes/supplement", "warning"),
             new Def("woOverdue", "mes:wo:list", "mes.label.workOrderOverdue", "/mes/wo", "danger"),
+            new Def("qcPending", "mes:qc:edit", "mes.label.inspectionPending", "/qms/inspection?status=PENDING", "warning"),
             new Def("qcDraft", "mes:qc:edit", "mes.label.inspectionPendingConfirm", "/qms/inspection?status=DRAFT", "info"),
             new Def("ncrOpen", "qms:ncr:edit", "mes.label.ncrPendingReview", "/qms/ncr", "warning"),
             new Def("capaOverdue", "qms:capa:edit", "mes.label.capaOverdue", "/qms/capa", "danger"),

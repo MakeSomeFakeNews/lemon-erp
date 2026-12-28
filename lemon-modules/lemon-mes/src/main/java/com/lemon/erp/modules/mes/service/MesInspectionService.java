@@ -61,7 +61,7 @@ import java.util.stream.Collectors;
  *     <li>没有方案时手工填写抽检数量、不良数量和结论</li>
  *     <li>确认后：来料检验放行或保持冻结；不合格自动生成不合格品处理单</li>
  * </ul>
- * 统计按检验类型、按供应商汇总批次合格率与抽样不良率
+ * 采购入库、报工后自动生成待检的检验单，见 {@link MesInspectionTaskService}。统计按检验类型、按供应商汇总批次合格率与抽样不良率
  */
 @Service
 @RequiredArgsConstructor
@@ -83,6 +83,7 @@ public class MesInspectionService {
     private final MesWoMaterialMapper woMaterialMapper;
     private final StockHoldService holdService;
     private final MessageSender messageSender;
+    private final MesInspectionTaskService taskService;
 
     public PageResult<MesInspection> page(long current, long size, InspectionQuery query) {
         Page<MesInspection> page = Page.of(current, size);
@@ -115,12 +116,13 @@ public class MesInspectionService {
         inspection.setCreateBy(SecurityUtils.getUserId());
         inspectionMapper.insert(inspection);
         saveItems(inspection.getId(), p.items());
+        taskService.replacedBy(inspection);
         return inspection.getId();
     }
 
     @Transactional
     public void update(Long id, InspectionRequest req) {
-        getDraft(id);
+        boolean pending = getDraft(id).getStatus() == InspectionStatus.PENDING;
         Prepared p = prepare(req);
         MesInspection inspection = p.inspection();
         inspectionMapper.update(Wrappers.<MesInspection>lambdaUpdate()
@@ -143,6 +145,9 @@ public class MesInspectionService {
                 .set(MesInspection::getDefectDesc, inspection.getDefectDesc())
                 .set(MesInspection::getInspectDate, inspection.getInspectDate())
                 .set(MesInspection::getRemark, inspection.getRemark())
+                // 待检任务录入结果后成为草稿，检验员为录入人
+                .set(MesInspection::getStatus, InspectionStatus.DRAFT)
+                .set(pending, MesInspection::getCreateBy, SecurityUtils.getUserId())
                 .eq(MesInspection::getId, id));
         DetailLines.replace(itemMapper, QmsInspectionItem::getInspectionId, id, p.items(), QmsInspectionItem::setInspectionId,
                 itemMapper::insertBatch);
@@ -162,6 +167,9 @@ public class MesInspectionService {
     @Transactional
     public void confirm(Long id) {
         MesInspection i = getDraft(id);
+        if (i.getStatus() == InspectionStatus.PENDING) {
+            throw new BizException("mes.error.enterInspectionResultFirst", i.getInspNo());
+        }
         checkMeasured(i);
         if (!StatusTransitions.tryChange(inspectionMapper, MesInspection::getId, id, MesInspection::getStatus, InspectionStatus.DRAFT,
                 InspectionStatus.CONFIRMED,

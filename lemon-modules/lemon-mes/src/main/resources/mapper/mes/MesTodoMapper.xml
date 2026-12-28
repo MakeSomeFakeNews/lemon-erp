@@ -7,6 +7,7 @@
         SELECT
             (SELECT COUNT(*) FROM mes_wo_supplement WHERE status = 'APPROVED') AS "supplementToIssue",
             (SELECT COUNT(*) FROM mes_work_order WHERE status IN ('RELEASED', 'STARTED') AND plan_end &lt; #{today}) AS "woOverdue",
+            (SELECT COUNT(*) FROM mes_inspection WHERE status = 'PENDING') AS "qcPending",
             (SELECT COUNT(*) FROM mes_inspection WHERE status = 'DRAFT') AS "qcDraft",
             (SELECT COUNT(*) FROM qms_ncr WHERE status IN ('OPEN', 'SORTING')) AS "ncrOpen",
             (SELECT COUNT(*) FROM qms_capa WHERE status = 'OPEN' AND due_date &lt; #{today}) AS "capaOverdue",

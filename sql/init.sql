@@ -2728,12 +2728,12 @@ CREATE TABLE mes_inspection (
     inspect_qty   DECIMAL(18, 4) NOT NULL COMMENT '送检数量',
     sample_qty    DECIMAL(18, 4) NOT NULL COMMENT '抽检数量',
     defect_qty    DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '不良数量',
-    result        VARCHAR(16)    NOT NULL COMMENT '检验结论(字典 mes_qc_result) PASS合格 FAIL不合格 CONCESSION让步接收',
+    result        VARCHAR(16)             DEFAULT NULL COMMENT '检验结论(字典 mes_qc_result) PASS合格 FAIL不合格 CONCESSION让步接收，待检为空',
     defect_type   VARCHAR(32)             DEFAULT NULL COMMENT '主要不良类型(字典 mes_defect_type)',
     defect_desc   VARCHAR(255)            DEFAULT NULL COMMENT '不良描述',
     inspect_date  DATE           NOT NULL COMMENT '检验日期',
     remark        VARCHAR(255)            DEFAULT NULL COMMENT '备注',
-    status        VARCHAR(16)    NOT NULL DEFAULT 'DRAFT' COMMENT '状态 DRAFT草稿 CONFIRMED已确认（不能修改删除）',
+    status        VARCHAR(16)    NOT NULL DEFAULT 'DRAFT' COMMENT '状态 PENDING待检（自动生成，还没有录入结果） DRAFT草稿 CONFIRMED已确认（不能修改删除）',
     confirm_by    BIGINT                  DEFAULT NULL COMMENT '确认人',
     confirm_time  DATETIME                DEFAULT NULL COMMENT '确认时间',
     create_by     BIGINT                  DEFAULT NULL COMMENT '检验员',
@@ -2742,7 +2742,9 @@ CREATE TABLE mes_inspection (
     PRIMARY KEY (id),
     UNIQUE KEY uk_insp_no (insp_no, tenant_id),
     KEY idx_inspection_type_date (type, inspect_date),
-    KEY idx_inspection_supplier (supplier_id)
+    KEY idx_inspection_supplier (supplier_id),
+    KEY idx_inspection_wo (wo_id),
+    KEY idx_inspection_source (source_no)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '质量检验单';
 
 CREATE TABLE mes_equipment (
@@ -8510,3 +8512,7 @@ INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, s
 -- 不合格处理状态：待挑选（评审为挑选，等待录入挑选结果）
 INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, builtin, create_time, update_time) VALUES
 ('qms_ncr_status', '待挑选', 'SORTING', 'cyan', 5, 1, 1, NOW(), NOW());
+-- 批次追溯：质量工程师、总经理、普通用户可查看
+INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
+(480, 965, '批次追溯', 'C', 'trace', 'qms/trace/index', 'qms:trace:list', 'NodeIndexOutlined', 3, 1, 1, NOW(), NOW());
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES (2, 480), (3, 480), (14, 480);

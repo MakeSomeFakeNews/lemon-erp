@@ -61,6 +61,7 @@
 | `20261224_material_stock.sql` | 增加独立库存属性，原有物料保持库存型（#202）。[PostgreSQL 脚本](postgresql/20261224_material_stock.sql) |
 | `20261226_sku_inherit.sql` | 已生成的多规格 SKU 补上款式的品牌、产品类型、单位重量和体积，只填空值（#206）。[PostgreSQL 脚本](postgresql/20261226_sku_inherit.sql) |
 | `20261227_mes_qms_fix.sql` | 不合格品处置明细（新表 `qms_ncr_line`）：按数量拆成多种处置、录入挑选结果、原工单内返工，已有处理单按原处置补明细，状态字典增加「待挑选」；升级时正在审批的返工处置没有保存入库仓库，须拒绝或撤回后重新评审。新增按钮「撤销报工」（`mes:wo:reportRevoke`，菜单 1628），包含「报工」的套餐加入，车间主管和租户管理员授权。[PostgreSQL 脚本](postgresql/20261227_mes_qms_fix.sql) |
+| `20261227_qms_task_trace.sql` | 检验单增加「待检」状态（采购入库、报工后自动生成检验任务，`mes_inspection.result` 可空，工单、来源单号索引），已有检验单不变；菜单「质量 → 批次追溯」（480，`qms:trace:list`），包含 SPC 控制图的套餐加入，质量工程师、总经理、普通用户和租户管理员授权。[PostgreSQL 脚本](postgresql/20261227_qms_task_trace.sql) |
 
 之后的变更按 `YYYYMMDD_名称.sql`（变更当天的日期）新增，并在上表中登记。
 

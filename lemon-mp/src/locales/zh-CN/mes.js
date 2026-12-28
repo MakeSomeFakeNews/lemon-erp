@@ -80,6 +80,8 @@ export default {
   },
   inspection: {
     draftOnly: '只看待确认',
+    pending: '待检',
+    pendingOnly: '只看待检',
     searchPh: '检验单号、来源单号、物料',
     add: '新增检验',
     addTitle: '新增检验',

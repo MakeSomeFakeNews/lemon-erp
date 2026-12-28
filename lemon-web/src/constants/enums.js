@@ -893,6 +893,7 @@ export const InspectionLevel = Object.freeze({
 
 /** com.lemon.erp.modules.mes.model.InspectionStatus */
 export const InspectionStatus = Object.freeze({
+  PENDING: 'PENDING', // 待检
   DRAFT: 'DRAFT', // 草稿
   CONFIRMED: 'CONFIRMED', // 已确认
 })

@@ -80,6 +80,8 @@ export default {
   },
   inspection: {
     draftOnly: 'Drafts only',
+    pending: 'To Inspect',
+    pendingOnly: 'To inspect only',
     searchPh: 'Inspection no., source no., material',
     add: 'New inspection',
     addTitle: 'New inspection',

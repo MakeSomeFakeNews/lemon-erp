@@ -249,5 +249,29 @@ export default {
     individual: 'Individual',
     average: 'Mean',
     tooltip: '{label}: {v}'
+  },
+  trace: {
+    search: 'Trace',
+    tip: 'Linked by work order: every batch issued to a work order is considered used in all of its output',
+    truncated: 'Too many related batches; only the first 1000 are shown',
+    stockQty: 'In Stock',
+    impact: 'Impact',
+    impactText: '{batches} product batches, {customers} customers',
+    unfinished: 'Not finished',
+    noBatch: 'No batch control',
+    repeated: 'Expanded above',
+    unconfirmed: 'Unconfirmed',
+    quality: 'Inspections & NCRs',
+    empty: 'Select a material and enter a batch number to see its sources and destinations',
+    required: 'Please select a material and enter a batch number',
+    backward: 'Components (Backward)',
+    forward: 'Products (Forward)',
+    usedQty: 'Used Qty',
+    outputQty: 'Output Qty',
+    purchases: 'Purchases',
+    sales: 'Sales',
+    customer: 'Customer',
+    inspNo: 'Inspection No.',
+    kind: 'Document Type'
   }
 }

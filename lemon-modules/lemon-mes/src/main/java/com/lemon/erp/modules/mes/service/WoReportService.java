@@ -48,6 +48,7 @@ public class WoReportService {
     private final MesInspectionMapper inspectionMapper;
     private final MesMoldService moldService;
     private final MesWoDocMapper woDocMapper;
+    private final MesInspectionTaskService taskService;
     private final BizPeriodGuard periodGuard;
 
     /** 报工：合格 + 报废累计不超过工单数量；报废累计到工单，已有完工入库且 完工 + 报废 达到工单数量时工单完工 */
@@ -64,7 +65,8 @@ public class WoReportService {
             throw new BizException("mes.error.enterReportedQuantityHours");
         }
         // 工序顺序：本道累计（合格 + 报废）不能超过上道工序的累计合格数
-        MesWoOp prev = woOpMapper.selectByWo(id).stream().filter(o -> o.getSeq() < op.getSeq())
+        List<MesWoOp> ops = woOpMapper.selectByWo(id);
+        MesWoOp prev = ops.stream().filter(o -> o.getSeq() < op.getSeq())
                 .max(Comparator.comparing(MesWoOp::getSeq)).orElse(null);
         if (prev != null && op.getGoodQty().add(op.getScrapQty()).add(req.goodQty()).add(scrap).compareTo(prev.getGoodQty()) > 0) {
             throw new BizException("mes.error.cumulativeGoodScrapOperationCannotExceed", op.getSeq(), op.getName(), prev.getSeq(), prev.getName(), prev.getGoodQty().stripTrailingZeros().toPlainString());
@@ -103,6 +105,7 @@ public class WoReportService {
             reportMapper.update(Wrappers.<MesReport>lambdaUpdate().set(MesReport::getShots, shots).eq(MesReport::getId, report.getId()));
         }
         workOrderService.markStarted(id);
+        taskService.onReport(wo, op, isLast(op, ops), req.goodQty(), scrap);
         // 报废的产品不会再生产出来：完工 + 报废达到工单数量时完工
         if (scrap.signum() > 0) {
             workOrderService.addScrap(id, scrap);
@@ -141,6 +144,13 @@ public class WoReportService {
         }
         workOrderService.revokeScrap(id, report.getScrapQty());
         moldService.undoUse(reportId);
+        if (isLast(op, ops)) {
+            taskService.onReportRevoked(id, report.getGoodQty());
+        }
+    }
+
+    private static boolean isLast(MesWoOp op, List<MesWoOp> ops) {
+        return ops.stream().noneMatch(o -> o.getSeq() > op.getSeq());
     }
 
     /**

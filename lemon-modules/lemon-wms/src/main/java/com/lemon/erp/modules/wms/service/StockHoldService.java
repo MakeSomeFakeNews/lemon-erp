@@ -176,6 +176,13 @@ public class StockHoldService {
         }
     }
 
+    /** 来源单据仍待检的冻结记录（生成来料检验任务） */
+    public List<WmsStockHold> pendingBySource(String sourceNo) {
+        return holdMapper.selectList(Wrappers.<WmsStockHold>lambdaQuery()
+                .eq(WmsStockHold::getSourceNo, sourceNo).eq(WmsStockHold::getStatus, HoldStatus.PENDING)
+                .orderByAsc(WmsStockHold::getId));
+    }
+
     /** 待检数量（MRP 视为将要可用的库存） */
     public Map<Long, BigDecimal> pendingQty(Collection<Long> materialIds) {
         Map<Long, BigDecimal> map = new HashMap<>();

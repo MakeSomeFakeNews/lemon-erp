@@ -542,8 +542,10 @@ public void onOrderApproved(FlowFinishedEvent e) {
 | 供应商索赔 | 可关联不合格品处理单；确认后财务生成红字应付单（来源 `QUALITY_CLAIM`，冲减应付，生成凭证 借 应付账款 / 贷 营业外收入）；取消已确认的索赔时删除该应付单（已核销或已生成凭证的不能取消）。mes 发布 `SupplierClaimConfirmedEvent` / `SupplierClaimCancelledEvent`，由 `FinBillService` 监听处理 |
 | 质量分析 | 已确认检验单的批次合格率（按检验类型、按月趋势，让步接收计为合格）、不良类型柏拉图（累计占比）、供应商来料质量排名（合格率低的在前） |
 | SPC | 定量检验项目的控制图：每张检验单的实测值为一个子组，子组大小取众数；1 用单值-移动极差图，2 ~ 10 用均值-极差图（A2、D3、D4、d2 系数），大于 10 用均值-标准差图（c4 按 Γ 函数计算）；过程能力 Cp = (USL - LSL) / 6σ、Cpk = min(USL - μ, μ - LSL) / 3σ（只有一侧规格限时取该侧），标出超出控制限的子组 |
+| 检验任务 | 业务发生时自动生成「待检」的检验单（`InspectionStatus.PENDING`，`MesInspectionTaskService`），检验员点「检验」录入结果后成为草稿，再确认；首页待办「待检任务」。**来料**：勾选「来料检验」的物料采购入库冻结后，按物料 + 批次各一张；**首件**：需要首件检验的工序第一次报工后；**成品**：勾选「完工需成品检验」的产品，末道工序报工合格后，同一工单还没有开始检验的合并为一张，撤销报工时扣减（没有工艺路线的工单不自动生成）。手工新建同一来源的检验单时替代相应的待检任务；工单完工、关闭后删除未检的任务。待检的不计入检验汇总 |
+| 批次追溯 | `GET /qms/trace?materialId=&batchNo=`（`QmsTraceService`），「质量分析 → 批次追溯」，「批次与序列号」页可直接打开。反向：生产该批次的工单净领用的物料批次，逐层向下，及各批次的采购入库和供应商；正向：领用该批次的工单完工入库的产品批次，逐层向上，及各批次的销售出库、退货和客户；另有各批次在库数量、该批次的检验单和不合格品。按工单关联（同一工单领用的全部批次视为用于全部产出），没有启用批次管理的物料只列出不展开，最多 1000 个节点。不含价格 |
 
-权限：`qms:plan:list/add/edit/remove`、`mes:qc:list/add/edit/remove`（质量检验）、`qms:ncr:list/add/edit`（评审、取消）`/remove`、`qms:capa:list/add/edit`（填写步骤、提交验证）`/verify/remove`、`qms:claim:list/add/confirm`（确认、取消）`/remove`、`qms:analysis:list`、`qms:spc:list`。首页待办：检验单待确认、不合格品待评审、纠正预防逾期。
+权限：`qms:plan:list/add/edit/remove`、`mes:qc:list/add/edit/remove`（质量检验）、`qms:ncr:list/add/edit`（评审、取消）`/remove`、`qms:capa:list/add/edit`（填写步骤、提交验证）`/verify/remove`、`qms:claim:list/add/confirm`（确认、取消）`/remove`、`qms:analysis:list`、`qms:spc:list`、`qms:trace:list`。首页待办：检验单待确认、不合格品待评审、纠正预防逾期。
 
 ## 财务管理
 

@@ -47,3 +47,6 @@ export const qualityPareto = (params) => request.get('/qms/analysis/pareto', { p
 export const supplierQuality = (params) => request.get('/qms/analysis/supplier', { params })
 export const spcItems = () => request.get('/qms/analysis/spc-items')
 export const spcChart = (params) => request.get('/qms/analysis/spc', { params })
+
+/** 批次追溯：{ materialId, batchNo } */
+export const traceBatch = (params) => request.get('/qms/trace', { params })

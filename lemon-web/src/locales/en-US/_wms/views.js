@@ -187,6 +187,7 @@ export default {
     selectPartner: 'Please select the business partner of the consignment warehouse'
   },
   trace: {
+    fullTrace: 'Full Trace',
     expireBeforeTip: 'Batches expiring on or before this date, for near-expiry and expiry alerts',
     any: 'Any',
     batchTrace: 'Batch Trace',

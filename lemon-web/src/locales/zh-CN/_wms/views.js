@@ -187,6 +187,7 @@ export default {
     selectPartner: '请选择寄售仓的往来单位'
   },
   trace: {
+    fullTrace: '链路追溯',
     expireBeforeTip: '有效期在该日期（含）之前的批次，用于临期、过期预警',
     any: '不限',
     batchTrace: '批次追踪',

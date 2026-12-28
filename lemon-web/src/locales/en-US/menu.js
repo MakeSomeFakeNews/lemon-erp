@@ -647,4 +647,5 @@ export default {
   438: 'Open Issues', // 待处理事项
   4380: 'Add Notes', // 追加备注
   4381: 'Handle Issues', // 处理事项
+  480: 'Batch Traceability', // 批次追溯
 }

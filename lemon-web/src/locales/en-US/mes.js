@@ -332,6 +332,8 @@ export default {
     inspectSampleDefect: 'Lot {inspect} · Sample {sample} · Defects {defect}',
     defectN: 'Defects {n}',
     draft: 'Draft',
+    pending: 'To Inspect',
+    inspect: 'Inspect',
     confirmed: 'Confirmed',
     confirmDelete: 'Delete this inspection?',
     receiptNo: 'Purchase Receipt No.',

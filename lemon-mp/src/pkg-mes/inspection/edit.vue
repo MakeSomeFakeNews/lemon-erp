@@ -212,7 +212,8 @@ async function load() {
     material: { id: d.materialId, code: row.materialCode, name: row.materialName, spec: row.spec },
     batchNo: d.batchNo || '',
     inspectQty: d.inspectQty != null ? String(Number(d.inspectQty)) : '',
-    inspectDate: d.inspectDate,
+    // 待检任务：检验日期默认今天，结论待填写
+    inspectDate: d.status === InspectionStatus.PENDING ? today() : d.inspectDate,
     sampleQty: d.sampleQty != null ? String(Number(d.sampleQty)) : '',
     defectQty: d.defectQty != null ? String(Number(d.defectQty)) : '0',
     result: d.result,
@@ -343,6 +344,7 @@ function validate() {
   if (!form.material?.id) return t('common.selectRequired', { name: t('mes.common.material') })
   if (!(Number(form.inspectQty) > 0)) return t('common.required', { name: t('mes.inspection.inspectQty') })
   if (!usePlan.value && !(Number(form.sampleQty) > 0)) return t('common.required', { name: t('mes.inspection.sampleQty') })
+  if (!usePlan.value && !form.result) return t('common.selectRequired', { name: t('mes.inspection.result') })
   return null
 }
 

@@ -44,13 +44,14 @@
             </div>
           </template>
           <template v-else-if="column.key === 'result'">
-            <DictTag type="mes_qc_result" :value="record.result" />
-            <a-tag v-if="record.status !== InspectionStatus.CONFIRMED" color="orange" :bordered="false">{{ $t('mes.inspection.draft') }}</a-tag>
+            <DictTag v-if="record.result" type="mes_qc_result" :value="record.result" />
+            <a-tag v-if="record.status === InspectionStatus.PENDING" color="blue" :bordered="false">{{ $t('mes.inspection.pending') }}</a-tag>
+            <a-tag v-else-if="record.status === InspectionStatus.DRAFT" color="orange" :bordered="false">{{ $t('mes.inspection.draft') }}</a-tag>
             <div v-if="record.defectType" class="sub-text"><DictTag type="mes_defect_type" :value="record.defectType" /></div>
           </template>
           <template v-else-if="column.key === 'inspectDate'">
             {{ record.inspectDate }}
-            <div class="sub-text">{{ record.createByName }}</div>
+            <div v-if="record.status !== InspectionStatus.PENDING" class="sub-text">{{ record.createByName }}</div>
           </template>
           <template v-else-if="column.key === 'action'">
             <TableActions :actions="rowActions(record)" />
@@ -268,6 +269,7 @@ const columns = [
 ]
 const { checked, visibleColumns, scrollX } = useColumns(columns, 'mes-inspection')
 const statusOptions = [
+  { value: InspectionStatus.PENDING, label: t('mes.inspection.pending') },
   { value: InspectionStatus.DRAFT, label: t('mes.inspection.draft') },
   { value: InspectionStatus.CONFIRMED, label: t('mes.inspection.confirmed') }
 ]
@@ -277,7 +279,7 @@ const { list, loading, size, pagination, load, search, onTableChange } = useTabl
   params: ({ range, ...rest }) => ({ ...rest, beginDate: range?.[0], endDate: range?.[1] })
 })
 onMounted(() => {
-  // 首页待办「检验单待确认」链接带 status=DRAFT
+  // 首页待办「检验单待确认」「待检任务」链接带 status
   if (route.query.status) query.status = route.query.status
   load()
 })
@@ -287,10 +289,12 @@ const confirmTitle = (r) =>
 
 const rowActions = (record) => {
   const confirmed = record.status === InspectionStatus.CONFIRMED
+  const pending = record.status === InspectionStatus.PENDING
   return [
     { type: 'view', show: confirmed, onClick: () => openDetail(record) },
-    { type: 'edit', show: !confirmed, perm: 'mes:qc:edit', onClick: () => drawer.openEdit(record) },
-    { type: 'confirm', label: t('mes.plan.confirm'), show: !confirmed, perm: 'mes:qc:edit', confirm: confirmTitle(record), onClick: () => confirm(record.id) },
+    { type: 'audit', key: 'inspect', label: t('mes.inspection.inspect'), show: pending, perm: 'mes:qc:edit', onClick: () => drawer.openEdit(record) },
+    { type: 'edit', show: !confirmed && !pending, perm: 'mes:qc:edit', onClick: () => drawer.openEdit(record) },
+    { type: 'confirm', label: t('mes.plan.confirm'), show: !confirmed && !pending, perm: 'mes:qc:edit', confirm: confirmTitle(record), onClick: () => confirm(record.id) },
     { type: 'delete', show: !confirmed, perm: 'mes:qc:remove', confirm: t('mes.inspection.confirmDelete'), onClick: () => remove(record.id) }
   ]
 }
@@ -324,7 +328,10 @@ const drawer = useFormDrawer({
       inspectQty: Number(r.inspectQty),
       sampleQty: Number(r.sampleQty),
       defectQty: Number(r.defectQty),
-      manual: !r.planId,
+      // 待检任务：结论待填写，检验日期默认今天
+      result: r.result || undefined,
+      inspectDate: r.status === InspectionStatus.PENDING ? today() : r.inspectDate,
+      manual: r.status !== InspectionStatus.PENDING && !r.planId,
       items: []
     }
   },
