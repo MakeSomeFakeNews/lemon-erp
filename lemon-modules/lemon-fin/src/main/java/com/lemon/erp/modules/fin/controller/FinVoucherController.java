@@ -85,16 +85,15 @@ public class FinVoucherController {
         return R.ok();
     }
 
-    /** 审核 audit / 反审核 unaudit（权限 fin:voucher:audit），记账 post / 反记账 unpost（权限 fin:voucher:post） */
-    @PostMapping("/voucher/{action:audit|unaudit|post|unpost}/{ids}")
+    /** 审核 audit / 反审核 unaudit（权限 fin:voucher:audit），记账 post（权限 fin:voucher:post，不可撤销） */
+    @PostMapping("/voucher/{action:audit|unaudit|post}/{ids}")
     @PreAuthorize("@ss.hasPerm(#action.endsWith('audit') ? 'fin:voucher:audit' : 'fin:voucher:post')")
     @OperLog(title = "凭证-审核记账", type = OperType.UPDATE) // i18n-ignore
     public R<Void> transit(@PathVariable String action, @PathVariable List<Long> ids) {
         switch (action) {
             case "audit" -> voucherService.audit(ids);
             case "unaudit" -> voucherService.unaudit(ids);
-            case "post" -> voucherService.post(ids);
-            default -> voucherService.unpost(ids);
+            default -> voucherService.post(ids);
         }
         return R.ok();
     }

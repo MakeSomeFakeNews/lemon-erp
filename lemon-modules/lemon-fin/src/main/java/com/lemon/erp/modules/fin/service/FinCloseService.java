@@ -11,7 +11,6 @@ import com.lemon.erp.modules.fin.dto.AccountSum;
 import com.lemon.erp.modules.fin.entity.FinAccount;
 import com.lemon.erp.modules.fin.entity.FinPeriod;
 import com.lemon.erp.modules.fin.entity.FinVoucher;
-import com.lemon.erp.modules.fin.entity.FinVoucherEntry;
 import com.lemon.erp.modules.fin.mapper.FinPeriodMapper;
 import com.lemon.erp.modules.fin.mapper.FinVoucherEntryMapper;
 import com.lemon.erp.modules.fin.mapper.FinVoucherMapper;
@@ -36,7 +35,8 @@ import static com.lemon.erp.modules.fin.model.FinConstants.lastDay;
 
 /**
  * 期末结账：本期凭证必须全部记账，之前的期间必须已结账；结账时把损益类科目的本期余额结转到本年利润（自动生成并记账），
- * 结账后本期不能再录入、修改凭证。反结账只能从最后一个已结账期间开始，同时删除结转损益凭证
+ * 结账后本期不能再录入、修改凭证。反结账只能从最后一个已结账期间开始，
+ * 同时用红字凭证冲销结转损益凭证（已记账的凭证不删除，issue #207），再次结账时重新结转
  */
 @Service
 @RequiredArgsConstructor
@@ -91,14 +91,7 @@ public class FinCloseService {
                 .set(FinPeriod::getCloseBy, null)
                 .set(FinPeriod::getCloseTime, null)
                 .eq(FinPeriod::getPeriod, period));
-        List<Long> closeVouchers = voucherMapper.selectList(Wrappers.<FinVoucher>lambdaQuery()
-                        .select(FinVoucher::getId)
-                        .eq(FinVoucher::getPeriod, period).eq(FinVoucher::getSourceType, VoucherSource.CLOSE))
-                .stream().map(FinVoucher::getId).toList();
-        if (!closeVouchers.isEmpty()) {
-            entryMapper.delete(Wrappers.<FinVoucherEntry>lambdaQuery().in(FinVoucherEntry::getVoucherId, closeVouchers));
-            voucherMapper.deleteByIds(closeVouchers);
-        }
+        voucherService.reverseClosing(period);
     }
 
     /** 损益类末级科目的本期发生额结转到本年利润：收入借记、费用贷记，差额记本年利润 */

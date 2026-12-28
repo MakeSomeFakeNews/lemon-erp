@@ -23,7 +23,7 @@ export const getVoucher = (id) => request.get(`/fin/voucher/${id}`)
 export const addVoucher = (data) => request.post('/fin/voucher', data)
 export const updateVoucher = (id, data) => request.put(`/fin/voucher/${id}`, data)
 export const deleteVoucher = (id) => request.delete(`/fin/voucher/${ids(id)}`)
-/** action：audit / unaudit / post / unpost */
+/** action：audit / unaudit / post（记账不可撤销，更正用红字冲销） */
 export const voucherAction = (action, id) => request.post(`/fin/voucher/${action}/${ids(id)}`)
 
 /** 会计期间 */

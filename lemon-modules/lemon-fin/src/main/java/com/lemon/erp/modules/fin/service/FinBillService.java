@@ -7,7 +7,6 @@ import com.lemon.erp.framework.data.SortParam;
 import com.lemon.erp.framework.data.Sorts;
 import com.lemon.erp.framework.security.PermissionService;
 import com.lemon.erp.modules.fin.model.AccountRole;
-import com.lemon.erp.modules.fin.model.FinConstants;
 import com.lemon.erp.modules.fin.model.SettleKind;
 import com.lemon.erp.modules.fin.model.BillKind;
 import com.lemon.erp.modules.fin.model.BillSource;
@@ -27,7 +26,6 @@ import com.lemon.erp.modules.fin.mapper.FinBillMapper;
 import com.lemon.erp.modules.fin.mapper.FinSettlementItemMapper;
 import com.lemon.erp.modules.fin.model.VoucherLine;
 import com.lemon.erp.modules.fin.model.VoucherSource;
-import com.lemon.erp.modules.fin.model.VoucherStatus;
 import com.lemon.erp.modules.mes.event.SupplierClaimCancelledEvent;
 import com.lemon.erp.modules.mes.event.SupplierClaimConfirmedEvent;
 import com.lemon.erp.modules.mes.service.QmsClaimService;
@@ -264,7 +262,7 @@ public class FinBillService {
             throw new BizException("fin.error.hasSettledCannotCanceled", bill.getBillNo());
         }
         if (bill.getVoucherId() != null) {
-            if (voucherService.statusOf(bill.getVoucherId()) == VoucherStatus.POSTED) {
+            if (voucherService.isPostedEffective(bill.getVoucherId())) {
                 throw new BizException("fin.error.offsetVoucherPosted", bill.getBillNo());
             }
             voucherService.deleteOwned(bill.getVoucherId());

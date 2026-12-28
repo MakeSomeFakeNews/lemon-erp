@@ -54,6 +54,7 @@ public class FinCloseCheckService {
     private final FinAssetMapper assetMapper;
     private final FinBankStatementMapper statementMapper;
     private final FinTaxService taxService;
+    private final FinCostService costService;
     private final FinAccountService accountService;
     private final FinAccountRuleService accountRules;
     private final FinReportService reportService;
@@ -88,6 +89,7 @@ public class FinCloseCheckService {
 
         FinCostRun run = Queries.first(costRunMapper, Wrappers.<FinCostRun>lambdaQuery().eq(FinCostRun::getPeriod, period));
         items.add(run == null ? warn("fin.label.costAccounting", Messages.get("fin.text.costAccountingHasNotRunPeriod")) : run.getVoucherId() == null ? warn("fin.label.costAccounting", Messages.get("fin.text.costTransferVoucherHasNotGenerated"))
+                : costService.costState(period) == FinCostService.CostState.NOT_RUN ? warn("fin.label.costAccounting", Messages.get("fin.text.costTransferVoucherReversed"))
                 : ok("fin.label.costAccounting"));
 
         boolean hasAssets = assetMapper.exists(Wrappers.<FinAsset>lambdaQuery().in(FinAsset::getStatus, AssetStatus.IN_USE, AssetStatus.IDLE)

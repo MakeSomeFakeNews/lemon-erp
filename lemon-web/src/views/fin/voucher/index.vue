@@ -45,9 +45,6 @@
               <a-menu-item v-if="userStore.hasPerm('fin:voucher:audit')" :disabled="!byStatus('AUDITED').length" @click="batch('unaudit', $t('common.action.unaudit'), byStatus('AUDITED'))">
                 {{ $t('fin.voucher.withCount', { action: $t('common.action.unaudit'), n: byStatus('AUDITED').length }) }}
               </a-menu-item>
-              <a-menu-item v-if="userStore.hasPerm('fin:voucher:post')" :disabled="!byStatus('POSTED').length" @click="batch('unpost', $t('fin.voucher.unpost'), byStatus('POSTED'))">
-                {{ $t('fin.voucher.withCount', { action: $t('fin.voucher.unpost'), n: byStatus('POSTED').length }) }}
-              </a-menu-item>
               <a-menu-item v-if="userStore.hasPerm('fin:voucher:remove')" danger :disabled="!deletable.length" @click="removeSelected">
                 {{ $t('fin.voucher.withCount', { action: $t('common.action.delete'), n: deletable.length }) }}
               </a-menu-item>
@@ -174,7 +171,10 @@ const clearAndLoad = () => {
 }
 
 const batch = useAction((action, label, ids) => voucherAction(action, ids), {
-  confirm: (action, label, ids) => t('fin.voucher.batchConfirm', { action: label, n: ids.length }),
+  confirm: (action, label, ids) => ({
+    title: t('fin.voucher.batchConfirm', { action: label, n: ids.length }),
+    content: action === 'post' ? t('fin.voucher.postTip') : undefined
+  }),
   successKey: (res, action, label) => t('fin.voucher.actionSuccess', { action: label }),
   reload: clearAndLoad
 })
