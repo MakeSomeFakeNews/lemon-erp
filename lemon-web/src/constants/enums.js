@@ -1148,6 +1148,13 @@ export const MoldStatus = Object.freeze({
   SCRAPPED: 'SCRAPPED',
 })
 
+/** com.lemon.erp.modules.mes.model.MrpBucket */
+export const MrpBucket = Object.freeze({
+  NONE: 'NONE', // 不分时段
+  DAY: 'DAY', // 按天
+  WEEK: 'WEEK', // 按周
+})
+
 /** com.lemon.erp.modules.mes.model.MrpResultStatus */
 export const MrpResultStatus = Object.freeze({
   NEW: 'NEW', // 待处理

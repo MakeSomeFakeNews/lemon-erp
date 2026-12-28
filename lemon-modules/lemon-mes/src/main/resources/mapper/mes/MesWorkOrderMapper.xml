@@ -55,6 +55,15 @@
         GROUP BY material_id
     </select>
 
+    <select id="selectOpenOutputLines" resultType="java.util.Map">
+        SELECT material_id AS "materialId", plan_end AS "date", qty - finished_qty - scrap_qty AS "qty", wo_no AS "docNo"
+        FROM mes_work_order
+        WHERE qty - finished_qty - scrap_qty &gt; 0
+          AND status IN <foreach collection="statuses" item="s" open="(" separator="," close=")">#{s}</foreach>
+          AND material_id IN <foreach collection="materialIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY id
+    </select>
+
     <select id="selectAtpLines" resultType="java.util.Map">
         SELECT o.plan_end AS "date", 'WO' AS "type", o.wo_no AS "docNo", o.qty - o.finished_qty - o.scrap_qty AS "qty"
         FROM mes_work_order o

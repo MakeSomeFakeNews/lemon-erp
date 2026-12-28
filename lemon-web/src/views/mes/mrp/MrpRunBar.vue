@@ -35,6 +35,7 @@
       <span v-if="sourceTags.length" class="meta">
         <a-tag v-for="s in sourceTags" :key="s.text" :color="s.color" :bordered="false">{{ s.text }}</a-tag>
       </span>
+      <a-tag :bordered="false" color="cyan">{{ $t(`mes.mrp.bucket.${current.bucket}`) }}</a-tag>
       <span v-if="planNos.length" class="meta">
         <span class="label">{{ $t('mes.mrp.planNos') }}</span>
         <a-tag v-for="no in planNos.slice(0, PLAN_SHOWN)" :key="no" :bordered="false" class="plan-tag">{{ no }}</a-tag>

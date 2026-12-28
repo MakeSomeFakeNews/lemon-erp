@@ -525,6 +525,17 @@ export default {
     handledBy: '经办'
   },
   mrp: {
+    bucket: {
+      NONE: '合并计算',
+      DAY: '按天',
+      WEEK: '按周'
+    },
+    carried: '上段结余',
+    late: '催交在途',
+    lateOnly: '只看需催交（{n}）',
+    lateTag: '需催交 {n}',
+    lateTitle: '在途到货晚于需求',
+    lateTip: '{need} 需要，按现有交期最晚 {date} 才能到齐。请联系供应商提前交货或提前完工；已按能赶上处理，没有重复建议。',
     tabResults: '运算结果',
     runsTip: '在「生产计划」中发起 MRP 运算：勾选已确认的计划，或计入销售订单的未计划需求、销售预测',
     runPh: '选择运算记录',
@@ -553,7 +564,7 @@ export default {
     allocated: '已分配',
     safety: '安全库存',
     net: '净需求',
-    netTip: '净需求 = 毛需求 - (库存 + 在途 - 已分配 - 安全库存)，小于 0 时为 0；鼠标移到数值上查看计算过程',
+    netTip: '净需求 = 毛需求 - (库存 + 在途 - 已分配 - 安全库存)，小于 0 时为 0；分时段运算时逐段滚动，上一段的结余留给下一段；鼠标移到数值上查看计算过程',
     phantomNet: '虚拟件不入库、不扣库存，需求直接传给子件',
     netNone: '可用量已满足需求，无需补充',
     suggest: '建议数量',
@@ -661,6 +672,8 @@ export default {
     dueDateRequired: '请选择需求日期',
     confirmed: '已确认',
     confirmedN: '已确认 {n} 个计划',
+    mrpBucket: '计算方式',
+    mrpBucketExtra: '按周、按天：每个时段分别算净需求和下单日期，在途按到货日期使用；合并计算：同一物料合成一行，取最早的需求日期',
     mrpNothing: '请勾选已确认的计划，或计入销售订单、销售预测',
     mrpDone: '运算完成',
     salesOption: '{no}　{partner}　交货 {date}',

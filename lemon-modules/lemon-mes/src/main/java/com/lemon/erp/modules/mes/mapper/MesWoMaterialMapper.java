@@ -36,9 +36,9 @@ public interface MesWoMaterialMapper extends BaseMapper<MesWoMaterial> {
                                       @Param("materialIds") Collection<Long> materialIds);
 
     /**
-     * 未结束工单尚未领用的数量，按物料（MRP 已分配）
+     * 未结束工单尚未领用的数量，按物料和用料日期（计划开工，没有时取计划完工，都没有为空）（MRP 已分配）
      *
-     * @return [{materialId, qty}]
+     * @return [{materialId, date, qty}]
      */
     List<Map<String, Object>> selectOpenAllocated(@Param("statuses") Collection<WorkOrderStatus> statuses,
                                                   @Param("materialIds") Collection<Long> materialIds);

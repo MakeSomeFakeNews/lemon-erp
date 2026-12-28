@@ -39,14 +39,17 @@
     </select>
 
     <select id="selectUnplannedSales" resultType="java.util.Map">
-        SELECT x.material_id AS "materialId", MIN(x.due_date) AS "dueDate",
-               SUM(x.remaining) - COALESCE(MAX(p.qty), 0) AS "qty"
+        SELECT x.order_id AS "orderId", x.material_id AS "materialId", x.due_date AS "dueDate", SUM(x.remaining) AS "qty",
+               COALESCE(MAX(p.qty), 0) AS "planned"
         FROM (<include refid="openSales"/>) x
+        JOIN (SELECT y.order_id, y.material_id, SUM(y.remaining) AS qty FROM (<include refid="openSales"/>) y
+              GROUP BY y.order_id, y.material_id) t ON t.order_id = x.order_id AND t.material_id = x.material_id
         LEFT JOIN (SELECT sales_order_id, material_id, SUM(qty) AS qty FROM mes_plan
                    WHERE sales_order_id IS NOT NULL GROUP BY sales_order_id, material_id) p
                ON p.sales_order_id = x.order_id AND p.material_id = x.material_id
-        GROUP BY x.order_id, x.material_id
-        HAVING SUM(x.remaining) - COALESCE(MAX(p.qty), 0) &gt; 0
+        WHERE t.qty - COALESCE(p.qty, 0) &gt; 0
+        GROUP BY x.order_id, x.material_id, x.due_date
+        ORDER BY x.order_id, x.material_id, x.due_date
     </select>
 
 </mapper>

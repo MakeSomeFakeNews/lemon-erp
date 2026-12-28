@@ -77,6 +77,16 @@
         <a-tooltip :title="overdue(record) ? $t('mes.mrp.overdue') : undefined">
           <div class="sub-text" :class="{ overdue: overdue(record) }">{{ releaseLabel(record) }} {{ record.releaseDate }}</div>
         </a-tooltip>
+        <a-popover v-if="Number(record.lateQty) > 0" :title="$t('mes.mrp.lateTitle')" placement="left">
+          <template #content>
+            <div class="late-tip">{{ $t('mes.mrp.lateTip', { need: record.requiredDate, date: record.lateDate }) }}</div>
+            <div v-for="no in (record.lateDocs || '').split(',').filter(Boolean)" :key="no">
+              <a v-if="docTarget(record)" class="doc-no" @click="openDoc(record, no)">{{ no }}</a>
+              <span v-else class="doc-no">{{ no }}</span>
+            </div>
+          </template>
+          <a-tag color="red" :bordered="false" class="late">{{ $t('mes.mrp.lateTag', { n: formatQty(record.lateQty) }) }}</a-tag>
+        </a-popover>
       </template>
       <template v-else-if="column.key === 'supplier'">
         <template v-if="record.supplyType === SupplyType.BUY || record.supplyType === SupplyType.OUTSOURCE">
@@ -100,7 +110,7 @@
         <template v-else-if="record.status === MrpResultStatus.RELEASED">
           <a-tag color="green" :bordered="false">{{ $t('mes.mrp.status.RELEASED') }}</a-tag>
           <div v-if="record.releaseNo">
-            <a v-if="docTarget(record)" class="doc-no" :title="$t('mes.mrp.openDoc')" @click="openDoc(record)">{{ record.releaseNo }}</a>
+            <a v-if="docTarget(record)" class="doc-no" :title="$t('mes.mrp.openDoc')" @click="openDoc(record, record.releaseNo)">{{ record.releaseNo }}</a>
             <span v-else class="sub-text doc-no">{{ record.releaseNo }}</span>
           </div>
         </template>
@@ -133,6 +143,8 @@ import { MrpResultStatus, SupplyType } from '@/constants/enums'
 
 const props = defineProps({
   results: { type: Array, default: () => [] },
+  /** 每个物料最早一行的 ID */
+  firstIds: { type: Set, default: () => new Set() },
   loading: Boolean,
   emptyText: String,
   canRelease: Boolean,
@@ -170,8 +182,9 @@ const editable = (r) => r.status === MrpResultStatus.NEW && props.canRelease
 function calcLines(r) {
   return [
     { key: 'gross', op: '', label: t('mes.mrp.gross'), value: r.grossQty },
-    { key: 'onHand', op: '−', label: t('mes.mrp.onHand'), value: r.onHandQty },
+    { key: 'onHand', op: '−', label: props.firstIds.has(r.id) ? t('mes.mrp.onHand') : t('mes.mrp.carried'), value: r.onHandQty },
     { key: 'scheduled', op: '−', label: t('mes.mrp.scheduled'), value: r.scheduledQty },
+    ...(Number(r.lateQty) > 0 ? [{ key: 'late', op: '−', label: t('mes.mrp.late'), value: r.lateQty }] : []),
     { key: 'allocated', op: '+', label: t('mes.mrp.allocated'), value: r.allocatedQty },
     { key: 'safety', op: '+', label: t('mes.mrp.safety'), value: r.safetyQty },
     { key: 'net', op: '=', label: t('mes.mrp.net'), value: r.netQty, result: true }
@@ -198,20 +211,20 @@ async function saveSupplier(record, supplierId) {
   emit('reload')
 }
 
-/** 下达生成的单据：自制件为工单，采购、委外件为采购订单；按单号查到 ID 后跳转到对应页面打开详情 */
+/** 下达生成的单据、需催交的在途：自制件为工单，采购、委外件为采购订单；按单号查到 ID 后跳转到对应页面打开详情 */
 function docTarget(r) {
   const make = r.supplyType === SupplyType.MAKE
   const perm = make ? 'mes:wo:list' : 'scm:purchase:list'
   return userStore.hasPerm(perm) ? { make, path: make ? '/mes/wo' : '/scm/purchase' } : null
 }
-async function openDoc(r) {
+async function openDoc(r, no) {
   const target = docTarget(r)
   const page = target.make
-    ? await pageWo({ current: 1, size: 10, woNo: r.releaseNo })
-    : await pageOrder('purchase', { current: 1, size: 10, orderNo: r.releaseNo })
-  const doc = page.records.find((d) => (target.make ? d.woNo : d.orderNo) === r.releaseNo)
+    ? await pageWo({ current: 1, size: 10, woNo: no })
+    : await pageOrder('purchase', { current: 1, size: 10, orderNo: no })
+  const doc = page.records.find((d) => (target.make ? d.woNo : d.orderNo) === no)
   if (!doc) {
-    message.warning(t('mes.mrp.docNotFound', { no: r.releaseNo }))
+    message.warning(t('mes.mrp.docNotFound', { no }))
     return
   }
   router.push({ path: target.path, query: { id: doc.id } })
@@ -266,6 +279,14 @@ async function openDoc(r) {
 }
 .overdue {
   color: #ff4d4f;
+}
+.late {
+  margin-top: 2px;
+  cursor: help;
+}
+.late-tip {
+  max-width: 280px;
+  margin-bottom: 6px;
 }
 .doc-no {
   font-size: 12px;

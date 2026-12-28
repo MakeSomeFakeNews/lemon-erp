@@ -5,6 +5,8 @@ import com.lemon.erp.framework.security.SecurityUtils;
 import com.lemon.erp.modules.scm.model.OrderSource;
 import com.lemon.erp.modules.mes.model.MrpResultStatus;
 import com.lemon.erp.modules.mes.service.MrpCalculator.Demand;
+import com.lemon.erp.modules.mes.service.MrpCalculator.Timed;
+import com.lemon.erp.modules.mes.model.MrpBucket;
 import com.lemon.erp.modules.mes.model.WorkOrderSource;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -70,12 +72,15 @@ import java.util.stream.Collectors;
  *   <li>建议日期 = 需求日期 - 提前期（物料设置的提前期优先，否则自制件取 BOM 生产提前期，采购 / 委外件取供货价格的提前期），
  *       下层的需求日期为上层的开工日期</li>
  * </ol>
- * 不做分时段（按周 / 天）的需求计划，同一物料的需求合并、取最早的需求日期。新运算后，之前未下达的建议作废（EXPIRED）。
+ * 可按天 / 按周分时段计算（{@link MrpBucket}，见 {@link MrpCalculator}），不分时段时同一物料的需求合并、取最早的需求日期。新运算后，之前未下达的建议作废（EXPIRED）。
  * 下达：自制件生成草稿工单；采购、委外件按供应商合并生成草稿采购订单
  */
 @Service
 @RequiredArgsConstructor
 public class MesMrpService {
+
+    /** 每条 INSERT 的最多行数：分时段后结果行数较多 */
+    private static final int INSERT_BATCH = 500;
 
     private final MesMrpRunMapper runMapper;
     private final MesMrpResultMapper resultMapper;
@@ -118,6 +123,7 @@ public class MesMrpService {
                 throw new BizException("mes.error.planNotConfirmedCannotTakePart", plan.getPlanNo());
             }
         }
+        MrpBucket bucket = req.bucket() == null ? MrpBucket.NONE : req.bucket();
         List<String> sources = new ArrayList<>();
         List<Demand> demands = collectDemands(req, plans, sources);
 
@@ -132,17 +138,21 @@ public class MesMrpService {
         Set<Long> buyIds = all.stream().filter(id -> types.get(id).purchased()).collect(Collectors.toSet());
         Map<Long, WmsMaterial> materials = materialService.mapByIds(all);
         Map<Long, BigDecimal> onHand = stockQueryService.onHand(all);
-        Map<Long, BigDecimal> scheduled = new HashMap<>(scmQueryService.openPurchaseQty(buyIds));
+        Map<Long, List<Timed>> scheduled = new HashMap<>();
+        scmQueryService.openPurchaseReceipts(buyIds).forEach(o -> scheduled.computeIfAbsent(o.materialId(), k -> new ArrayList<>())
+                .add(new Timed(o.date(), o.qty(), o.orderNo())));
         if (!makeIds.isEmpty()) {
-            scheduled.putAll(toQtyMap(workOrderMapper.selectOpenOutput(WorkOrderStatus.OPEN, makeIds)));
+            addTimed(scheduled, workOrderMapper.selectOpenOutputLines(WorkOrderStatus.OPEN, makeIds));
         }
-        Map<Long, BigDecimal> allocated = toQtyMap(woMaterialMapper.selectOpenAllocated(WorkOrderStatus.OPEN, all));
+        Map<Long, List<Timed>> allocated = new HashMap<>();
+        addTimed(allocated, woMaterialMapper.selectOpenAllocated(WorkOrderStatus.OPEN, all));
         Map<Long, ScmSupplierPrice> suppliers = scmQueryService.defaultSuppliers(buyIds);
 
         // 4. 毛需求、5. 按低层码逐层计算
         List<MesMrpResult> results = MrpCalculator.calculate(new MrpCalculator.Input(demands, structure.children(), structure.boms(),
-                structure.planAttrs(), levels, types, materials, onHand, scheduled, allocated, suppliers), scmQueryService::effectivePrice);
-        return saveRun(req, plans, sources, results);
+                structure.planAttrs(), levels, types, materials, onHand, scheduled, allocated, suppliers, bucket, LocalDate.now()),
+                scmQueryService::effectivePrice);
+        return saveRun(req, bucket, plans, sources, results);
     }
 
     /** 需求：生产计划 + 销售订单未计划部分 + 销售预测（扣减同月销售订单）；sources 中加入需求来源的名称 */
@@ -154,10 +164,7 @@ public class MesMrpService {
         }
         if (Boolean.TRUE.equals(req.includeSales())) {
             sources.add("销售订单"); // i18n-ignore
-            for (Map<String, Object> row : forecastMapper.selectUnplannedSales()) {
-                demands.add(new Demand(((Number) row.get("materialId")).longValue(), new BigDecimal(row.get("qty").toString()),
-                        toDate(row.get("dueDate"))));
-            }
+            addUnplannedSales(demands);
         }
         if (req.forecastMonths() != null && req.forecastMonths() > 0) {
             sources.add("销售预测 " + req.forecastMonths() + " 个月"); // i18n-ignore
@@ -182,6 +189,25 @@ public class MesMrpService {
             throw new BizException("mes.error.noDemandRunMrp");
         }
         return demands;
+    }
+
+    /** 销售订单各交货日期的未出库数量，已生成计划的数量从最早的交货日期开始扣除 */
+    private void addUnplannedSales(List<Demand> demands) {
+        Object group = null;
+        BigDecimal planned = BigDecimal.ZERO;
+        for (Map<String, Object> row : forecastMapper.selectUnplannedSales()) {
+            Object key = List.of(row.get("orderId"), row.get("materialId"));
+            if (!key.equals(group)) {
+                group = key;
+                planned = new BigDecimal(row.get("planned").toString());
+            }
+            BigDecimal qty = new BigDecimal(row.get("qty").toString());
+            BigDecimal used = planned.min(qty);
+            planned = planned.subtract(used);
+            if (qty.compareTo(used) > 0) {
+                demands.add(new Demand(((Number) row.get("materialId")).longValue(), qty.subtract(used), toDate(row.get("dueDate"))));
+            }
+        }
     }
 
     private record BomStructure(Map<Long, MesBom> boms, Map<Long, MesMaterialPlan> planAttrs, Map<Long, List<MesBomItem>> children) {
@@ -224,20 +250,23 @@ public class MesMrpService {
     }
 
     /** 新运算后，之前运算中未下达的建议作废（避免按过时的数据重复下单），保存本次运算和结果 */
-    private Long saveRun(MrpRunRequest req, List<MesPlan> plans, List<String> sources, List<MesMrpResult> results) {
+    private Long saveRun(MrpRunRequest req, MrpBucket bucket, List<MesPlan> plans, List<String> sources, List<MesMrpResult> results) {
         resultMapper.update(Wrappers.<MesMrpResult>lambdaUpdate().set(MesMrpResult::getStatus, MrpResultStatus.EXPIRED)
                 .eq(MesMrpResult::getStatus, MrpResultStatus.NEW));
         MesMrpRun run = new MesMrpRun();
         run.setRunNo(docNoService.next(MesDocNos.MRP_RUN));
         run.setPlanNos(plans.stream().map(MesPlan::getPlanNo).collect(Collectors.joining(",")));
         run.setSources(String.join("、", sources));
+        run.setBucket(bucket);
         run.setResultCount(results.size());
         run.setRemark(req.remark());
         run.setCreateBy(SecurityUtils.getUserId());
         runMapper.insert(run);
         if (!results.isEmpty()) {
             results.forEach(r -> r.setRunId(run.getId()));
-            resultMapper.insertBatch(results);
+            for (int i = 0; i < results.size(); i += INSERT_BATCH) {
+                resultMapper.insertBatch(results.subList(i, Math.min(i + INSERT_BATCH, results.size())));
+            }
         }
         return run.getId();
     }
@@ -343,11 +372,11 @@ public class MesMrpService {
         return v == null ? LocalDate.now() : LocalDate.parse(v.toString().substring(0, 10));
     }
 
-    private static Map<Long, BigDecimal> toQtyMap(List<Map<String, Object>> rows) {
-        Map<Long, BigDecimal> map = new HashMap<>();
+    private static void addTimed(Map<Long, List<Timed>> map, List<Map<String, Object>> rows) {
         for (Map<String, Object> row : rows) {
-            map.put(((Number) row.get("materialId")).longValue(), new BigDecimal(row.get("qty").toString()));
+            Object date = row.get("date");
+            map.computeIfAbsent(((Number) row.get("materialId")).longValue(), k -> new ArrayList<>())
+                    .add(new Timed(date == null ? null : toDate(date), new BigDecimal(row.get("qty").toString()), (String) row.get("docNo")));
         }
-        return map;
     }
 }

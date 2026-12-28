@@ -21,9 +21,10 @@ public interface MesForecastMapper extends BaseMapper<MesForecast> {
     List<Map<String, Object>> selectNetForecast(@Param("beginPeriod") int beginPeriod, @Param("endPeriod") int endPeriod);
 
     /**
-     * MRP：已审核未完成的销售订单中还没有生成生产计划的数量（未出库 - 已生成计划）
+     * MRP：已审核未完成的销售订单的未出库数量，按订单、物料、交货日期；planned 为该订单该物料已生成计划的数量，
+     * 只返回还有未计划数量的，按订单、物料、交货日期排序
      *
-     * @return [{materialId, dueDate, qty}]
+     * @return [{orderId, materialId, dueDate, qty, planned}]
      */
     List<Map<String, Object>> selectUnplannedSales();
 }

@@ -27,6 +27,14 @@ public interface MesWorkOrderMapper extends BaseMapper<MesWorkOrder> {
     List<Map<String, Object>> selectOpenOutput(@Param("statuses") Collection<WorkOrderStatus> statuses,
                                                @Param("materialIds") Collection<Long> materialIds);
 
+    /**
+     * 未结束工单的未完工数量和计划完工日期（MRP 分时段的在制）
+     *
+     * @return [{materialId, date, qty, docNo}]
+     */
+    List<Map<String, Object>> selectOpenOutputLines(@Param("statuses") Collection<WorkOrderStatus> statuses,
+                                                    @Param("materialIds") Collection<Long> materialIds);
+
     /** 可承诺量：在制工单的未完工产出（正数）、工单未领用料（负数）：[{date, type, docNo, qty}] */
     List<Map<String, Object>> selectAtpLines(@Param("materialId") Long materialId, @Param("warehouseId") Long warehouseId);
 

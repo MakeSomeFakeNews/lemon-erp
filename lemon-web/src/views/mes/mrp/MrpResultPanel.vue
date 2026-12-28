@@ -29,12 +29,14 @@
         <a-segmented v-model:value="status" :options="statusOptions" />
         <a-segmented v-model:value="supplyType" :options="typeOptions" />
         <a-input-search v-model:value="keyword" :placeholder="$t('mes.mrp.keywordPh')" allow-clear class="keyword" />
+        <a-checkbox v-if="lateCount" v-model:checked="lateOnly" @change="lateOnly && (status = ALL)">{{ $t('mes.mrp.lateOnly', { n: lateCount }) }}</a-checkbox>
         <span class="sub-text total">{{ $t('mes.mrp.total', { n: filtered.length }) }}</span>
       </div>
 
       <MrpResultTable
         v-model:selected="selected"
         :results="filtered"
+        :first-ids="firstIds"
         :loading="loading"
         :empty-text="results.length ? $t('mes.mrp.noMatch') : $t('mes.mrp.noDemand')"
         :can-release="canRelease"
@@ -97,6 +99,16 @@ const warehouseId = ref()
 const status = ref(MrpResultStatus.NEW)
 const supplyType = ref(ALL)
 const keyword = ref('')
+/** 只看在途晚于需求、需要催交的 */
+const lateOnly = ref(false)
+const isLate = (r) => Number(r.lateQty) > 0
+const lateCount = computed(() => results.value.filter(isLate).length)
+/** 每个物料最早的一行：期初为现有库存，之后各行为上段结余 */
+const firstIds = computed(() => {
+  const first = new Map()
+  results.value.forEach((r) => first.has(r.materialId) || first.set(r.materialId, r.id))
+  return new Set(first.values())
+})
 
 async function loadResults() {
   if (!runId.value) return
@@ -115,6 +127,7 @@ watch(runId, async () => {
   selected.value = []
   supplyType.value = ALL
   keyword.value = ''
+  lateOnly.value = false
   await loadResults()
   status.value = results.value.some((r) => r.status === MrpResultStatus.NEW) ? MrpResultStatus.NEW : ALL
 })
@@ -162,6 +175,7 @@ const filtered = computed(() => {
   return results.value.filter(
     (r) =>
       (status.value === ALL || r.status === status.value) &&
+      (!lateOnly.value || isLate(r)) &&
       (supplyType.value === ALL || r.supplyType === supplyType.value) &&
       (!kw || `${r.materialCode} ${r.materialName}`.toLowerCase().includes(kw))
   )

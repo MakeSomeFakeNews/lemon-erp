@@ -2,6 +2,7 @@ package com.lemon.erp.modules.scm.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.common.util.Decimals;
+import com.lemon.erp.modules.scm.dto.OpenReceipt;
 import com.lemon.erp.modules.scm.entity.ScmOrder;
 import com.lemon.erp.modules.scm.entity.ScmSupplierPrice;
 import com.lemon.erp.modules.scm.entity.ScmSupplierPriceTier;
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -42,6 +44,11 @@ public class ScmQueryService {
     /** 采购在途：未结束采购订单的未入库数量，按物料 */
     public Map<Long, BigDecimal> openPurchaseQty(Collection<Long> materialIds) {
         return openQty(OrderKind.PURCHASE, materialIds);
+    }
+
+    /** 采购在途明细：未结束采购订单的未入库数量和预计到货日期 */
+    public List<OpenReceipt> openPurchaseReceipts(Collection<Long> materialIds) {
+        return materialIds.isEmpty() ? List.of() : orderMapper.selectOpenReceipts(OrderStatus.OPEN, materialIds);
     }
 
     /** 销售待发：未结束销售订单的未出库数量，按物料 */

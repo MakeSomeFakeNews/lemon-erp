@@ -525,6 +525,17 @@ export default {
     handledBy: 'Handled By'
   },
   mrp: {
+    bucket: {
+      NONE: 'Merged',
+      DAY: 'Daily',
+      WEEK: 'Weekly'
+    },
+    carried: 'Carried Over',
+    late: 'Late Supply',
+    lateOnly: 'To expedite only ({n})',
+    lateTag: 'Expedite {n}',
+    lateTitle: 'Supply arrives after the need date',
+    lateTip: 'Needed on {need}, but fully available only by {date}. Ask the supplier to deliver earlier or finish the work order earlier; it is assumed to arrive in time, so no duplicate order is suggested.',
     tabResults: 'MRP Results',
     runsTip: 'Start MRP runs in "Production Plans": select confirmed plans, or include unplanned sales order demand and sales forecasts',
     runPh: 'Select an MRP run',
@@ -553,7 +564,7 @@ export default {
     allocated: 'Allocated',
     safety: 'Safety Stock',
     net: 'Net Req.',
-    netTip: 'Net requirement = gross requirement - (stock + in transit - allocated - safety stock), 0 if negative; hover over a value to see the calculation',
+    netTip: 'Net requirement = gross requirement - (stock + in transit - allocated - safety stock), 0 if negative; with time buckets the balance of each period carries over to the next; hover over a value to see the calculation',
     phantomNet: 'Phantom items are not stocked; the requirement is passed straight to the components',
     netNone: 'Available quantity covers the requirement; nothing to replenish',
     suggest: 'Suggested Qty',
@@ -661,6 +672,8 @@ export default {
     dueDateRequired: 'Please select the due date',
     confirmed: 'Confirmed',
     confirmedN: '{n} plans confirmed',
+    mrpBucket: 'Time Buckets',
+    mrpBucketExtra: 'Weekly / daily: net requirements and order dates are calculated per period and in-transit quantities count from their arrival date. Merged: one line per material with the earliest due date',
     mrpNothing: 'Select confirmed plans, or include sales orders or sales forecasts',
     mrpDone: 'MRP run completed',
     salesOption: '{no}　{partner}　Delivery {date}',
