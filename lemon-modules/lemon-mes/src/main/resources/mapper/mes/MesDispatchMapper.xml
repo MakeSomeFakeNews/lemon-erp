@@ -4,18 +4,19 @@
 
     <!-- 工单已结束时，未完成的派工显示为已取消 -->
     <sql id="viewSelect">
-        SELECT d.id, d.wo_id, d.op_id, d.user_id, d.dept_id, d.equipment_id, d.qty, d.good_qty, d.scrap_qty, d.hours, d.plan_date, d.remark,
+        SELECT d.id, d.wo_id, d.op_id, d.user_id, d.dept_id, d.equipment_id, d.qty, d.good_qty, d.scrap_qty, d.hours, d.plan_date, d.shift_id, d.remark,
                d.create_by, d.create_time, d.update_time,
                CASE WHEN d.status = 'PENDING' AND w.status NOT IN ('RELEASED', 'STARTED') THEN 'CLOSED' ELSE d.status END AS status,
                CASE WHEN d.status = 'PENDING' AND w.status IN ('RELEASED', 'STARTED') AND d.plan_date &lt; #{today} THEN 1 ELSE 0 END AS overdue,
                w.wo_no, w.qty AS wo_qty, m.code AS material_code, m.name AS material_name, m.spec, m.unit,
-               p.seq AS op_seq, p.name AS op_name, p.std_hours, p.piece_rate, p.work_center_id, c.name AS work_center_name,
+               p.seq AS op_seq, p.name AS op_name, p.std_hours, p.piece_rate, p.work_center_id, c.name AS work_center_name, c.shift_ids, sh.name AS shift_name,
                u.nickname AS user_name, dp.name AS dept_name, e.name AS equipment_name, cu.nickname AS create_by_name
         FROM mes_dispatch d
         JOIN mes_work_order w ON w.id = d.wo_id
         JOIN wms_material m ON m.id = w.material_id
         JOIN mes_wo_op p ON p.id = d.op_id
         LEFT JOIN mes_work_center c ON c.id = p.work_center_id
+        LEFT JOIN mes_shift sh ON sh.id = d.shift_id
         LEFT JOIN sys_user u ON u.id = d.user_id
         LEFT JOIN sys_dept dp ON dp.id = d.dept_id
         LEFT JOIN mes_equipment e ON e.id = d.equipment_id
@@ -39,6 +40,7 @@
             <if test="q.userId != null">AND d.user_id = #{q.userId}</if>
             <if test="q.deptId != null">AND d.dept_id = #{q.deptId}</if>
             <if test="q.workCenterId != null">AND p.work_center_id = #{q.workCenterId}</if>
+            <if test="q.shiftId != null">AND d.shift_id = #{q.shiftId}</if>
             <if test="q.planBegin != null">AND d.plan_date &gt;= #{q.planBegin}</if>
             <if test="q.planEnd != null">AND d.plan_date &lt;= #{q.planEnd}</if>
             <if test="kw != ''">AND <include refid="keywordFilter"/></if>
@@ -75,7 +77,7 @@
     <select id="selectCandidates" resultType="com.lemon.erp.modules.mes.dto.DispatchCandidate">
         <bind name="kw" value="keyword == null ? '' : keyword.trim()"/>
         SELECT w.id AS wo_id, p.id AS op_id, w.wo_no, m.code AS material_code, m.name AS material_name, m.spec, m.unit, p.seq AS op_seq,
-               p.name AS op_name, p.work_center_id, c.name AS work_center_name, p.outsource, w.qty AS wo_qty,
+               p.name AS op_name, p.work_center_id, c.name AS work_center_name, c.shift_ids, p.outsource, w.qty AS wo_qty,
                p.good_qty + p.scrap_qty AS done_qty, COALESCE(t.open_qty, 0) AS dispatched_qty,
                w.qty - COALESCE(s.scrap_qty, 0) - p.good_qty - p.scrap_qty - p.outsource_open_qty - COALESCE(t.open_qty, 0) AS available_qty,
                COALESCE(p.plan_start, w.plan_start) AS plan_start, COALESCE(p.plan_end, w.plan_end) AS plan_end

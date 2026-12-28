@@ -56,6 +56,11 @@
         <view v-if="op.firstArticlePending" class="m-sub report__warn">{{ t('wms.report.firstArticlePending') }}</view>
       </view>
       <l-card>
+        <l-field v-if="shifts.length" :label="t('wms.report.shift')">
+          <picker :range="shifts" range-key="name" :value="shiftIndex" @change="(e) => (form.shiftId = shifts[e.detail.value].id)">
+            <view class="l-input">{{ shifts[shiftIndex].name }}</view>
+          </picker>
+        </l-field>
         <l-field :label="t('wms.report.reportDate')" required>
           <picker mode="date" :value="form.reportDate" @change="(e) => (form.reportDate = e.detail.value)">
             <view class="l-input">{{ form.reportDate }}</view>
@@ -111,7 +116,7 @@ import { computed, reactive, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { useI18n } from '@/locales'
 import { WorkOrderStatus } from '@web/constants/enums'
-import { equipmentOptions, getWorkOrder, moldsOfWo, pageWorkOrder, reportWorkOrder } from '@/api/mes'
+import { currentShift, equipmentOptions, getWorkOrder, moldsOfWo, pageWorkOrder, reportWorkOrder } from '@/api/mes'
 import { useTitle } from '@/composables/useTitle'
 import SearchSheet from '../components/SearchSheet.vue'
 import { runAction } from '@/composables/useAction'
@@ -132,7 +137,10 @@ const wo = ref(null)
 const op = ref(null)
 const molds = ref([])
 const saving = ref(false)
-const form = reactive({ reportDate: today(), goodQty: '', scrapQty: '', hours: '', equipmentId: null, moldId: null, remark: '' })
+const form = reactive({ reportDate: today(), goodQty: '', scrapQty: '', hours: '', equipmentId: null, moldId: null, shiftId: null, remark: '' })
+/** 工作中心的班次，不分班次时为空 */
+const shifts = ref([])
+const shiftIndex = computed(() => Math.max(0, shifts.value.findIndex((s) => s.id === form.shiftId)))
 
 // ---------------------------------------------------------------- 设备：远程搜索，工序所在工作中心的设备排在前面
 const EQ_PAGE_SIZE = 20
@@ -224,6 +232,15 @@ async function openOp(o) {
     moldId: molds.value.length === 1 ? molds.value[0].id : null
   })
   equipment.value = null
+  // 默认班次和日期：夜班过了零点报工仍算前一天
+  shifts.value = []
+  form.shiftId = null
+  const shift = await currentShift({ workCenterId: o.workCenterId || undefined }).catch(() => null)
+  if (op.value !== o) return
+  if (shift?.shifts?.length) {
+    shifts.value = shift.shifts
+    Object.assign(form, { shiftId: shift.shiftId, reportDate: shift.date })
+  }
   // 默认设备：模具所在的设备，否则工作中心只有一台设备时选中它
   const eqs = o.workCenterId ? (await equipmentOptions({ workCenterId: o.workCenterId, size: 50 }).catch(() => [])) || [] : []
   if (op.value !== o) return
@@ -249,7 +266,7 @@ async function submit() {
       () =>
         reportWorkOrder(wo.value.id, {
           opId: op.value.id, reportDate: form.reportDate, goodQty, scrapQty, hours, remark: form.remark || null,
-          operatorId: null, equipmentId: form.equipmentId || null, moldId: form.moldId || null
+          operatorId: null, equipmentId: form.equipmentId || null, moldId: form.moldId || null, shiftId: form.shiftId
         }),
       { success: t('wms.report.done'), then: () => selectWo(wo.value.id) }
     )

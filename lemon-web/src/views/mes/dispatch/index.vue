@@ -22,7 +22,7 @@
               <a-progress :percent="pct(Number(record.goodQty) + Number(record.scrapQty), record.qty)" size="small" />
               <div class="sub-text">{{ $t('mes.dispatch.progressText', { good: formatQty(record.goodQty), scrap: formatQty(record.scrapQty), qty: formatQty(record.qty) }) }}</div>
             </template>
-            <template v-else-if="column.key === 'planDate'"><span :class="{ danger: record.overdue }">{{ record.planDate || '-' }}</span></template>
+            <template v-else-if="column.key === 'planDate'"><span :class="{ danger: record.overdue }">{{ record.planDate || '-' }}</span><div v-if="record.shiftName" class="sub-text">{{ record.shiftName }}</div></template>
             <template v-else-if="column.key === 'status'"><DictTag type="mes_dispatch_status" :value="record.status" /></template>
             <template v-else-if="column.key === 'action'"><TableActions :actions="rowActions(record)" /></template>
           </template>

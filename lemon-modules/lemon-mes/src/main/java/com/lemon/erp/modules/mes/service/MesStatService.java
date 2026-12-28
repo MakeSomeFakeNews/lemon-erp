@@ -32,6 +32,7 @@ import static com.lemon.erp.modules.mes.model.MesStatDimension.DEPT;
 import static com.lemon.erp.modules.mes.model.MesStatDimension.MATERIAL;
 import static com.lemon.erp.modules.mes.model.MesStatDimension.MONTH;
 import static com.lemon.erp.modules.mes.model.MesStatDimension.OPERATION;
+import static com.lemon.erp.modules.mes.model.MesStatDimension.SHIFT;
 import static com.lemon.erp.modules.mes.model.MesStatDimension.OPERATOR;
 import static com.lemon.erp.modules.mes.model.MesStatDimension.OPERATOR_DAY;
 import static com.lemon.erp.modules.mes.model.MesStatDimension.OPERATOR_OP;
@@ -45,7 +46,7 @@ import static com.lemon.erp.modules.mes.model.MesStatDimension.WO_MATERIAL;
  * <ul>
  *   <li>人员计件统计：报工按操作员（可再按工序、日期）汇总合格、报废、工时、计件工资（Σ 报工的计件工资 = 合格数 × 工序计件单价，
  *       与工资表的计件工资同一口径），可穿透到报工明细</li>
- *   <li>工序 / 工作中心产量统计：报工按工作中心、工序、产品、日、月汇总产量、报废、良品率、工时、标准工时和效率</li>
+ *   <li>工序 / 工作中心产量统计：报工按工作中心、班次、工序、产品、日、月汇总产量、报废、良品率、工时、标准工时和效率</li>
  *   <li>工单完成情况：计划完工日期在期间内的工单（不含草稿）的计划、完工、报废、完成率、良品率和交期（按期 / 延期完工、逾期未完工）</li>
  *   <li>产品产量汇总：完工入库、报废入库数量和完工入库成本（按产品、分类、车间、日、月）</li>
  *   <li>用料差异：期间内完工或关闭的工单，标准用量（完工数量 × 单位用量，含损耗）与净领料的差异</li>
@@ -61,7 +62,7 @@ public class MesStatService {
     static final int LIMIT = 2000;
 
     private static final Set<MesStatDimension> PIECE_DIMS = EnumSet.of(OPERATOR, OPERATOR_OP, OPERATOR_DAY);
-    private static final Set<MesStatDimension> OUTPUT_DIMS = EnumSet.of(WORK_CENTER, OPERATION, PRODUCT, DAY, MONTH);
+    private static final Set<MesStatDimension> OUTPUT_DIMS = EnumSet.of(WORK_CENTER, SHIFT, OPERATION, PRODUCT, DAY, MONTH);
     private static final Set<MesStatDimension> WO_DIMS = EnumSet.of(WORK_ORDER, PRODUCT, DEPT, MONTH);
     private static final Set<MesStatDimension> PRODUCT_DIMS = EnumSet.of(PRODUCT, CATEGORY, DEPT, DAY, MONTH);
     private static final Set<MesStatDimension> USAGE_DIMS = EnumSet.of(MATERIAL, WO_MATERIAL);
@@ -97,7 +98,7 @@ public class MesStatService {
         List<MesStatViews.ReportRow> list = statMapper.selectReportSummary(dim, q, LIMIT + 1);
         List<MesStatViews.ReportRow> rows = new ArrayList<>(list.subList(0, Math.min(list.size(), LIMIT)));
         rows.forEach(r -> {
-            r.setGroupKey(key(r.getOperatorId(), r.getWorkCenterId(), r.getOpName(), r.getProductId(), r.getDay(), r.getPeriod()));
+            r.setGroupKey(key(r.getOperatorId(), r.getWorkCenterId(), r.getOpName(), r.getProductId(), r.getDay(), r.getPeriod(), r.getShiftId()));
             fillReport(r);
         });
         MesStatViews.ReportRow total = statMapper.selectReportTotal(q);

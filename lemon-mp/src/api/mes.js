@@ -16,6 +16,8 @@ export const reportMyTask = (id, data) => post(`/mes/dispatch/mine/${id}/report`
 export const pageReport = (params) => get('/mes/wo/reports', params)
 /** 设备选项（登录即可访问）：未报废的设备按编码或名称分页搜索，params { keyword, workCenterId, ids, current, size }（每页最多 50） */
 export const equipmentOptions = (params) => get('/mes/equipment/options', params)
+/** 报工时工作中心的班次、默认班次和日期：{ workCenterId, shiftId } → { shifts, shiftId, date } */
+export const currentShift = (params) => get('/mes/shift/current', params)
 /** 领用到工单的模具 */
 export const moldsOfWo = (woId) => get(`/mes/mold/by-wo/${woId}`)
 

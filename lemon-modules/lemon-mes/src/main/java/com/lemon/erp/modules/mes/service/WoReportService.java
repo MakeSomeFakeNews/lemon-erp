@@ -52,6 +52,7 @@ public class WoReportService {
     private final MesWoOpMapper woOpMapper;
     private final MesReportMapper reportMapper;
     private final MesDispatchMapper dispatchMapper;
+    private final MesShiftService shiftService;
     private final MesEquipmentMapper equipmentMapper;
     private final MesInspectionMapper inspectionMapper;
     private final MesMoldService moldService;
@@ -67,16 +68,18 @@ public class WoReportService {
         MesWorkOrder wo = workOrderService.getExecutable(id);
         Long operator = req.operatorId() != null ? req.operatorId() : SecurityUtils.getUserId();
         // 操作员有这道工序的派工时计入派工
-        doReport(wo, req, dispatchMapper.selectMatch(req.opId(), operator).stream().findFirst().orElse(null));
+        Long dispatchId = dispatchMapper.selectMatch(req.opId(), operator).stream().findFirst().orElse(null);
+        doReport(wo, req, dispatchId == null ? null : dispatchMapper.selectById(dispatchId));
     }
 
     /** 从派工任务报工：调用方已校验任务归属，不要求有工单的数据权限 */
     @Transactional
     public void reportDispatch(MesDispatch dispatch, ReportRequest req) {
-        doReport(workOrderService.getExecutableUnscoped(dispatch.getWoId()), req, dispatch.getId());
+        doReport(workOrderService.getExecutableUnscoped(dispatch.getWoId()), req, dispatch);
     }
 
-    private void doReport(MesWorkOrder wo, ReportRequest req, Long dispatchId) {
+    private void doReport(MesWorkOrder wo, ReportRequest req, MesDispatch dispatch) {
+        Long dispatchId = dispatch == null ? null : dispatch.getId();
         Long id = wo.getId();
         periodGuard.checkStockOpen(req.reportDate(), "mes.label.productionReport");
         MesWoOp op = woOpMapper.selectById(req.opId());
@@ -123,6 +126,7 @@ public class WoReportService {
         report.setEquipmentId(req.equipmentId());
         report.setMoldId(req.moldId());
         report.setDispatchId(dispatchId);
+        report.setShiftId(shiftService.resolve(req.shiftId(), dispatch == null ? null : dispatch.getShiftId(), op.getWorkCenterId(), req.reportDate()));
         reportMapper.insert(report);
         if (req.moldId() != null) {
             int shots = moldService.use(req.moldId(), id, req.equipmentId(), report.getId(), req.reportDate(), req.goodQty().add(scrap));

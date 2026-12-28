@@ -106,6 +106,7 @@ public class MesDispatchService {
             d.setScrapQty(BigDecimal.ZERO);
             d.setHours(BigDecimal.ZERO);
             d.setPlanDate(line.planDate());
+            d.setShiftId(line.shiftId());
             d.setRemark(line.remark());
             d.setStatus(DispatchStatus.PENDING);
             d.setCreateBy(SecurityUtils.getUserId());
@@ -135,7 +136,7 @@ public class MesDispatchService {
         dispatchMapper.update(Wrappers.<MesDispatch>lambdaUpdate()
                 .set(MesDispatch::getUserId, req.userId()).set(MesDispatch::getDeptId, req.deptId())
                 .set(MesDispatch::getEquipmentId, req.equipmentId()).set(MesDispatch::getQty, req.qty())
-                .set(MesDispatch::getPlanDate, req.planDate()).set(MesDispatch::getRemark, req.remark())
+                .set(MesDispatch::getPlanDate, req.planDate()).set(MesDispatch::getShiftId, req.shiftId()).set(MesDispatch::getRemark, req.remark())
                 .eq(MesDispatch::getId, id));
         if (!Objects.equals(d.getUserId(), req.userId()) || !Objects.equals(d.getDeptId(), req.deptId())) {
             d.setUserId(req.userId());
@@ -186,7 +187,7 @@ public class MesDispatchService {
             throw new BizException("mes.error.dispatchEnded");
         }
         reportService.reportDispatch(d, new ReportRequest(d.getOpId(), req.reportDate(), req.goodQty(), req.scrapQty(), req.hours(), req.remark(),
-                SecurityUtils.getUserId(), req.equipmentId(), req.moldId()));
+                SecurityUtils.getUserId(), req.equipmentId(), req.moldId(), req.shiftId()));
     }
 
     // ---------------------------------------------------------------- 内部

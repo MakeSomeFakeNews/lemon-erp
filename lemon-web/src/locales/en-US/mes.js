@@ -1105,6 +1105,22 @@ export default {
       NUMBER: 'Enter value'
     }
   },
+  shift: {
+    title: 'Shifts',
+    shift: 'Shift',
+    tip: 'Tick shifts on a work center: its daily hours become the total of the shift hours, and dispatches and reports are recorded by shift. Work centers without shifts are unaffected. Not related to HR attendance shifts.',
+    empty: 'No shifts yet',
+    name: 'Shift',
+    namePh: 'e.g. Day shift',
+    start: 'Start',
+    end: 'End',
+    hours: 'Hours',
+    overnight: 'Ends next day',
+    add: 'Add shift',
+    required: 'Please enter shift name, times and hours',
+    centerExtra: 'When ticked, daily hours are the total of the shift hours; leave empty for no shifts',
+    reportExtra: 'For night shifts reported after midnight the date is still the day the shift started'
+  },
   opOutsource: {
     orders: 'Orders',
     atSupplier: 'At Processor',

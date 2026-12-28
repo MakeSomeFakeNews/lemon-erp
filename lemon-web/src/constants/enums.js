@@ -1130,6 +1130,7 @@ export const MesStatDimension = Object.freeze({
   OPERATOR_DAY: 'OPERATOR_DAY', // 人员 × 日期
   WORK_CENTER: 'WORK_CENTER', // 工作中心
   OPERATION: 'OPERATION', // 工序
+  SHIFT: 'SHIFT', // 班次
   PRODUCT: 'PRODUCT', // 产品
   CATEGORY: 'CATEGORY', // 产品分类
   DEPT: 'DEPT', // 车间

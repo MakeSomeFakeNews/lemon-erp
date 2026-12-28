@@ -1105,6 +1105,22 @@ export default {
       NUMBER: '填写数值'
     }
   },
+  shift: {
+    title: '班次设置',
+    shift: '班次',
+    tip: '在工作中心上勾选班次后，每日工时为各班次工时之和，派工、报工按班次记录；没有勾选的工作中心不分班次。与人事考勤的班次无关。',
+    empty: '还没有班次',
+    name: '班次名称',
+    namePh: '如：早班',
+    start: '开始时间',
+    end: '结束时间',
+    hours: '工时',
+    overnight: '次日结束',
+    add: '添加班次',
+    required: '请填写班次名称、起止时间和工时',
+    centerExtra: '勾选后每日工时自动为各班次工时之和，不勾选时不分班次',
+    reportExtra: '夜班过了零点报工，日期仍为班次开始的那天'
+  },
   opOutsource: {
     orders: '委外单',
     atSupplier: '加工商在制',

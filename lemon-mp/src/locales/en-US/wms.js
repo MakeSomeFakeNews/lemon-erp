@@ -315,6 +315,7 @@ export default {
     opHours: 'Hours {n}',
     changeOp: 'Change',
     reportDate: 'Report date',
+    shift: 'Shift',
     goodQty: 'Good qty',
     scrapQty: 'Scrap qty',
     hours: 'Actual hours',

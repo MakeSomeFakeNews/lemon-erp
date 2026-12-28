@@ -49,6 +49,7 @@ const revoke = useAction((r) => revokeReport(props.detail.id, r.id), {
 
 const columns = computed(() => [
   { title: t('common.field.date'), dataIndex: 'reportDate', width: 110 },
+  ...(props.reports.some((r) => r.shiftName) ? [{ title: t('mes.shift.shift'), dataIndex: 'shiftName', width: 80 }] : []),
   { title: t('mes.wo.op'), key: 'op', width: 140 },
   { title: t('mes.wo.good'), key: 'goodQty', width: 80, align: 'right' },
   { title: t('mes.wo.scrap'), key: 'scrapQty', width: 80, align: 'right' },

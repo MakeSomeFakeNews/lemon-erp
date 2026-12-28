@@ -45,6 +45,9 @@ public class MesReport extends BaseEntity {
     /** 使用的模具工装 */
     private Long moldId;
 
+    /** 班次，工作中心不分班次时为空 */
+    private Long shiftId;
+
     /** 对应的派工，没有派工时为空 */
     private Long dispatchId;
 
@@ -76,6 +79,9 @@ public class MesReport extends BaseEntity {
 
     @TableField(exist = false)
     private String workCenterName;
+
+    @TableField(exist = false)
+    private String shiftName;
 
     @TableField(exist = false)
     private String createByName;

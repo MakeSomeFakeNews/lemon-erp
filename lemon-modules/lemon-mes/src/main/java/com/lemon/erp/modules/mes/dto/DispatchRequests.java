@@ -33,10 +33,11 @@ public final class DispatchRequests {
             @NotNull(message = "{mes.valid.enterQuantity}") @DecimalMin(value = "0", inclusive = false, message = "{mes.valid.quantityMustGreater}")
             @Digits(integer = 14, fraction = 4, message = "{mes.valid.quantityAllowsMostDecimalPlaces}") BigDecimal qty,
             LocalDate planDate,
+            Long shiftId,
             @Size(max = 255, message = "{mes.valid.remarkCannotExceedCharacters}") String remark) {
     }
 
-    public record Query(DispatchStatus status, Long userId, Long deptId, Long workCenterId, String keyword, LocalDate planBegin, LocalDate planEnd) {
+    public record Query(DispatchStatus status, Long userId, Long deptId, Long workCenterId, Long shiftId, String keyword, LocalDate planBegin, LocalDate planEnd) {
     }
 
     /** 从派给自己的任务报工，操作员为本人 */
@@ -49,6 +50,7 @@ public final class DispatchRequests {
             @Digits(integer = 14, fraction = 4) BigDecimal hours,
             @Size(max = 255, message = "{mes.valid.remarkCannotExceedCharacters}") String remark,
             Long equipmentId,
-            Long moldId) {
+            Long moldId,
+            Long shiftId) {
     }
 }

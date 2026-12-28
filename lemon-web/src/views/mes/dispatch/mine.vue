@@ -17,7 +17,7 @@
           </template>
           <template v-else-if="column.key === 'remaining'"><b>{{ formatQty(record.remainingQty) }}</b> {{ record.unit }}</template>
           <template v-else-if="column.key === 'done'">{{ $t('mes.dispatch.progressText', { good: formatQty(record.goodQty), scrap: formatQty(record.scrapQty), qty: formatQty(record.qty) }) }}</template>
-          <template v-else-if="column.key === 'planDate'"><span :class="{ danger: record.overdue }">{{ record.planDate || '-' }}</span></template>
+          <template v-else-if="column.key === 'planDate'"><span :class="{ danger: record.overdue }">{{ record.planDate || '-' }}</span><div v-if="record.shiftName" class="sub-text">{{ record.shiftName }}</div></template>
           <template v-else-if="column.key === 'team'">
             <a-tag v-if="!record.userId" color="blue" :bordered="false">{{ record.deptName }}</a-tag>
             <span v-else>{{ $t('mes.dispatch.self') }}</span>

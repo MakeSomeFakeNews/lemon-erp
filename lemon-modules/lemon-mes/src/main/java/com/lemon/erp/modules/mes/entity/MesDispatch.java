@@ -42,6 +42,9 @@ public class MesDispatch extends BaseEntity {
 
     private LocalDate planDate;
 
+    /** 班次，不指定为空 */
+    private Long shiftId;
+
     private DispatchStatus status;
 
     private String remark;
@@ -73,6 +76,11 @@ public class MesDispatch extends BaseEntity {
     private Long workCenterId;
     @TableField(exist = false)
     private String workCenterName;
+    /** 工作中心的班次 ID，逗号分隔 */
+    @TableField(exist = false)
+    private String shiftIds;
+    @TableField(exist = false)
+    private String shiftName;
     @TableField(exist = false)
     private String userName;
     @TableField(exist = false)

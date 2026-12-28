@@ -40,6 +40,8 @@ public final class MesStatViews {
         private Long workCenterId;
         private String workCenterName;
         private String opName;
+        private Long shiftId;
+        private String shiftName;
         private Long productId;
         private String productCode;
         private String productName;
@@ -79,6 +81,7 @@ public final class MesStatViews {
         private String opName;
         private String workCenterName;
         private String operatorName;
+        private String shiftName;
         private BigDecimal goodQty;
         private BigDecimal scrapQty;
         private BigDecimal hours;

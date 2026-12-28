@@ -19,6 +19,8 @@ public class DispatchCandidate {
     private String opName;
     private Long workCenterId;
     private String workCenterName;
+    /** 工作中心的班次 ID，逗号分隔，不分班次为空 */
+    private String shiftIds;
     /** 1 委外工序 */
     private Integer outsource;
     private BigDecimal woQty;

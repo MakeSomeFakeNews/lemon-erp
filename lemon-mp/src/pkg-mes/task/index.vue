@@ -15,7 +15,7 @@
       <view v-if="tab === 'pending'" class="l-item__desc task__remain">{{ t('mes.task.remaining', { n: qty(d.remainingQty), unit: d.unit || '' }) }}</view>
       <view class="l-item__desc">{{ d.woNo }} · {{ d.materialCode }} {{ d.materialName }}{{ d.spec ? ` ${d.spec}` : '' }}</view>
       <view class="l-item__desc">{{ t('mes.task.progress', { good: qty(d.goodQty), scrap: qty(d.scrapQty), qty: qty(d.qty) }) }}</view>
-      <view class="l-item__desc">{{ [d.planDate && t('mes.task.planDate', { d: d.planDate }), d.workCenterName, d.equipmentName, d.remark].filter(Boolean).join(' · ') }}</view>
+      <view class="l-item__desc">{{ [d.planDate && t('mes.task.planDate', { d: d.planDate }), d.shiftName, d.workCenterName, d.equipmentName, d.remark].filter(Boolean).join(' · ') }}</view>
     </view>
     <l-empty v-if="paged.loaded && !paged.list.length" />
     <l-load-more v-else-if="paged.list.length" :status="paged.status" />

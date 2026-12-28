@@ -64,6 +64,7 @@ const columns = [
   { title: f('op'), key: 'op', width: 130, ellipsis: true },
   { title: f('workCenter'), dataIndex: 'workCenterName', width: 120, ellipsis: true },
   { title: f('operator'), dataIndex: 'operatorName', width: 100, ellipsis: true },
+  { title: f('shift'), dataIndex: 'shiftName', width: 80 },
   { title: f('goodQty'), key: 'goodQty', width: 100, align: 'right', qty: true },
   { title: f('scrapQty'), key: 'scrapQty', width: 90, align: 'right', qty: true },
   { title: f('hours'), key: 'hours', width: 90, align: 'right', qty: true },
@@ -117,12 +118,12 @@ async function exportRows() {
     }
     const list = all.slice(0, EXPORT_LIMIT)
     const headers = [
-      f('reportDate'), f('woNo'), t('common.field.code'), f('product'), f('opSeq'), f('op'), f('workCenter'), f('operator'),
+      f('reportDate'), f('woNo'), t('common.field.code'), f('product'), f('opSeq'), f('op'), f('workCenter'), f('operator'), f('shift'),
       f('goodQty'), f('scrapQty'), f('hours'), f('pieceRate'), f('pieceWage'), f('equipment'), f('remark')
     ].map((title) => ({ title }))
     const num = (v) => (v === null || v === undefined ? '' : Number(v))
     const data = list.map((r) => [
-      r.reportDate, r.woNo, r.productCode, r.productName, r.opSeq, r.opName, r.workCenterName, r.operatorName,
+      r.reportDate, r.woNo, r.productCode, r.productName, r.opSeq, r.opName, r.workCenterName, r.operatorName, r.shiftName,
       num(r.goodQty), num(r.scrapQty), num(r.hours), num(r.pieceRate), num(r.pieceWage), r.equipmentName, r.remark
     ])
     await writeExcel(t('mesStat.detail.fileName') + (label.value ? `_${label.value}` : ''), headers, data)
