@@ -110,7 +110,8 @@ public class PmCostService {
     /** 只能删除手工录入的费用；领料成本需要在仓库做退料 */
     @Transactional
     public void delete(List<Long> ids) {
-        for (PmCost c : costMapper.selectByIds(ids)) {
+        List<PmCost> costs = costMapper.selectByIds(ids);
+        for (PmCost c : costs) {
             if (c.getSource() != CostSource.MANUAL) {
                 throw new BizException("pm.error.costGeneratedMaterialIssueCannotDeleted", c.getSourceNo());
             }
@@ -119,7 +120,10 @@ public class PmCostService {
             }
             PmCloseService.checkNotPosted(c.getVoucherId(), "pm.label.expense");
         }
-        costMapper.deleteByIds(ids);
+        if (!costs.isEmpty() && costMapper.delete(Wrappers.<PmCost>lambdaQuery()
+                .in(PmCost::getId, costs.stream().map(PmCost::getId).toList()).isNull(PmCost::getVoucherId)) != costs.size()) {
+            throw new BizException("pm.error.closeDetailsChanged");
+        }
     }
 
     /** 各成本类型的预算与实际 */
@@ -212,7 +216,8 @@ public class PmCostService {
         WmsStockDoc doc = stockDocService.createConfirmed(StockBizType.OUT, new StockDocRequest(StockOutType.PROJECT.name(), req.warehouseId(), null,
                 req.bizDate(), remark, req.items()), p.getCode());
         Map<Long, BigDecimal> unitCosts = new HashMap<>();
-        for (Map<String, Object> r : costMapper.selectUnitCosts(req.items().stream().map(StockDocItemRequest::materialId).toList())) {
+        for (Map<String, Object> r : costMapper.selectUnitCosts(req.items().stream().map(StockDocItemRequest::materialId).toList(),
+                req.bizDate(), req.bizDate().getYear() * 100 + req.bizDate().getMonthValue())) {
             unitCosts.put(((Number) r.get("materialId")).longValue(), new BigDecimal(r.get("unitCost").toString()));
         }
         BigDecimal amount = BigDecimal.ZERO;

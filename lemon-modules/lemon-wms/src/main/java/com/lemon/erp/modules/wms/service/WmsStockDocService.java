@@ -29,6 +29,7 @@ import com.lemon.erp.modules.wms.mapper.WmsStockDocItemMapper;
 import com.lemon.erp.modules.wms.mapper.WmsStockDocMapper;
 import com.lemon.erp.modules.wms.model.DocStatus;
 import com.lemon.erp.modules.wms.model.LineWarehouses;
+import com.lemon.erp.modules.wms.model.HoldLine;
 import com.lemon.erp.modules.wms.model.StockBizType;
 import com.lemon.erp.modules.wms.model.StockChange;
 import com.lemon.erp.modules.wms.model.StockInType;
@@ -68,6 +69,7 @@ public class WmsStockDocService {
     private final WmsStockDocItemMapper itemMapper;
     private final DocNoService docNoService;
     private final StockService stockService;
+    private final StockHoldService holdService;
     private final BizPeriodGuard periodGuard;
     private final ApprovalSupport approvalSupport;
     private final StockDocValidator validator;
@@ -152,8 +154,33 @@ public class WmsStockDocService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public WmsStockDoc createConfirmed(StockBizType kind, StockDocRequest req, String sourceNo) {
+        return createConfirmed(kind, req, sourceNo, null);
+    }
+
+    /**
+     * 不合格品报废：生成报废出库单草稿，并记录处理单号，确认时只解除该处理单的待报废冻结
+     *
+     * @param holdSourceNo 不合格品处理单号
+     */
+    @Transactional
+    public Long createScrap(StockDocRequest req, String holdSourceNo) {
+        Long id = create(StockBizType.OUT, req);
+        docMapper.update(Wrappers.<WmsStockDoc>lambdaUpdate().set(WmsStockDoc::getHoldSourceNo, holdSourceNo).eq(WmsStockDoc::getId, id));
+        return id;
+    }
+
+    /** 来源单据有库存预留时，核销和库存扣减共用一个事务 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public WmsStockDoc createConfirmed(StockBizType kind, StockDocRequest req, String sourceNo, Runnable consumeReservations) {
+        return createConfirmed(kind, req, sourceNo, consumeReservations, null);
+    }
+
+    /** 来源明细已按分结算的成本金额，顺序与明细一致。仅内部即时过账使用，手工单据不能指定。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public WmsStockDoc createConfirmed(StockBizType kind, StockDocRequest req, String sourceNo, Runnable consumeReservations,
+                                       List<BigDecimal> costAmounts) {
         WmsStockDoc doc = insert(kind, req, sourceNo);
-        doConfirm(kind, doc);
+        doConfirm(kind, doc, DocStatus.DRAFT, consumeReservations, costAmounts);
         return doc;
     }
 
@@ -290,6 +317,10 @@ public class WmsStockDocService {
     }
 
     private void doConfirm(StockBizType kind, WmsStockDoc doc, DocStatus from) {
+        doConfirm(kind, doc, from, null, null);
+    }
+
+    private void doConfirm(StockBizType kind, WmsStockDoc doc, DocStatus from, Runnable consumeReservations, List<BigDecimal> costAmounts) {
         // 调拨不影响存货成本，只受结账限制（调拨费用计入当期费用，同样受结账限制）
         if (kind == StockBizType.TRANSFER) {
             periodGuard.checkOpen(doc.getBizDate(), kind.getLabelKey());
@@ -311,8 +342,28 @@ public class WmsStockDocService {
             validator.checkNotExpired(items, doc.getBizDate());
         }
         List<StockChange> changes = StockDocRules.toChanges(kind, doc, items);
+        if (costAmounts != null) {
+            if (kind == TRANSFER || changes.size() != costAmounts.size()) {
+                throw new IllegalArgumentException("Inconsistent source cost amounts");
+            }
+            for (int i = 0; i < changes.size(); i++) {
+                BigDecimal value = costAmounts.get(i);
+                if (value != null) {
+                    if (value.signum() < 0) {
+                        throw new IllegalArgumentException("Negative source cost amount");
+                    }
+                    changes.set(i, changes.get(i).withCostAmount(value));
+                }
+            }
+        }
+        // 调拨损耗等业务单据生成的报废（有来源单号）用的是刚退回的货物，与来料的待报废冻结无关
+        if (doc.docType() == StockOutType.SCRAP && doc.getSourceNo() == null) {
+            holdService.releaseForScrap(id, doc.getDocNo(), doc.getHoldSourceNo(), changes.stream().filter(c -> !c.increase()).map(c -> new HoldLine(c.warehouseId(), c.locationId(),
+                    c.materialId(), c.batchNo(), c.qty().negate(), c.serialNos())).toList());
+        }
         // 在途调拨：确认时只调出
-        stockService.apply(kind, id, doc.getDocNo(), transit ? changes.stream().filter(c -> !c.increase()).toList() : changes);
+        stockService.apply(kind, id, doc.getDocNo(), transit ? changes.stream().filter(c -> !c.increase()).toList() : changes,
+                null, consumeReservations);
         if (kind == TRANSFER) {
             // 调出成本价、调拨价和金额（在途调拨收货时调入流水的业务单价取这里的调拨价）；调拨费用生成费用支出单 / 承运商应付
             transferTerms.settle(doc, items);

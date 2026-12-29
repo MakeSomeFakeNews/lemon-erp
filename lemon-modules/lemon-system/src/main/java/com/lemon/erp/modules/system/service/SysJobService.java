@@ -25,18 +25,25 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.scheduling.support.CronExpression;
 import org.springframework.scheduling.support.CronTrigger;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -52,12 +59,23 @@ import java.util.stream.Collectors;
 public class SysJobService {
 
     private static final int MESSAGE_MAX = 500;
+    private static final Duration REFRESH_INTERVAL = Duration.ofSeconds(30);
+
+    /** 保留不可变的注册信息，执行结果的更新不触发重新调度 */
+    private record Definition(Long id, String key, String cron, String params, LocalDateTime updated) {
+        static Definition of(SysJob job) {
+            return new Definition(job.getId(), job.getJobKey(), job.getCron(), job.getParams(), job.getUpdateTime());
+        }
+    }
+
+    private record Schedule(Definition definition, ScheduledFuture<?> future) {
+    }
 
     private final SysJobMapper jobMapper;
     private final SysJobLogMapper logMapper;
     private final ObjectProvider<JobHandler> handlerProvider;
     private final SysTenantLookup tenantLookup;
-    private final Map<String, ScheduledFuture<?>> futures = new ConcurrentHashMap<>();
+    private final Map<String, Schedule> futures = new ConcurrentHashMap<>();
     private final Set<String> running = ConcurrentHashMap.newKeySet();
     private ThreadPoolTaskScheduler scheduler;
 
@@ -77,7 +95,14 @@ public class SysJobService {
                 job.setCron(h.defaultCron());
                 job.setParams(h.defaultParams());
                 job.setStatus(EnableStatus.of(h.defaultEnabled()));
-                jobMapper.insert(job);
+                try {
+                    jobMapper.insert(job);
+                } catch (DuplicateKeyException e) {
+                    // 两个实例首次启动时可能同时注册由同一个处理器声明的任务
+                    if (!jobMapper.exists(Wrappers.<SysJob>lambdaQuery().eq(SysJob::getJobKey, h.key()))) {
+                        throw e;
+                    }
+                }
             }
         }
         if (!enabled) {
@@ -88,13 +113,16 @@ public class SysJobService {
         scheduler.setPoolSize(2);
         scheduler.setThreadNamePrefix("lemon-job-");
         scheduler.initialize();
-        jobMapper.selectList(null).forEach(this::schedule);
+        refreshSchedules();
+        scheduler.scheduleWithFixedDelay(this::refreshSchedules, Instant.now().plus(REFRESH_INTERVAL), REFRESH_INTERVAL);
     }
 
     @PreDestroy
-    public void shutdown() {
+    public synchronized void shutdown() {
         if (scheduler != null) {
             scheduler.shutdown();
+            scheduler = null;
+            futures.clear();
         }
     }
 
@@ -107,11 +135,10 @@ public class SysJobService {
                 .toList();
     }
 
-    public void update(Long id, JobRequest req) {
+    @Transactional
+    public synchronized void update(Long id, JobRequest req) {
         get(id);
-        if (!CronExpression.isValidExpression(req.cron().trim())) {
-            throw new BizException("system.error.invalidCronExpressionFormatSecondMinute");
-        }
+        validateCron(req.cron().trim());
         jobMapper.update(Wrappers.<SysJob>lambdaUpdate()
                 .set(SysJob::getCron, req.cron().trim())
                 .set(SysJob::getParams, req.params())
@@ -124,7 +151,7 @@ public class SysJobService {
 
     /** 立即执行一次（在当前请求线程中），返回执行结果 */
     public SysJobLog runNow(Long id) {
-        return execute(get(id), JobTrigger.MANUAL, SecurityUtils.getUserIdOrNull());
+        return execute(get(id), JobTrigger.MANUAL, SecurityUtils.getUserIdOrNull(), null);
     }
 
     public PageResult<SysJobLog> logs(long current, long size, String jobKey) {
@@ -148,25 +175,91 @@ public class SysJobService {
         return job;
     }
 
-    private void schedule(SysJob job) {
-        ScheduledFuture<?> old = futures.remove(job.getJobKey());
-        if (old != null) {
-            old.cancel(false);
+    private static void validateCron(String cron) {
+        if (!CronExpression.isValidExpression(cron)) {
+            throw new BizException("system.error.invalidCronExpressionFormatSecondMinute");
         }
-        if (scheduler == null || job.getStatus() != EnableStatus.ENABLED || !handlers().containsKey(job.getJobKey())
-                || !CronExpression.isValidExpression(job.getCron())) {
-            return;
+        if (CronExpression.parse(cron).next(ZonedDateTime.now()) == null) {
+            throw new BizException("system.error.cronNoNextExecution");
         }
-        String key = job.getJobKey();
-        futures.put(key, scheduler.schedule(() -> {
-            SysJob latest = jobMapper.selectOne(Wrappers.<SysJob>lambdaQuery().eq(SysJob::getJobKey, key));
-            if (latest != null) {
-                execute(latest, JobTrigger.SCHEDULE, null);
-            }
-        }, new CronTrigger(job.getCron())));
     }
 
-    private SysJobLog execute(SysJob job, JobTrigger trigger, Long userId) {
+    /** 其他实例新增、修改、启停或删除任务后，同步本实例定时器。异常配置仅影响对应任务 */
+    private synchronized void refreshSchedules() {
+        if (scheduler == null) {
+            return;
+        }
+        List<SysJob> jobs = jobMapper.selectList(null);
+        Set<String> keys = jobs.stream().map(SysJob::getJobKey).collect(Collectors.toSet());
+        futures.keySet().stream().filter(k -> !keys.contains(k)).toList().forEach(this::cancel);
+        for (SysJob job : jobs) {
+            try {
+                schedule(job);
+            } catch (RuntimeException e) {
+                cancel(job.getJobKey());
+                log.warn("定时任务 {} 无法调度，请检查配置：{}", job.getJobKey(), e.getMessage());
+            }
+        }
+    }
+
+    private void cancel(String key) {
+        Schedule old = futures.remove(key);
+        if (old != null) {
+            old.future().cancel(false);
+        }
+    }
+
+    private void schedule(SysJob job) {
+        String key = job.getJobKey();
+        if (scheduler == null || job.getStatus() != EnableStatus.ENABLED || !handlers().containsKey(key)) {
+            cancel(key);
+            return;
+        }
+        Definition definition = Definition.of(job);
+        Schedule old = futures.get(key);
+        if (old != null && old.definition().equals(definition) && !old.future().isDone()) {
+            return;
+        }
+        validateCron(definition.cron());
+        CronTrigger trigger = new CronTrigger(definition.cron());
+        // 使用计划触发时刻认领，线程延迟到下一秒也仍是同一次触发。
+        AtomicReference<Instant> due = new AtomicReference<>();
+        ScheduledFuture<?> future = scheduler.schedule(() -> fire(definition, due.get()), context -> {
+            Instant next = trigger.nextExecution(context);
+            due.set(next);
+            return next;
+        });
+        if (future == null) {
+            throw new BizException("system.error.cronNoNextExecution");
+        }
+        futures.put(key, new Schedule(definition, future));
+        if (old != null) {
+            old.future().cancel(false);
+        }
+    }
+
+    private void fire(Definition definition, Instant due) {
+        SysJob latest = jobMapper.selectOne(Wrappers.<SysJob>lambdaQuery().eq(SysJob::getJobKey, definition.key()));
+        if (latest == null || latest.getStatus() != EnableStatus.ENABLED || !definition.equals(Definition.of(latest))) {
+            return;
+        }
+        execute(latest, JobTrigger.SCHEDULE, null, LocalDateTime.ofInstant(due, ZoneId.systemDefault()));
+    }
+
+    /** 认领时再次核对启用状态和配置，只有一个实例能把最近执行时间推进到本次触发时刻 */
+    private boolean claim(SysJob job, LocalDateTime due, LocalDateTime start) {
+        return jobMapper.update(Wrappers.<SysJob>lambdaUpdate()
+                .set(SysJob::getLastRunTime, start)
+                .set(SysJob::getLastStatus, null)
+                .set(SysJob::getLastMessage, null)
+                .eq(SysJob::getId, job.getId()).eq(SysJob::getStatus, EnableStatus.ENABLED)
+                .eq(SysJob::getCron, job.getCron())
+                .eq(job.getParams() != null, SysJob::getParams, job.getParams()).isNull(job.getParams() == null, SysJob::getParams)
+                .eq(job.getUpdateTime() != null, SysJob::getUpdateTime, job.getUpdateTime()).isNull(job.getUpdateTime() == null, SysJob::getUpdateTime)
+                .and(w -> w.isNull(SysJob::getLastRunTime).or().lt(SysJob::getLastRunTime, due))) == 1;
+    }
+
+    private SysJobLog execute(SysJob job, JobTrigger trigger, Long userId, LocalDateTime due) {
         JobHandler handler = handlers().get(job.getJobKey());
         if (handler == null) {
             throw new BizException("system.error.jobNoLongerExists", job.getName());
@@ -174,10 +267,22 @@ public class SysJobService {
         if (!running.add(job.getJobKey())) {
             throw new BizException("system.error.jobRunning", Messages.get(handler.name()));
         }
+        try {
+            LocalDateTime start = LocalDateTime.now().withNano(0);
+            if (trigger == JobTrigger.SCHEDULE && !claim(job, due, start)) {
+                return null;
+            }
+            return run(job, handler, trigger, userId, start);
+        } finally {
+            running.remove(job.getJobKey());
+        }
+    }
+
+    private SysJobLog run(SysJob job, JobHandler handler, JobTrigger trigger, Long userId, LocalDateTime startTime) {
         SysJobLog entry = new SysJobLog();
         entry.setJobKey(job.getJobKey());
         entry.setTriggerType(trigger);
-        entry.setStartTime(LocalDateTime.now());
+        entry.setStartTime(startTime);
         entry.setCreateBy(userId);
         long start = System.currentTimeMillis();
         try {
@@ -188,8 +293,6 @@ public class SysJobService {
             log.warn("定时任务 {} 执行失败", job.getJobKey(), e);
             entry.setStatus(JobRunStatus.FAILED);
             entry.setMessage(truncate(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
-        } finally {
-            running.remove(job.getJobKey());
         }
         entry.setCostMs(System.currentTimeMillis() - start);
         logMapper.insert(entry);
@@ -197,7 +300,8 @@ public class SysJobService {
                 .set(SysJob::getLastRunTime, entry.getStartTime())
                 .set(SysJob::getLastStatus, entry.getStatus())
                 .set(SysJob::getLastMessage, entry.getMessage())
-                .eq(SysJob::getId, job.getId()));
+                .eq(SysJob::getId, job.getId())
+                .and(w -> w.isNull(SysJob::getLastRunTime).or().le(SysJob::getLastRunTime, startTime)));
         return entry;
     }
 

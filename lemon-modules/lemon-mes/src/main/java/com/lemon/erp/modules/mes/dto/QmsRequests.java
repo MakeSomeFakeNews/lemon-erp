@@ -11,11 +11,13 @@ import com.lemon.erp.modules.mes.model.SamplingMode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -37,29 +39,48 @@ public final class QmsRequests {
      * @param aql        AQL（AQL 抽样）
      */
     public record Plan(
+            Long editRevision,
+            Long revision,
             @NotBlank(message = "{mes.valid.enterSchemeName}") @Size(max = 64, message = "{mes.valid.schemeNameCannotExceedCharacters}") String name,
             @NotNull(message = "{mes.valid.selectInspectionType}") QcType inspType,
             Long materialId,
             @Size(max = 32) String materialCategory,
             @NotNull(message = "{mes.valid.selectSamplingMode}") SamplingMode samplingMode,
-            @DecimalMin(value = "0", inclusive = false, message = "{mes.valid.sampleQuantityMustGreater2}") BigDecimal fixedQty,
-            @Min(value = 0, message = "{mes.valid.acceptanceNumberCannotLess}") Integer acceptQty,
+            @DecimalMin(value = "0", inclusive = false, message = "{mes.valid.sampleQuantityMustGreater2}")
+            @Digits(integer = 14, fraction = 4, message = "{mes.valid.fixedSamplePrecision}") BigDecimal fixedQty,
+            @Min(value = 0, message = "{mes.valid.acceptanceNumberCannotLess}")
+            @Max(value = Integer.MAX_VALUE - 1, message = "{mes.valid.invalidAcceptanceNumber}")
+            @JsonDeserialize(using = InspectionCountDeserializer.class) Integer acceptQty,
             BigDecimal aql,
             InspectionLevel inspectionLevel,
             EnableStatus status,
             @Size(max = 255) String remark,
             @NotEmpty(message = "{mes.valid.addInspectionItems}") @Size(max = 100, message = "{mes.valid.inspectionItemsCannotExceed}") List<@Valid @NotNull PlanItem> items) {
+
+        public Plan {
+            // 1.0E-4 和 0.0001 数值等价，列精度应按实际小数位判断，不保留表示法产生的尾零。
+            if (fixedQty != null) {
+                fixedQty = fixedQty.stripTrailingZeros();
+            }
+        }
     }
 
     public record PlanItem(
             @NotBlank(message = "{mes.valid.enterInspectionItem}") @Size(max = 64, message = "{mes.valid.inspectionItemCannotExceedCharacters}") String name,
             @NotNull(message = "{mes.valid.selectJudgmentMethod}") ItemMethod method,
             @Size(max = 255) String standard,
-            BigDecimal target,
-            BigDecimal lowerLimit,
-            BigDecimal upperLimit,
+            @Digits(integer = 12, fraction = 6, message = "{mes.valid.limitPrecision}") BigDecimal target,
+            @Digits(integer = 12, fraction = 6, message = "{mes.valid.limitPrecision}") BigDecimal lowerLimit,
+            @Digits(integer = 12, fraction = 6, message = "{mes.valid.limitPrecision}") BigDecimal upperLimit,
             @Size(max = 16) String unit,
             Boolean critical) {
+
+        public PlanItem {
+            // 只去掉多余的尾零，超出列精度的有效数字由 @Digits 拒绝，不能静默舍入判定界限
+            target = target == null ? null : target.stripTrailingZeros();
+            lowerLimit = lowerLimit == null ? null : lowerLimit.stripTrailingZeros();
+            upperLimit = upperLimit == null ? null : upperLimit.stripTrailingZeros();
+        }
     }
 
     /**

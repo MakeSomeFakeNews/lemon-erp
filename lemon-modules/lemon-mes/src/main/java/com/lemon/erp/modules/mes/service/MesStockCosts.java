@@ -67,6 +67,7 @@ public class MesStockCosts {
     private final MesWoMaterialMapper woMaterialMapper;
     private final MesWoOpMapper woOpMapper;
     private final StockCostService costService;
+    private final WoBackflushService backflushService;
     private final ObjectProvider<StandardCostProvider> standardCosts;
 
     /**
@@ -199,14 +200,21 @@ public class MesStockCosts {
         reduceStock(wo, cuts);
     }
 
-    /** 关闭工单前预览：尚未转入产品的成本 */
+    /** 预览包含尚未生成领料单的倒冲成本，实际关闭时只取已过账的库存流水。 */
     public CloseCost closeCost(MesWorkOrder wo) {
+        return closeCost(wo, true);
+    }
+
+    private CloseCost closeCost(MesWorkOrder wo, boolean preview) {
         Absorbed absorbed = absorbed(wo.getId());
         BigDecimal finished = wo.getFinishedQty();
         if (absorbed.standard()) {
             return new CloseCost(true, finished, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
         }
         BigDecimal net = issued(wo).values().stream().map(WoFinishCost.Issued::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (preview) {
+            net = net.add(costService.estimateIssue(backflushService.previewClose(wo)));
+        }
         // 已转入的超过净领料（如先按当前均价完工入库）时不冲减
         BigDecimal material = money(net.subtract(absorbed.material()).max(BigDecimal.ZERO));
         BigDecimal conversion = WoConversionCost.incurred(ops(wo.getId()), finished).total().subtract(absorbed.conversion().total())
@@ -224,7 +232,7 @@ public class MesStockCosts {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public BigDecimal[] applyClose(MesWorkOrder wo) {
-        CloseCost c = closeCost(wo);
+        CloseCost c = closeCost(wo, false);
         if (c.standard()) {
             return new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO};
         }

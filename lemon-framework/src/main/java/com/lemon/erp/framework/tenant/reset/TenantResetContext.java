@@ -17,12 +17,18 @@ public class TenantResetContext {
 
     private static final Pattern TABLE_NAME = Pattern.compile("[a-z][a-z0-9_]{0,63}");
 
+    private final Runnable beforeBatch;
     private final TenantResetScope scope;
     private final Long tenantId;
     private final Set<String> masterRecordTypes;
     private final Map<String, Long> deleted = new LinkedHashMap<>();
 
     public TenantResetContext(TenantResetScope scope, Long tenantId, Set<String> masterRecordTypes) {
+        this(scope, tenantId, masterRecordTypes, () -> {});
+    }
+
+    public TenantResetContext(TenantResetScope scope, Long tenantId, Set<String> masterRecordTypes, Runnable beforeBatch) {
+        this.beforeBatch = beforeBatch;
         this.scope = scope;
         this.tenantId = tenantId;
         this.masterRecordTypes = Set.copyOf(masterRecordTypes);
@@ -66,6 +72,7 @@ public class TenantResetContext {
         }
         int n;
         do {
+            beforeBatch.run();
             n = mapper.deleteTenantRows(table, tenantId, BATCH);
             count(table, n);
         } while (n >= BATCH);

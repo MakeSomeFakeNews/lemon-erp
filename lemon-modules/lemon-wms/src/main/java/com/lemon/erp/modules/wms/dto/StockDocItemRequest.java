@@ -42,6 +42,17 @@ public record StockDocItemRequest(
         @DecimalMin(value = "0", message = "{wms.valid.transferPriceCannotNegative}")
         @Digits(integer = 12, fraction = 6, message = "{wms.valid.transferPriceAllowsMostDecimalPlaces}") BigDecimal transferPrice) {
 
+    // JSON 科学计数法可把 0.000001 写成 1.0E-6。仅去掉多余的尾零，仍由 @Digits 拒绝超出列精度的有效数字。
+    public StockDocItemRequest {
+        qty = normalizeScale(qty, 4);
+        costPrice = normalizeScale(costPrice, 6);
+        transferPrice = normalizeScale(transferPrice, 6);
+    }
+
+    private static BigDecimal normalizeScale(BigDecimal n, int scale) {
+        return n != null && n.scale() > scale ? n.stripTrailingZeros() : n;
+    }
+
     public StockDocItemRequest(Long materialId, Long locationId, Long toLocationId, String batchNo, LocalDate productionDate,
                                LocalDate expiryDate, BigDecimal qty, String serialNos, String remark, Long warehouseId,
                                BigDecimal costPrice, BigDecimal bizPrice) {

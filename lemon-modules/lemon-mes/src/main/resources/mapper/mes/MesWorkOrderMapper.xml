@@ -109,6 +109,11 @@
           AND NOT EXISTS (SELECT 1 FROM mes_wo_op p WHERE p.wo_id = #{id} AND p.outsource_open_qty &gt; 0)
     </update>
 
+    <insert id="insertQtyChange">
+        INSERT INTO mes_wo_qty_change (wo_id, change_date, before_qty, after_qty)
+        VALUES (#{woId}, #{changeDate}, #{beforeQty}, #{afterQty})
+    </insert>
+
     <update id="lock">
         UPDATE mes_work_order SET update_time = update_time WHERE id = #{id}
     </update>
@@ -118,12 +123,14 @@
     </update>
 
     <update id="addScrap">
-        UPDATE mes_work_order SET scrap_qty = scrap_qty + #{qty}, update_time = NOW() WHERE id = #{id}
+        UPDATE mes_work_order SET scrap_qty = scrap_qty + #{qty}, update_time = NOW()
+        WHERE id = #{id} AND status IN ('RELEASED', 'STARTED') AND scrap_qty + #{qty} &gt;= 0
+          AND (#{qty} &lt; 0 OR finished_qty + scrap_qty + #{qty} &lt;= qty)
     </update>
 
     <update id="addFinished">
         UPDATE mes_work_order SET finished_qty = finished_qty + #{qty}, update_time = NOW()
-        WHERE id = #{id} AND finished_qty + #{qty} &lt;= qty
+        WHERE id = #{id} AND status IN ('RELEASED', 'STARTED') AND finished_qty + scrap_qty + #{qty} &lt;= qty
     </update>
 
     <!-- 工作中心设置所属车间后，第一道工序在该工作中心的未结束工单改为该车间（数据权限部门） -->

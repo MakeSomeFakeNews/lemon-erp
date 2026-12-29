@@ -31,11 +31,16 @@ public interface MesInspectionMapper extends BaseMapper<MesInspection> {
     List<Map<String, Object>> selectIqcStats(@Param("supplierIds") Collection<Long> supplierIds,
                                              @Param("beginDate") LocalDate beginDate, @Param("endDate") LocalDate endDate);
 
+    /** 已锁定来料冻结，按入库单、物料、批次同步剩余任务 */
+    List<MesInspection> selectOpenIqc(@Param("sourceNo") String sourceNo, @Param("materialId") Long materialId,
+                                      @Param("batchNo") String batchNo);
+
     /** 已锁定发货通知。审批事务也须按最新草稿和待检任务核算 */
     List<MesInspection> selectOpenOqc(@Param("deliveryNo") String deliveryNo);
 
-    /** 读取可能受判退、报废或返工影响的合格和让步草稿 */
-    List<MesInspection> selectOqcPassDrafts(@Param("materialId") Long materialId, @Param("deliveries") Collection<String> deliveries);
+    /** 判退时撤销本单旧放行。报废或返工时同时检查未绑定实物的待检任务和判退草稿 */
+    List<MesInspection> selectOqcForms(@Param("materialId") Long materialId, @Param("deliveries") Collection<String> deliveries,
+                                       @Param("withdraw") boolean withdraw, @Param("quantity") boolean quantity);
 
     /** 锁定并读取最新的记录，只含本表字段；涉及工单的先锁定工单 */
     MesInspection selectForUpdate(@Param("id") Long id);

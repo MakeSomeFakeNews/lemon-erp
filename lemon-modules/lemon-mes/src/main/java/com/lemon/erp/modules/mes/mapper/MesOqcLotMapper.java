@@ -12,7 +12,7 @@ public interface MesOqcLotMapper extends BaseMapper<MesOqcLot> {
     /** 调用前已锁定发货通知。出库预检只读本单结论，不提前锁定台账 */
     List<MesOqcLot> selectByDelivery(@Param("deliveryNo") String deliveryNo, @Param("lock") boolean lock);
 
-    /** 仍由检验单放行的逐件记录。已按顺序锁定通知和物料 */
+    /** 仍由检验单放行的记录，数量管理按空串匹配后再核对库存位置。已按顺序锁定通知和物料 */
     List<MesOqcLot> selectReleased(@Param("materialId") Long materialId, @Param("deliveries") Collection<String> deliveries,
                                    @Param("serials") Collection<String> serials);
 

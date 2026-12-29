@@ -6,7 +6,8 @@ import com.lemon.erp.modules.fin.service.FinAccountRuleService;
 import com.lemon.erp.modules.fin.model.AccountRole;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.common.exception.BizException;
-import com.lemon.erp.framework.period.BizPeriodGuard;
+import com.lemon.erp.modules.fin.service.FinPeriodService;
+import com.lemon.erp.modules.fin.event.ProjectVoucherWithdrawal;
 import com.lemon.erp.modules.fin.event.VoucherDeletedEvent;
 import com.lemon.erp.modules.fin.model.FinConstants;
 import com.lemon.erp.modules.fin.model.VoucherLine;
@@ -18,11 +19,11 @@ import com.lemon.erp.modules.pm.entity.PmRevenue;
 import com.lemon.erp.modules.pm.entity.PmTimesheet;
 import com.lemon.erp.modules.pm.mapper.PmCloseMapper;
 import com.lemon.erp.modules.pm.mapper.PmCostMapper;
-import com.lemon.erp.modules.pm.mapper.PmProjectMapper;
 import com.lemon.erp.modules.pm.mapper.PmTimesheetMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -33,6 +34,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 import static com.lemon.erp.common.util.Decimals.HUNDRED;
 
@@ -53,50 +56,84 @@ import static com.lemon.erp.common.util.Decimals.HUNDRED;
 public class PmCloseService {
 
     private final PmCloseMapper closeMapper;
-    private final PmProjectMapper projectMapper;
     private final PmTimesheetMapper timesheetMapper;
     private final PmCostMapper costMapper;
     private final FinVoucherService voucherService;
     private final FinAccountRuleService accountRules;
-    private final BizPeriodGuard periodGuard;
+    private final FinPeriodService periodService;
+
+    /** 生成分录与标记凭证共用同一组明细。工时按岗位类别归集。 */
+    private static final class Costs {
+        final List<Long> timesheets = new ArrayList<>();
+        final List<Long> expenses = new ArrayList<>();
+        final Map<String, BigDecimal> laborByCategory = new LinkedHashMap<>();
+        BigDecimal labor = BigDecimal.ZERO;
+        BigDecimal expense = BigDecimal.ZERO;
+    }
 
     /** @return 生成的凭证数 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public int close(int period) {
         LocalDate end = FinConstants.lastDay(period);
-        periodGuard.checkOpen(end, "pm.label.projectPeriodClose");
-        Long contractCost = accountRules.accountId(AccountRole.CONTRACT_COST);
-
-        // 按项目汇总本期的分录
+        Set<Long> candidates = new TreeSet<>(closeMapper.selectUnpostedLabor(end));
+        candidates.addAll(closeMapper.selectUnpostedExpense(end));
+        // 同一期间与财务结账互斥；不同期间也按相同顺序锁项目，防止重复确认同一笔累计收入。
+        periodService.lockExistingOpen(period);
+        Map<Long, PmProject> projects = new LinkedHashMap<>();
+        closeMapper.lockProjects(candidates).forEach(project -> projects.put(project.getId(), project));
+        if (projects.isEmpty()) {
+            return 0;
+        }
+        // 项目逐个推进月份。已结到后月的项目不参与本期月结，不能从本期累计成本中扣减后期金额。
+        // 对有迟到明细的项目明确提示先撤销后期凭证，其他项目正常处理。
+        for (Long projectId : closeMapper.selectLaterProjects(projects.keySet(), period)) {
+            if (candidates.contains(projectId)) {
+                throw new BizException("pm.error.laterCloseExists", projects.get(projectId).getCode());
+            }
+            projects.remove(projectId);
+        }
+        if (projects.isEmpty()) {
+            return 0;
+        }
+        Map<Long, Costs> costs = new LinkedHashMap<>();
+        for (Map<String, Object> row : closeMapper.selectLaborLines(projects.keySet(), end)) {
+            Costs c = costs.computeIfAbsent(((Number) row.get("projectId")).longValue(), k -> new Costs());
+            c.timesheets.add(((Number) row.get("id")).longValue());
+            BigDecimal amount = decimal(row.get("amount"));
+            c.labor = c.labor.add(amount);
+            c.laborByCategory.merge((String) row.get("category"), amount, BigDecimal::add);
+        }
+        for (Map<String, Object> row : closeMapper.selectExpenseLines(projects.keySet(), end)) {
+            Costs c = costs.computeIfAbsent(((Number) row.get("projectId")).longValue(), k -> new Costs());
+            c.expenses.add(((Number) row.get("id")).longValue());
+            c.expense = c.expense.add(decimal(row.get("amount")));
+        }
         Map<Long, List<VoucherLine>> lines = new LinkedHashMap<>();
-        Map<Long, BigDecimal[]> amounts = new HashMap<>();
-        for (Map<String, Object> row : closeMapper.selectUnpostedLabor(end)) {
-            Long projectId = ((Number) row.get("projectId")).longValue();
-            BigDecimal amount = decimal(row.get("amount"));
-            Long expense = accountRules.accountId(AccountRole.SALARY_EXPENSE, (String) row.get("category"));
-            String summary = "项目人工成本 " + period; // i18n-ignore 凭证摘要存库
-            List<VoucherLine> list = lines.computeIfAbsent(projectId, k -> new ArrayList<>());
-            list.add(VoucherLine.debit(summary, contractCost, null, amount).withProject(projectId));
-            list.add(VoucherLine.credit(summary, expense, null, amount).withProject(projectId));
-            amounts.computeIfAbsent(projectId, k -> zeros())[0] = amounts.get(projectId)[0].add(amount);
-        }
+        Long contractCost = accountRules.accountId(AccountRole.CONTRACT_COST);
         Long otherPayable = accountRules.accountId(AccountRole.OTHER_PAYABLE);
-        for (Map<String, Object> row : closeMapper.selectUnpostedExpense(end)) {
-            Long projectId = ((Number) row.get("projectId")).longValue();
-            BigDecimal amount = decimal(row.get("amount"));
-            String summary = "项目费用 " + period; // i18n-ignore 凭证摘要存库
+        costs.forEach((projectId, c) -> {
             List<VoucherLine> list = lines.computeIfAbsent(projectId, k -> new ArrayList<>());
-            list.add(VoucherLine.debit(summary, contractCost, null, amount).withProject(projectId));
-            list.add(VoucherLine.credit(summary, otherPayable, null, amount).withProject(projectId));
-            amounts.computeIfAbsent(projectId, k -> zeros())[1] = amounts.get(projectId)[1].add(amount);
-        }
+            c.laborByCategory.forEach((category, amount) -> {
+                if (amount.signum() != 0) {
+                    Long expense = accountRules.accountId(AccountRole.SALARY_EXPENSE, category);
+                    String summary = "项目人工成本 " + period; // i18n-ignore 凭证摘要存库
+                    list.add(VoucherLine.debit(summary, contractCost, null, amount).withProject(projectId));
+                    list.add(VoucherLine.credit(summary, expense, null, amount).withProject(projectId));
+                }
+            });
+            if (c.expense.signum() != 0) {
+                String summary = "项目费用 " + period; // i18n-ignore 凭证摘要存库
+                list.add(VoucherLine.debit(summary, contractCost, null, c.expense).withProject(projectId));
+                list.add(VoucherLine.credit(summary, otherPayable, null, c.expense).withProject(projectId));
+            }
+        });
 
         // 完工百分比确认收入、结转成本
         Map<Long, PmRevenue> revenues = new HashMap<>();
         Long liability = accountRules.accountId(AccountRole.CONTRACT_LIABILITY);
         Long revenueAccount = accountRules.accountId(AccountRole.REVENUE);
         Long costOfSales = accountRules.accountId(AccountRole.COST_OF_SALES);
-        for (Map<String, Object> row : closeMapper.selectRecognition(end)) {
+        for (Map<String, Object> row : closeMapper.selectRecognition(projects.keySet(), end, period)) {
             Long projectId = ((Number) row.get("projectId")).longValue();
             BigDecimal rate = ProjectStatus.valueOf((String) row.get("status")).isFinished()
                     ? HUNDRED : decimal(row.get("progress")).min(HUNDRED).max(BigDecimal.ZERO);
@@ -106,8 +143,13 @@ public class PmCloseService {
             BigDecimal cumRevenue = contractNet.multiply(rate).divide(HUNDRED, 2, RoundingMode.HALF_UP);
             BigDecimal revenue = cumRevenue.subtract(decimal(row.get("recognizedRevenue")));
             // 还没有确认收入（进度为 0）时成本留在合同履约成本中，确认收入后按累计实际成本结转
+            // 本次读取后才审批的人工、费用留到下次，不能提前计入累计已结转成本。
+            Costs batch = costs.computeIfAbsent(projectId, k -> new Costs());
+            // 暂估仅用于预算和在途统计。合同履约成本只结转截至期末核算实际借记的领料金额。
+            BigDecimal issues = decimal(row.get("valuedIssues"));
+            BigDecimal issueCost = cumRevenue.signum() == 0 ? BigDecimal.ZERO : issues.subtract(decimal(row.get("recognizedIssues")));
             BigDecimal cost = cumRevenue.signum() == 0 ? BigDecimal.ZERO
-                    : decimal(row.get("cumCost")).subtract(decimal(row.get("recognizedCost")));
+                    : decimal(row.get("priorCost")).add(issues).add(batch.labor).add(batch.expense).subtract(decimal(row.get("recognizedCost")));
             if (revenue.signum() == 0 && cost.signum() == 0) {
                 continue;
             }
@@ -127,14 +169,11 @@ public class PmCloseService {
             r.setCumRevenue(cumRevenue);
             r.setRevenue(revenue);
             r.setCost(cost);
+            r.setIssueCost(issueCost);
             revenues.put(projectId, r);
         }
 
         int count = 0;
-        Map<Long, PmProject> projects = new HashMap<>();
-        if (!lines.isEmpty()) {
-            projectMapper.selectByIds(lines.keySet()).forEach(p -> projects.put(p.getId(), p));
-        }
         for (Map.Entry<Long, List<VoucherLine>> e : lines.entrySet()) {
             Long projectId = e.getKey();
             PmProject p = projects.get(projectId);
@@ -142,21 +181,24 @@ public class PmCloseService {
                 continue;
             }
             // 分录带项目所属部门，计入部门预算执行
-            Long deptId = p == null ? null : p.getDeptId();
+            Long deptId = p.getDeptId();
             List<VoucherLine> withDept = e.getValue().stream().map(l -> l.deptId() != null ? l : l.withDept(deptId)).toList();
-            Long voucherId = voucherService.createGenerated(end, VoucherSource.PROJECT, p == null ? null : p.getCode(), withDept);
-            closeMapper.markTimesheets(voucherId, projectId, end);
-            closeMapper.markCosts(voucherId, projectId, end);
+            Long voucherId = voucherService.createGenerated(end, VoucherSource.PROJECT, p.getCode(), withDept);
+            Costs batch = costs.get(projectId);
+            if ((!batch.timesheets.isEmpty() && closeMapper.markTimesheets(voucherId, projectId, batch.timesheets) != batch.timesheets.size())
+                    || (!batch.expenses.isEmpty() && closeMapper.markCosts(voucherId, projectId, batch.expenses) != batch.expenses.size())) {
+                throw new BizException("pm.error.closeDetailsChanged");
+            }
             PmRevenue r = revenues.getOrDefault(projectId, new PmRevenue());
-            BigDecimal[] a = amounts.getOrDefault(projectId, zeros());
             r.setProjectId(projectId);
             r.setPeriod(period);
             if (r.getRevenue() == null) {
                 r.setRevenue(BigDecimal.ZERO);
                 r.setCost(BigDecimal.ZERO);
+                r.setIssueCost(BigDecimal.ZERO);
             }
-            r.setLaborCost(a[0]);
-            r.setExpenseCost(a[1]);
+            r.setLaborCost(batch.labor);
+            r.setExpenseCost(batch.expense);
             r.setVoucherId(voucherId);
             closeMapper.insert(r);
             count++;
@@ -166,6 +208,28 @@ public class PmCloseService {
 
     public List<PmRevenue> history(Long projectId) {
         return closeMapper.selectByProject(projectId);
+    }
+
+    /** 先按项目顺序互斥，再按月结顺序检查。同月增量也依赖前次累计数，整批撤销末尾多张凭证时允许一起处理。 */
+    @EventListener
+    public void beforeWithdrawal(ProjectVoucherWithdrawal event) {
+        Set<Long> vouchers = Set.copyOf(event.voucherIds());
+        Set<Long> projectIds = new TreeSet<>();
+        closeMapper.selectList(Wrappers.<PmRevenue>lambdaQuery().select(PmRevenue::getProjectId)
+                .in(PmRevenue::getVoucherId, vouchers)).forEach(r -> projectIds.add(r.getProjectId()));
+        if (projectIds.isEmpty()) {
+            return;
+        }
+        Map<Long, String> codes = new HashMap<>();
+        closeMapper.lockAffectedProjects(projectIds).forEach(p -> codes.put(p.getId(), p.getCode()));
+        Set<Long> withdrawing = new TreeSet<>();
+        for (PmRevenue row : closeMapper.lockHistory(projectIds)) {
+            if (vouchers.contains(row.getVoucherId())) {
+                withdrawing.add(row.getProjectId());
+            } else if (withdrawing.contains(row.getProjectId())) {
+                throw new BizException("pm.error.reverseLaterCloseFirst", codes.get(row.getProjectId()), String.valueOf(row.getPeriod()));
+            }
+        }
     }
 
     /** 月结凭证删除后，工时、费用恢复为未入账，收入确认记录删除，可以重新月结 */
@@ -183,10 +247,6 @@ public class PmCloseService {
         if (voucherId != null) {
             throw new BizException("pm.error.hasPostedProjectPeriodCloseDelete", Messages.get(what));
         }
-    }
-
-    private static BigDecimal[] zeros() {
-        return new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO};
     }
 
     private static BigDecimal decimal(Object v) {

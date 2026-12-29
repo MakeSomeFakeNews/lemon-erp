@@ -73,4 +73,10 @@ public interface WmsStockFlowMapper {
 
     /** 物料是否发生过库存业务 */
     boolean existsByMaterialId(@Param("materialId") Long materialId);
+
+    /** 仓库中某物料调拨流水的累计舍入误差（调入为正方向），升级前的流水没有记录，不计入。只含该仓最近一次数量归零之后的 */
+    BigDecimal sumTransferRounding(@Param("materialId") Long materialId, @Param("warehouseId") Long warehouseId);
+
+    /** 单据全部流水的库存位置和成本金额，按发生顺序 */
+    List<StockFlowView> selectDocFlows(@Param("kind") StockBizType kind, @Param("docId") Long docId);
 }

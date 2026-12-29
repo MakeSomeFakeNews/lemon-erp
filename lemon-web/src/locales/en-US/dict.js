@@ -791,6 +791,7 @@ export default {
     'REJECTED': 'Rejected', // 不合格
     'RELEASED': 'Released', // 已放行
     'RETURNED': 'Returned', // 已退货
+    'SCRAPPING': 'To Be Scrapped', // 待报废
   },
   // 请购单状态
   scm_requisition_status: {

@@ -876,6 +876,7 @@ export const HoldShipmentControl = Object.freeze({
 export const HoldStatus = Object.freeze({
   PENDING: 'PENDING', // 待检
   REJECTED: 'REJECTED', // 不合格
+  SCRAPPING: 'SCRAPPING', // 待报废
   RELEASED: 'RELEASED', // 已放行
   RETURNED: 'RETURNED', // 已退货
 })

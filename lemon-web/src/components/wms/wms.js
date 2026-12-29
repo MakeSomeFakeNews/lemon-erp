@@ -4,7 +4,7 @@ import { currentLocale, t } from '@/locales'
 import { qty } from '@/utils/number'
 import { rowKey as newRowKey } from '@/composables/useLineItems'
 
-import { StockInType, StockOutType, TransferFeeSettle, TransferPricing, WmsDocStatus } from '@/constants/enums'
+import { StockInType, StockOutType, TransferDiffType, TransferFeeSettle, TransferPricing, WmsDocStatus } from '@/constants/enums'
 /** 出入库单的种类（与后端 StockBizType 的路径一致） */
 export const DOC_KINDS = {
   in: {
@@ -91,6 +91,12 @@ function fullyReceived(d) {
   if (!(d.inTransit === true || d.inTransit === 1)) return true
   if (d.items) return d.items.every((i) => Number(i.receivedQty) === Number(i.qty))
   return d.receivedQty == null || Number(d.receivedQty) === Number(d.totalQty)
+}
+
+/** 实发已验收完、仍有多发待处理的序列号明细，可继续分批登记。每条调拨明细只显示一次。 */
+export function pendingOverItems(doc, diffs) {
+  const ids = new Set(diffs.filter((d) => !d.resolution && d.diffType === TransferDiffType.OVER).map((d) => d.itemId))
+  return doc.items.filter((i) => i.serialEnabled === 1 && Number(i.remainingQty) === 0 && ids.has(i.id))
 }
 
 /** 负数（红字单据）标红 */

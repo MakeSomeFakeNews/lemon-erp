@@ -12,6 +12,10 @@ public interface QmsNcrMapper extends BaseMapper<QmsNcr> {
 
     IPage<QmsNcr> selectPageList(IPage<QmsNcr> page, @Param("status") NcrStatus status, @Param("keyword") String keyword);
 
+    List<String> selectClosedInspections(@Param("inspectionNos") List<String> inspectionNos);
+
+    List<QmsNcr> selectInspectionNcrNos(@Param("inspectionNos") List<String> inspectionNos);
+
     QmsNcr selectDetail(@Param("id") Long id);
 
     /** 服务工单转入的 */

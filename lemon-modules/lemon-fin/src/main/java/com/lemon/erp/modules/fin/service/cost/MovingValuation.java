@@ -15,6 +15,9 @@ class MovingValuation implements Valuation {
     private BigDecimal qty;
     private BigDecimal amount;
     private BigDecimal lastUnit;
+    private BigDecimal difference = BigDecimal.ZERO;
+    /** 采购退货冲减到没有结存、仍有金额（正或负），或金额为负，之后的入库不承担这笔价差 */
+    private boolean refunded;
 
     MovingValuation(BigDecimal openQty, BigDecimal openAmount, BigDecimal fallbackUnit) {
         this.qty = openQty;
@@ -24,8 +27,14 @@ class MovingValuation implements Valuation {
 
     @Override
     public void in(LocalDate date, BigDecimal q, BigDecimal a) {
+        if (qty.signum() == 0) {
+            settleRefund();
+        }
         qty = qty.add(q);
         amount = amount.add(a);
+        if (qty.signum() > 0) {
+            settleRefund();
+        }
         refreshUnit();
     }
 
@@ -53,15 +62,42 @@ class MovingValuation implements Valuation {
 
     @Override
     public void returnOut(BigDecimal q, BigDecimal a) {
+        boolean valued = amount.signum() >= 0;
         qty = qty.subtract(q);
         amount = amount.subtract(a);
+        if (valued && qty.signum() > 0 && amount.signum() < 0) {
+            // 高价批次已按平均单价耗用一部分，退货金额超过结存：结存不低于零，差额由出库成本承担
+            difference = difference.add(amount);
+            amount = BigDecimal.ZERO;
+        } else if (valued && (amount.signum() < 0 || qty.signum() == 0 && amount.signum() > 0)) {
+            refunded = true;
+        }
         refreshUnit();
+    }
+
+    private void settleRefund() {
+        if (refunded && (amount.signum() < 0 || qty.signum() == 0)) {
+            difference = difference.add(amount);
+            amount = BigDecimal.ZERO;
+        }
+        refunded = refunded && qty.signum() <= 0;
     }
 
     @Override
     public void adjust(BigDecimal a) {
         amount = amount.add(a);
         refreshUnit();
+    }
+
+    @Override
+    public BigDecimal difference() {
+        // 退货后没有结存、之后也没有入库的，剩余价差在期末转出
+        return refunded && qty.signum() == 0 ? difference.add(amount) : difference;
+    }
+
+    @Override
+    public void addDifference(BigDecimal a) {
+        difference = difference.add(a);
     }
 
     @Override

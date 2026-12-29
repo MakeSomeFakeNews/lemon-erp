@@ -20,6 +20,7 @@ import com.lemon.erp.modules.fin.model.VoucherLine;
 import com.lemon.erp.modules.fin.model.VoucherSource;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -116,9 +117,9 @@ public class FinCurrencyService implements ExchangeRateProvider {
      * 期末调汇：生成调汇凭证（期末）和冲回凭证（下月 1 日），都为未审核；每期一次，两张凭证都删除（或红字冲销并记账）后可重新调汇
      *
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public FxRevaluation revalue(int period) {
-        periodService.checkOpen(period);
+        periodService.lockOpen(period);
         String sourceNo = "FX-" + period;
         if (voucherService.existsEffective(VoucherSource.FX, List.of(sourceNo, sourceNo + "-R"))) {
             throw new BizException("fin.error.hasAlreadyRevaluedDeleteRevaluationVoucher", period);

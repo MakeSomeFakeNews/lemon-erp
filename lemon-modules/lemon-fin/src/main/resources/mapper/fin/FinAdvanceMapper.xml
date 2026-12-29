@@ -28,6 +28,17 @@
         WHERE a.id = #{id}
     </select>
 
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.fin.entity.FinAdvance" flushCache="true">
+        SELECT * FROM fin_advance WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <delete id="deleteUnused">
+        DELETE FROM fin_advance
+        WHERE id = #{id} AND used_amount = 0 AND used_fc = 0
+          AND NOT EXISTS (SELECT 1 FROM fin_advance_apply a WHERE a.advance_id = #{id})
+          AND NOT EXISTS (SELECT 1 FROM fin_settlement_advance s WHERE s.advance_id = #{id})
+    </delete>
+
     <select id="selectApplies" resultType="com.lemon.erp.modules.fin.entity.FinAdvanceApply">
         SELECT p.*, b.bill_no, v.voucher_no, st.settle_no
         FROM fin_advance_apply p

@@ -34,6 +34,9 @@ public class PmRevenue extends BaseEntity {
     /** 本次结转的成本 */
     private BigDecimal cost;
 
+    /** 本次结转成本中的项目领料金额，来自有效成本核算凭证 */
+    private BigDecimal issueCost;
+
     /** 本次计入合同履约成本的人工、费用 */
     private BigDecimal laborCost;
     private BigDecimal expenseCost;

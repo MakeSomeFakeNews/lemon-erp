@@ -6,11 +6,14 @@
         SELECT id, wo_id, report_id, inspection_id, source_inspection_id, qty
         FROM mes_report_inspection
         WHERE wo_id = #{woId}
+          AND NOT EXISTS (SELECT 1 FROM mes_inspection i JOIN mes_work_order w ON w.id = i.wo_id
+                      WHERE i.id = mes_report_inspection.inspection_id AND i.material_id &lt;&gt; w.material_id)
         ORDER BY report_id, id
         FOR UPDATE
     </select>
 
-    <!-- 合格、让步接收为送检数量，不合格的为评审让步接收、挑选合格的数量 -->
+    <!-- 只取检验物料与工单当前产品一致的：换产品之前的检验单（旧数据）不能放行现在的产品。
+         合格、让步接收为送检数量，不合格的为评审让步接收、挑选合格的数量 -->
     <select id="selectFqc" resultType="com.lemon.erp.modules.mes.entity.MesInspection">
         SELECT i.id, i.type, i.wo_id, i.material_id, i.inspect_qty, i.revoked_qty, i.result, i.status, i.create_time,
                CASE WHEN i.status &lt;&gt; 'CONFIRMED' THEN 0
@@ -23,6 +26,7 @@
                     ), 0) END AS passed_qty
         FROM mes_inspection i
         WHERE i.type = 'FQC' AND i.wo_id = #{woId}
+          AND i.material_id = (SELECT w.material_id FROM mes_work_order w WHERE w.id = #{woId})
         ORDER BY i.id
         FOR UPDATE
     </select>

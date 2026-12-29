@@ -59,7 +59,7 @@
                 </a-popconfirm>
               </template>
               <a-button
-                v-if="payroll.status !== PayrollStatus.DRAFT && !payroll.accrueVoucherId"
+                v-if="[PayrollStatus.CONFIRMED, PayrollStatus.PAID].includes(payroll.status) && !payroll.accrueVoucherId"
                 v-perm="'hr:payroll:confirm'"
                 @click="regenerateAccrual"
               >

@@ -123,7 +123,14 @@
           <a-divider orientation="left">{{ $t('scm.docNote.tab') }}</a-divider>
           <DocNotePanel ref="notesPanel" :biz-type="'wms_' + kind" :biz-id="detail.id" :lines="detail.items" />
         </template>
-        <TransferTransitPanel v-if="showTransit" ref="transitRef" :doc="detail" @changed="onTransitChanged" @open="(id) => emit('open', id)" />
+        <TransferTransitPanel
+          v-if="showTransit"
+          ref="transitRef"
+          :doc="detail"
+          @resolve="(diff) => resolveRef.openDiff(diff, detail)"
+          @continue-over="receiveRef.open(detail.id, { overOnly: true })"
+          @open="(id) => emit('open', id)"
+        />
       </template>
     </a-spin>
 
@@ -159,9 +166,12 @@
         </a-popconfirm>
       </div>
     </template>
+  </SubPage>
+  <!-- 首次查看调拨单后保留弹窗，返回列表或切换单据类型时仍能收到保存成功通知。 -->
+  <template v-if="transferMounted">
     <TransferReceiveModal ref="receiveRef" @success="onTransitChanged" />
     <TransferResolveModal ref="resolveRef" @done="onTransitChanged" />
-  </SubPage>
+  </template>
 </template>
 
 <script setup>
@@ -344,22 +354,36 @@ const transferPrintColumns = () => [
   { id: printName('transferAmount'), title: t('wms.transfer.transferAmount'), key: 'transferAmount', value: (r) => (r.transferAmount == null ? '' : money(r.transferAmount)), align: 'right' }
 ]
 const loading = ref(false)
+const transferMounted = ref(false)
+const receiveRef = ref()
+const resolveRef = ref()
+let loadSequence = 0
 
 async function load() {
+  if (!props.open || !props.docId) return
+  const sequence = ++loadSequence
   loading.value = true
   try {
-    detail.value = await getDoc(props.kind, props.docId)
+    const result = await getDoc(props.kind, props.docId)
+    if (sequence === loadSequence) detail.value = result
   } finally {
-    loading.value = false
+    if (sequence === loadSequence) loading.value = false
   }
 }
 
 watch(
-  () => props.open && props.docId,
-  (v) => {
+  [() => props.open && props.docId, () => props.kind],
+  ([id]) => {
+    receiveRef.value?.dismiss()
+    resolveRef.value?.dismiss()
     detail.value = undefined
-    if (v) load()
-  }
+    if (id && props.kind === 'transfer') transferMounted.value = true
+    if (id) return load()
+    // 关闭时没有下一次查询，直接作废尚未返回的详情。
+    loadSequence++
+    loading.value = false
+  },
+  { immediate: true }
 )
 
 const confirming = ref(false)
@@ -382,15 +406,17 @@ function confirm() {
 }
 
 const acting = ref(false)
-const receiveRef = ref()
-const resolveRef = ref()
 const transitRef = ref()
 
-/** 验收、差异处理后：重新加载详情（验收记录随状态、更新时间刷新）并刷新列表 */
-async function onTransitChanged() {
-  await load()
-  transitRef.value?.reload()
+/** 验收单保存期间可能已切换调拨单，只有仍在查看该单时才刷新明细。 */
+function reloadTransit(docId = props.docId) {
+  if (!props.open || props.kind !== 'transfer' || docId !== props.docId) return
+  return Promise.all([load(), transitRef.value?.reload()])
+}
+
+function onTransitChanged(_id, docId) {
   emit('changed')
+  return reloadTransit(docId)
 }
 
 /** 生成补发调拨单：带出原单的仓库和退回、损耗、差异待处理的数量，关联原单（由列表页打开新增表单） */
@@ -433,7 +459,7 @@ async function reverse() {
   }
 }
 
-defineExpose({ reload: load })
+defineExpose({ reload: load, reloadTransit })
 </script>
 
 <style scoped>

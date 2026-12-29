@@ -48,6 +48,7 @@ import com.lemon.erp.modules.wms.service.DocNoService;
 import com.lemon.erp.modules.wms.service.WmsStockDocService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -119,12 +120,15 @@ public class CrmTicketService {
     }
 
     /** 修改未解决的工单；修改优先级时按受理时间重新计算处理时限 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void update(Long id, TicketRequest req) {
         CrmTicket old = getActive(id);
         check(req);
         CrmTicket t = new CrmTicket();
         fill(t, req);
+        if (!sameSubject(old, t) && hasDocuments(old)) {
+            throw new BizException("crm.error.ticketLinkedDocuments", old.getTicketNo());
+        }
         ticketMapper.update(Wrappers.<CrmTicket>lambdaUpdate()
                 .set(CrmTicket::getCustomerId, t.getCustomerId())
                 .set(CrmTicket::getContactId, t.getContactId())
@@ -175,7 +179,7 @@ public class CrmTicketService {
     /** 关闭：记录客户满意度 */
     @Transactional
     public void close(Long id, TicketActionRequest req) {
-        CrmTicket t = detail(id);
+        CrmTicket t = lock(id);
         if (t.getStatus() != TicketStatus.RESOLVED) {
             throw new BizException("crm.error.ticketOnlyClosedAfterResolved");
         }
@@ -190,7 +194,7 @@ public class CrmTicketService {
     /** 重新打开：客户反馈问题未解决 */
     @Transactional
     public void reopen(Long id, TicketActionRequest req) {
-        CrmTicket t = detail(id);
+        CrmTicket t = lock(id);
         if (t.getStatus().isActive()) {
             throw new BizException("crm.error.ticketNotResolvedDoesNotNeed");
         }
@@ -205,15 +209,22 @@ public class CrmTicketService {
     }
 
     /** 只能删除待处理的工单（误录） */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(List<Long> ids) {
-        for (CrmTicket t : ticketMapper.selectByIds(ids)) {
+        List<Long> ordered = ids.stream().distinct().sorted().toList();
+        for (Long id : ordered) {
+            CrmTicket t = lock(id);
+            if (hasDocuments(t)) {
+                throw new BizException("crm.error.ticketLinkedDocuments", t.getTicketNo());
+            }
             if (t.getStatus() != TicketStatus.OPEN) {
                 throw new BizException("crm.error.ticketAlreadyProcessedCannotDeleted", t.getTicketNo());
             }
         }
         logMapper.delete(Wrappers.<CrmTicketLog>lambdaQuery().in(CrmTicketLog::getTicketId, ids));
-        ticketMapper.deleteByIds(ids);
+        if (ticketMapper.deleteByIds(ordered) != ordered.size()) {
+            throw new BizException("crm.error.ticketChanged");
+        }
     }
 
     /** 序列号的销售与保修信息，没有销售出库记录时返回 null */
@@ -235,8 +246,39 @@ public class CrmTicketService {
 
     // ---------------------------------------------------------------- 内部
 
+    private CrmTicket lock(Long id) {
+        CrmTicket ticket = ticketMapper.selectForUpdate(id);
+        if (ticket == null) {
+            throw new BizException("crm.error.ticketDoesNotExist");
+        }
+        return ticket;
+    }
+
+    /** 生成下游单据前先读取可见工单，持锁复核客户和服务对象，避免等待期间切换了归属 */
+    private CrmTicket lockForDocument(Long id) {
+        CrmTicket before = detail(id);
+        CrmTicket current = lock(id);
+        if (!sameSubject(before, current)) {
+            throw new BizException("crm.error.ticketChanged");
+        }
+        return current;
+    }
+
+    private static boolean sameSubject(CrmTicket a, CrmTicket b) {
+        return Objects.equals(a.getCustomerId(), b.getCustomerId()) && Objects.equals(a.getMaterialId(), b.getMaterialId())
+                && Objects.equals(a.getSerialNo(), b.getSerialNo());
+    }
+
+    private boolean charged(CrmTicket ticket) {
+        return ticket.getFeeBillId() != null || ticketMapper.countFeeBills(ticket.getId()) > 0;
+    }
+
+    private boolean hasDocuments(CrmTicket ticket) {
+        return charged(ticket) || partMapper.exists(Wrappers.<CrmTicketPart>lambdaQuery().eq(CrmTicketPart::getTicketId, ticket.getId()));
+    }
+
     private CrmTicket getActive(Long id) {
-        CrmTicket t = detail(id);
+        CrmTicket t = lock(id);
         if (!t.getStatus().isActive()) {
             throw new BizException("crm.error.ticketHasAlreadyResolvedClosed");
         }
@@ -281,9 +323,9 @@ public class CrmTicketService {
     }
 
     /** 领用备件：生成服务领用出库单（直接确认），记录到工单 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long issueParts(Long id, TicketPartsRequest req) {
-        CrmTicket t = detail(id);
+        CrmTicket t = lockForDocument(id);
         if (t.getStatus() == TicketStatus.CLOSED) {
             throw new BizException("crm.error.ticketClosedSparePartsCannotIssued");
         }
@@ -298,23 +340,28 @@ public class CrmTicketService {
         p.setTotalQty(Decimals.sum(req.items(), StockDocItemRequest::qty));
         p.setRemark(req.remark());
         partMapper.insert(p);
+        startProcessing(t);
         log(id, TicketAction.PROCESS, "领用备件，出库单 " + doc.getDocNo()); // i18n-ignore 存库的处理记录
         return p.getId();
     }
 
     /** 服务收费：为客户生成应收单（借 应收账款 / 贷 其他业务收入、销项税额），每张工单收一次 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void charge(Long id, TicketChargeRequest req) {
-        CrmTicket t = detail(id);
-        if (t.getFeeBillId() != null) {
+        CrmTicket t = lockForDocument(id);
+        if (charged(t)) {
             throw new BizException("crm.error.ticketHasAlreadyCharged");
         }
         BigDecimal rate = req.taxRate() == null ? taxRates.defaultRate() : req.taxRate();
         BigDecimal tax = req.amount().multiply(rate).divide(Decimals.HUNDRED.add(rate), 2, RoundingMode.HALF_UP);
         FinBill bill = billService.createFromSource(BillKind.AR, t.getCustomerId(), BillSource.TICKET, id, t.getTicketNo(), req.billDate(),
                 req.amount(), tax, req.remark() == null ? "服务费 " + t.getTitle() : req.remark(), null); // i18n-ignore 存库的单据摘要
-        ticketMapper.update(Wrappers.<CrmTicket>lambdaUpdate().set(CrmTicket::getFeeAmount, req.amount())
-                .set(CrmTicket::getFeeBillId, bill.getId()).eq(CrmTicket::getId, id));
+        int changed = ticketMapper.update(Wrappers.<CrmTicket>lambdaUpdate().set(CrmTicket::getFeeAmount, req.amount())
+                .set(CrmTicket::getFeeBillId, bill.getId()).eq(CrmTicket::getId, id).isNull(CrmTicket::getFeeBillId));
+        if (changed != 1) {
+            throw new BizException("crm.error.ticketHasAlreadyCharged");
+        }
+        startProcessing(t);
         log(id, TicketAction.PROCESS, "服务收费 " + baseCurrency.code() + " " + req.amount().stripTrailingZeros().toPlainString() + "，应收单 " + bill.getBillNo()); // i18n-ignore 存库的处理记录
     }
 

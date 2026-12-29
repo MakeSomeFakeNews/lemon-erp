@@ -3,26 +3,32 @@ package com.lemon.erp.modules.fin.service.cost;
 import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.modules.fin.entity.FinMaterialCost;
 import com.lemon.erp.modules.fin.entity.FinWoCost;
+import com.lemon.erp.modules.fin.event.ProjectIssueValuation.Item;
 import com.lemon.erp.modules.fin.mapper.FinVoucherEntryMapper;
 import com.lemon.erp.modules.fin.model.AccountRole;
 import com.lemon.erp.modules.fin.model.VoucherLine;
 import com.lemon.erp.modules.fin.model.VoucherSource;
 import com.lemon.erp.modules.fin.service.FinAccountRuleService;
 import com.lemon.erp.modules.fin.service.FinVoucherService;
+import com.lemon.erp.modules.fin.service.cost.CostCalculator.AmountSplit;
 import com.lemon.erp.modules.fin.service.cost.CostCalculator.CostResult;
+import com.lemon.erp.modules.fin.service.cost.CostCalculator.OtherOutShares;
 import com.lemon.erp.modules.fin.service.cost.CostRows.Assembly;
 import com.lemon.erp.modules.fin.service.cost.CostRows.ConsumeRow;
 import com.lemon.erp.modules.fin.service.cost.CostRows.CostMaterial;
+import com.lemon.erp.modules.fin.service.cost.CostRows.QtyAmount;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
@@ -49,7 +55,7 @@ public class CostVoucherWriter {
      * @param voucherId        凭证 ID，没有非零分录时为空
      * @param overheadVariance 制造费用差异（实际发生 - 按费率分配），转入主营业务成本
      */
-    public record CostVoucher(Long voucherId, BigDecimal overheadVariance) {
+    public record CostVoucher(Long voucherId, BigDecimal overheadVariance, Map<Item, BigDecimal> projectIssues) {
     }
 
     /** 生成成本结转凭证（业务日期为期末），所有分录都为 0 时不生成 */
@@ -57,11 +63,11 @@ public class CostVoucherWriter {
         Lines lines = lines(src, result);
         Long voucherId = lines.lines().isEmpty() ? null
                 : voucherService.createGenerated(end, VoucherSource.COST, String.valueOf(src.getPeriod()), lines.lines());
-        return new CostVoucher(voucherId, lines.overheadVariance());
+        return new CostVoucher(voucherId, lines.overheadVariance(), lines.projectIssues());
     }
 
     /** 凭证分录（全部为 0 时为空）与制造费用差异 */
-    record Lines(List<VoucherLine> lines, BigDecimal overheadVariance) {
+    record Lines(List<VoucherLine> lines, BigDecimal overheadVariance, Map<Item, BigDecimal> projectIssues) {
     }
 
     Lines lines(CostSource src, CostResult result) {
@@ -128,20 +134,28 @@ public class CostVoucherWriter {
         Map<Long, BigDecimal> assemblyOutByAccount = new HashMap<>();
         // 项目 → 项目领料金额（借 合同履约成本，按项目辅助核算，与项目月结贷方口径一致；键为空表示对应不到项目）
         Map<Long, BigDecimal> projectDebits = new LinkedHashMap<>();
+        Map<Item, BigDecimal> projectIssues = new LinkedHashMap<>();
+        OtherOutSplit split = new OtherOutSplit(src, result);
         materials.values().forEach(c -> {
             Long code = inventory.apply(category.apply(c.getMaterialId()));
             salesByAccount.merge(code, c.getSalesAmount(), BigDecimal::add);
             salesByCategory.merge(category.apply(c.getMaterialId()), c.getSalesAmount(), BigDecimal::add);
-            // 其他出库中的项目领料、委外发料按单价拆出，其余（盘盈盘亏等）计入待处理财产损溢
-            BigDecimal project = money(src.getProjectOut().getOrDefault(c.getMaterialId(), BigDecimal.ZERO).multiply(c.getUnitCost()));
-            BigDecimal outsource = money(src.getOutsourceOut().getOrDefault(c.getMaterialId(), BigDecimal.ZERO).multiply(c.getUnitCost()));
-            BigDecimal service = money(src.getServiceOut().getOrDefault(c.getMaterialId(), BigDecimal.ZERO).multiply(c.getUnitCost()));
-            BigDecimal assemblyOutAmount = money(src.getAssemblyOut().getOrDefault(c.getMaterialId(), BigDecimal.ZERO).multiply(c.getUnitCost()));
+            // 按物料账的其他出库金额累计分摊。有净退回的物料仍取逐笔金额。
+            ActualOut out = result.actualOuts().get(c.getMaterialId());
+            BigDecimal project = split.amount(c, ActualOut.Kind.PROJECT, src.getProjectOut());
+            BigDecimal outsource = split.amount(c, ActualOut.Kind.OUTSOURCE, src.getOutsourceOut());
+            BigDecimal service = split.amount(c, ActualOut.Kind.SERVICE, src.getServiceOut());
+            BigDecimal assemblyOutAmount = split.amount(c, ActualOut.Kind.ASSEMBLY, src.getAssemblyOut());
             assemblyOutByAccount.merge(code, assemblyOutAmount, BigDecimal::add);
             projectByAccount.merge(code, project, BigDecimal::add);
-            splitByProject(src.getProjectOutByProject().getOrDefault(c.getMaterialId(), Map.of()),
-                    src.getProjectOut().getOrDefault(c.getMaterialId(), BigDecimal.ZERO), c.getUnitCost(), project)
-                    .forEach((p, amount) -> projectDebits.merge(p, amount, BigDecimal::add));
+            (out != null ? out.projectAmounts() : splitByProject(src.getProjectOutByProject().getOrDefault(c.getMaterialId(), Map.of()),
+                    src.getProjectOut().getOrDefault(c.getMaterialId(), BigDecimal.ZERO), c.getUnitCost(), project))
+                    .forEach((p, amount) -> {
+                        projectDebits.merge(p, amount, BigDecimal::add);
+                        if (p != null) {
+                            projectIssues.put(new Item(p, c.getMaterialId()), amount);
+                        }
+                    });
             outsourceByAccount.merge(code, outsource, BigDecimal::add);
             serviceByAccount.merge(code, service, BigDecimal::add);
             otherByAccount.merge(code, c.getOtherInAmount().subtract(c.getOtherOutAmount()).add(project).add(outsource).add(service)
@@ -162,12 +176,15 @@ public class CostVoucherWriter {
         outsourceByAccount.forEach((code, amount) -> lines.add(VoucherLine.credit(summary + "-委外发料", code, null, amount))); // i18n-ignore
         // 低值易耗品部门领用：按实际单价一次摊销，借 领用单的费用科目（领用部门），贷 周转材料；不再计入待处理财产损溢
         Map<Long, BigDecimal> consumeByAccount = new HashMap<>();
-        for (ConsumeRow row : src.getConsumes()) {
+        // 分摊到部门时保持固定顺序，避免查询顺序改变尾差归属。
+        Comparator<Long> byId = Comparator.nullsLast(Comparator.naturalOrder());
+        for (ConsumeRow row : src.getConsumes().stream().sorted(Comparator.comparing(ConsumeRow::materialId)
+                .thenComparing(ConsumeRow::deptId, byId).thenComparing(ConsumeRow::accountId, byId)).toList()) {
             FinMaterialCost c = materials.get(row.materialId());
             if (c == null) {
                 continue;
             }
-            BigDecimal amount = money(row.qty().multiply(c.getUnitCost()));
+            BigDecimal amount = split.take(c, ActualOut.Kind.CONSUME, row.qty());
             lines.add(VoucherLine.debit(summary + "-低值易耗品领用", row.accountId(), row.deptId(), amount)); // i18n-ignore
             consumeByAccount.merge(inventory.apply(category.apply(c.getMaterialId())), amount, BigDecimal::add);
         }
@@ -194,13 +211,89 @@ public class CostVoucherWriter {
         salesByAccount.forEach((code, amount) -> lines.add(VoucherLine.credit(summary + "-销售成本", code, null, amount))); // i18n-ignore
         BigDecimal other = Decimals.sum(otherByAccount.values());
         otherByAccount.forEach((code, amount) -> lines.add(VoucherLine.debit(summary + "-其他出入库", code, null, amount))); // i18n-ignore
-        otherOffsets(src, materials, other).forEach((account, amount) -> lines.add(VoucherLine.credit(summary + "-其他出入库", account, null, amount))); // i18n-ignore
-        return new Lines(lines.stream().anyMatch(l -> !l.isZero()) ? lines : List.of(), overheadVariance);
+        otherOffsets(src, result, other, split).forEach((account, amount) -> lines.add(VoucherLine.credit(summary + "-其他出入库", account, null, amount))); // i18n-ignore
+        return new Lines(lines.stream().anyMatch(l -> !l.isZero()) ? lines : List.of(), overheadVariance, Map.copyOf(projectIssues));
+    }
+
+    /** 同一物料的各去向共用累计数量。差额留在其他出库，不从显示单价反算已分摊的金额。 */
+    private static final class OtherOutSplit {
+        private final CostResult result;
+        private final Map<Long, AmountSplit> allocated = new HashMap<>();
+
+        OtherOutSplit(CostSource src, CostResult result) {
+            this.result = result;
+            // 部门领用、已分类及未分类的其他出库共用剩余金额。先检查所有份额，
+            // 若含红字或已知数量超过净额，整组沿用核算单价，不能把已舍入的净额当作单价依据。
+            Map<Long, BigDecimal> remaining = new HashMap<>();
+            result.otherOutBases().forEach((m, shares) -> {
+                if (shares.rest().qty().signum() > 0) {
+                    remaining.put(m, shares.rest().qty());
+                }
+            });
+            // 逐笔计价时领用金额独立于其他收发类别。部门合计数量匹配时分完该笔金额。
+            Map<Long, BigDecimal> consumeLeft = new HashMap<>();
+            result.actualOuts().forEach((m, out) -> {
+                BigDecimal qty = out.qty(ActualOut.Kind.CONSUME);
+                if (qty.signum() > 0) {
+                    consumeLeft.put(m, qty);
+                }
+            });
+            for (ConsumeRow row : src.getConsumes()) {
+                deduct(remaining, row.materialId(), row.qty());
+                deduct(consumeLeft, row.materialId(), row.qty());
+            }
+            consumeLeft.forEach((m, left) -> {
+                if (left.signum() == 0) {
+                    ActualOut out = result.actualOuts().get(m);
+                    allocated.put(m, new AmountSplit(new QtyAmount(out.qty(ActualOut.Kind.CONSUME), out.amount(ActualOut.Kind.CONSUME))));
+                }
+            });
+            src.getCategoryOut().forEach((m, byCategory) -> byCategory.values().forEach(q -> deduct(remaining, m, q)));
+            remaining.keySet().forEach(m -> allocated.put(m, new AmountSplit(result.otherOutBases().get(m).rest())));
+        }
+
+        private static void deduct(Map<Long, BigDecimal> remaining, Long material, BigDecimal qty) {
+            remaining.computeIfPresent(material, (m, left) ->
+                    qty.signum() < 0 || qty.compareTo(left) > 0 ? null : left.subtract(qty));
+        }
+
+        BigDecimal amount(FinMaterialCost c, ActualOut.Kind kind, Map<Long, BigDecimal> quantities) {
+            ActualOut actual = result.actualOuts().get(c.getMaterialId());
+            if (actual != null) {
+                return actual.amount(kind);
+            }
+            OtherOutShares shares = result.otherOutBases().get(c.getMaterialId());
+            if (shares == null) {
+                return money(quantities.getOrDefault(c.getMaterialId(), BigDecimal.ZERO).multiply(c.getUnitCost()));
+            }
+            return switch (kind) {
+                case PROJECT -> shares.project();
+                case OUTSOURCE -> shares.outsource();
+                case SERVICE -> shares.service();
+                case ASSEMBLY -> shares.assembly();
+                default -> throw new IllegalArgumentException(kind.name());
+            };
+        }
+
+        BigDecimal take(FinMaterialCost c, ActualOut.Kind kind, BigDecimal qty) {
+            AmountSplit split = allocated.get(c.getMaterialId());
+            return split == null ? money(qty.multiply(outUnit(result, c, kind))) : split.take(qty);
+        }
+    }
+
+    private static BigDecimal outUnit(CostResult result, FinMaterialCost c, ActualOut.Kind kind) {
+        ActualOut out = result.actualOuts().get(c.getMaterialId());
+        return out == null ? c.getUnitCost() : out.unit(kind, c.getUnitCost());
+    }
+
+    private static BigDecimal receiptAmount(CostResult result, FinMaterialCost c, String category, BigDecimal qty) {
+        BigDecimal actual = result.categoryReceipts().getOrDefault(c.getMaterialId(), Map.of()).get(category);
+        return actual != null ? actual : money(qty.multiply(c.getUnitCost()));
     }
 
     /**
-     * 一个物料的项目领料金额按项目拆分：各项目按「数量 × 本期单价」，对应不到项目的数量（手工做的项目领料出库）
-     * 剩余金额不带项目；数量全部对应到项目时舍入尾差计入最后一个项目，保证合计等于物料的项目领料金额
+     * 按项目顺序计算累计数量对应的金额，再用相邻累计金额之差分摊到项目。
+     * 正向领料不会分到负数，退料保留负号；无法关联项目的数量按剩余金额入账。
      *
      * @param byProject 项目 → 数量
      * @param totalQty  物料的项目领料总数量
@@ -210,45 +303,50 @@ public class CostVoucherWriter {
     static Map<Long, BigDecimal> splitByProject(Map<Long, BigDecimal> byProject, BigDecimal totalQty, BigDecimal unitCost,
                                                 BigDecimal total) {
         Map<Long, BigDecimal> result = new LinkedHashMap<>();
-        BigDecimal qtyLeft = totalQty;
-        BigDecimal amountLeft = total;
-        Long last = null;
+        BigDecimal qty = BigDecimal.ZERO;
+        BigDecimal given = BigDecimal.ZERO;
+        // 领退相抵后的净额不能反推正向领料单价，正负混合时沿用本期单价，最后一项补差。
+        boolean proportional = totalQty.signum() > 0 && byProject.values().stream().noneMatch(v -> v.signum() < 0)
+                && Decimals.sum(byProject.values()).compareTo(totalQty) <= 0;
         for (Map.Entry<Long, BigDecimal> e : byProject.entrySet()) {
             if (e.getValue().signum() == 0) {
                 continue;
             }
-            BigDecimal amount = money(e.getValue().multiply(unitCost));
-            result.merge(e.getKey(), amount, BigDecimal::add);
-            qtyLeft = qtyLeft.subtract(e.getValue());
-            amountLeft = amountLeft.subtract(amount);
-            last = e.getKey();
+            qty = qty.add(e.getValue());
+            BigDecimal cumulative = qty.compareTo(totalQty) == 0 ? total : proportional
+                    ? CostCalculator.shareOf(total, qty, totalQty) : money(qty.multiply(unitCost));
+            result.put(e.getKey(), cumulative.subtract(given));
+            given = cumulative;
         }
-        if (amountLeft.signum() != 0) {
-            result.merge(qtyLeft.signum() == 0 && last != null ? last : null, amountLeft, BigDecimal::add);
+        if (given.compareTo(total) != 0) {
+            result.merge(null, total.subtract(given), BigDecimal::add);
         }
         return result;
     }
 
     /**
-     * 其他出入库的对方科目（贷方金额，负数记借方）：填写了收发类别的按「数量 × 本期单价」拆出，
+     * 其他出入库的对方科目（贷方金额，负数记借方）：填写了收发类别的按分摊金额或本期单价拆出，
      * 出库 借 出库类别的对方科目、入库 贷 入库类别的对方科目（凭证科目设置，未设置时同待处理财产损溢）；
      * 其余（盘盈盘亏、未填类别、计价差额等）计入待处理财产损溢，存货科目的金额不变
      *
      * @param other 其他出入库使存货增加的净额
      */
-    private Map<Long, BigDecimal> otherOffsets(CostSource src, Map<Long, FinMaterialCost> materials, BigDecimal other) {
+    private Map<Long, BigDecimal> otherOffsets(CostSource src, CostResult result, BigDecimal other, OtherOutSplit out) {
         Long pendingLoss = accountRules.accountId(AccountRole.PENDING_LOSS);
         Map<Long, BigDecimal> offsets = new LinkedHashMap<>();
         offsets.put(pendingLoss, other);
         Map<String, Long> accounts = new HashMap<>();
         BiConsumer<Map<Long, Map<String, BigDecimal>>, AccountRole> split = (byMaterial, role) -> byMaterial.forEach((m, byCategory) -> {
-            FinMaterialCost c = materials.get(m);
+            FinMaterialCost c = result.materials().get(m);
             if (c == null) {
                 return;
             }
-            byCategory.forEach((cat, qty) -> {
+            // 按固定的收发类别顺序分配尾差。
+            new TreeMap<>(byCategory).forEach((cat, qty) -> {
                 // 入库贷方为正，出库记借方（贷方为负）
-                BigDecimal amount = money(qty.multiply(c.getUnitCost()));
+                ActualOut actual = result.actualOuts().get(m);
+                BigDecimal amount = role == AccountRole.OTHER_IN_OFFSET ? receiptAmount(result, c, cat, qty)
+                        : actual != null ? actual.categoryAmount(cat) : out.take(c, ActualOut.Kind.OTHER, qty);
                 BigDecimal credit = role == AccountRole.OTHER_IN_OFFSET ? amount : amount.negate();
                 Long account = accounts.computeIfAbsent(role.name() + ":" + cat, k -> accountRules.accountId(role, cat));
                 offsets.merge(account, credit, BigDecimal::add);

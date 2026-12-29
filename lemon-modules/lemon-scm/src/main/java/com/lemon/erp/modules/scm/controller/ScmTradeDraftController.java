@@ -83,7 +83,8 @@ public class ScmTradeDraftController {
     @PostMapping("/{id}/post")
     @PreAuthorize("@ss.hasPerm('scm:' + #kind + ':post') and (#req == null or @ss.hasPerm('scm:' + #kind + ':add'))")
     @OperLog(title = "出入库草稿-审核", type = OperType.UPDATE) // i18n-ignore
-    public R<Long> post(@PathVariable String kind, @PathVariable Long id, @Valid @RequestBody(required = false) TradeDocRequest req) {
-        return R.ok(draftService.post(TradeKind.ofPath(kind), id, req));
+    public R<Long> post(@PathVariable String kind, @PathVariable Long id, @Valid @RequestBody(required = false) TradeDocRequest req,
+                        @RequestParam(required = false) Long revision) {
+        return R.ok(draftService.post(TradeKind.ofPath(kind), id, req, revision));
     }
 }

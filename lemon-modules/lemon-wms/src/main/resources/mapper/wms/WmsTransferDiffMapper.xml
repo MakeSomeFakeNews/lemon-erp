@@ -2,6 +2,19 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.lemon.erp.modules.wms.mapper.WmsTransferDiffMapper">
 
+    <!-- 空分支保留库存唯一键的字符排序规则。只报本次登记造成的重复，旧差异不阻碍其他新号。 -->
+    <select id="duplicateOverSerial" resultType="java.lang.String">
+        SELECT MIN(CASE WHEN s.proposed = 1 THEN s.serial_no END)
+        FROM (
+            SELECT serial_no, 0 AS proposed FROM wms_serial WHERE 1 = 0
+            <foreach collection="registered" item="sn"> UNION ALL SELECT #{sn}, 0 </foreach>
+            <foreach collection="proposed" item="sn"> UNION ALL SELECT #{sn}, 1 </foreach>
+        ) s
+        GROUP BY s.serial_no
+        HAVING COUNT(*) > 1 AND MAX(s.proposed) = 1
+        LIMIT 1
+    </select>
+
     <select id="selectByDocId" resultType="com.lemon.erp.modules.wms.entity.WmsTransferDiff">
         SELECT f.id, f.doc_id, f.item_id, f.receipt_id, r.receipt_no, f.material_id, f.diff_type, f.qty, f.serial_nos, f.remark,
                f.resolution, f.resolve_date, f.resolve_by, ru.nickname AS resolve_by_name, f.resolve_time, f.resolve_remark,

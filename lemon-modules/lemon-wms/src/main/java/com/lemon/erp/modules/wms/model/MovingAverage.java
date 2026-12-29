@@ -55,10 +55,15 @@ public final class MovingAverage {
      * @param refCost   参考成本价，可为空
      */
     public static Result apply(State s, BigDecimal qty, BigDecimal specified, BigDecimal refCost) {
+        return apply(s, qty, specified, refCost, null);
+    }
+
+    /** 来源单有准确成本金额时，单价只用于展示，不能再用舍入后的单价反算金额。 */
+    public static Result apply(State s, BigDecimal qty, BigDecimal specified, BigDecimal refCost, BigDecimal costAmount) {
         BigDecimal avg = average(s, refCost);
         BigDecimal cost = specified == null ? avg : specified;
         if (qty.signum() >= 0) {
-            BigDecimal amount = money(qty.multiply(cost));
+            BigDecimal amount = costAmount != null ? money(costAmount) : money(qty.multiply(cost));
             BigDecimal nq = s.qty().add(qty);
             BigDecimal na = s.amount().add(amount);
             return new Result(state(nq, na, cost), cost, amount);
@@ -70,7 +75,7 @@ public final class MovingAverage {
             // 出完：剩余金额全部转出；数量账实不符（成本数量少于出库数量）时超出部分按单价计价
             amount = s.amount().add(money(nq.negate().multiply(cost)));
         } else {
-            amount = money(out.multiply(cost));
+            amount = costAmount != null ? money(costAmount) : money(out.multiply(cost));
             if (amount.compareTo(s.amount()) > 0 && s.amount().signum() >= 0) {
                 amount = s.amount();
             }
@@ -89,6 +94,18 @@ public final class MovingAverage {
     /** 不指定单价、只按当前均价计价的金额（调拨、查询） */
     public static BigDecimal value(BigDecimal qty, BigDecimal unitCost) {
         return money(qty.multiply(unitCost));
+    }
+
+    /** 一定数量按账面金额应分得的成本：达到结存数量时为全部结存金额，超出部分按均价 */
+    public static BigDecimal portion(State s, BigDecimal qty, BigDecimal refCost) {
+        BigDecimal avg = average(s, refCost);
+        if (s.qty().signum() <= 0 || s.amount().signum() < 0) {
+            return money(qty.multiply(avg));
+        }
+        if (qty.compareTo(s.qty()) >= 0) {
+            return s.amount().add(money(qty.subtract(s.qty()).multiply(avg)));
+        }
+        return s.amount().multiply(qty).divide(s.qty(), 2, RoundingMode.HALF_UP);
     }
 
     /**

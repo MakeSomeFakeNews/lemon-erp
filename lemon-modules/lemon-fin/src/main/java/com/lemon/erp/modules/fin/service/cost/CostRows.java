@@ -27,9 +27,11 @@ public final class CostRows {
         public static final QtyAmount ZERO = new QtyAmount(BigDecimal.ZERO, BigDecimal.ZERO);
     }
 
-    /** 物料本期的库存流水合计：入库、出库，其中销售出库、销售退货 */
-    public record StockSums(BigDecimal inQty, BigDecimal outQty, BigDecimal salesOut, BigDecimal salesReturn) {
-        public static final StockSums ZERO = new StockSums(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+    /** 本期库存流水合计，采购及采购退货数量用于和交易单据逐项核对 */
+    public record StockSums(BigDecimal inQty, BigDecimal outQty, BigDecimal salesOut, BigDecimal salesReturn,
+                            BigDecimal purchaseIn, BigDecimal purchaseReturn) {
+        public static final StockSums ZERO = new StockSums(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                BigDecimal.ZERO, BigDecimal.ZERO);
     }
 
     /** 工单中某物料本期的领料（含补料）、退料、完工数量 */
@@ -82,7 +84,7 @@ public final class CostRows {
     /**
      * 工单基本信息
      *
-     * @param qty            应完工数量 = 工单数量 − 报工报废（完工达到它时转出全部成本）
+     * @param qty            应完工数量 = 期末工单计划数量 − 截至期末的有效报工报废数量
      * @param finishedBefore 期初之前累计完工数量
      * @param closeDate      关闭日期（未关闭为空）
      */
@@ -102,6 +104,25 @@ public final class CostRows {
     public record ConsumeRow(Long materialId, Long deptId, Long accountId, BigDecimal qty) {
     }
 
+    /** 采购单据中一个订单行的数量和计入成本的金额 */
+    public record TradePart(Long orderItemId, BigDecimal qty, BigDecimal net) {
+    }
+
+    /**
+     * 工单某物料在期初之前的净领料
+     *
+     * @param amount    已计入工单的金额，有期间没有核算单价时为空
+     * @param wipQty    其中仍在在产品中的数量，不含已随完工转出的
+     * @param wipAmount 仍在在产品中的金额，amount 为空时为空
+     */
+    public record PriorIssue(BigDecimal qty, BigDecimal amount, BigDecimal wipQty, BigDecimal wipAmount) {
+        PriorIssue(BigDecimal qty, BigDecimal amount) {
+            this(qty, amount, qty, amount);
+        }
+
+        public static final PriorIssue ZERO = new PriorIssue(BigDecimal.ZERO, BigDecimal.ZERO);
+    }
+
     /**
      * 移动加权平均、先进先出物料的一笔出入库（按单据 + 物料汇总）
      *
@@ -111,10 +132,33 @@ public final class CostRows {
      * @param qty      入库为正、出库为负（红字单相反）
      * @param tradeQty 采购入库 / 退货单据中该物料的数量
      * @param tradeNet 采购入库 / 退货单据中该物料的不含税金额，不是采购单据时为空
-     * @param woId     完工入库的工单
+     * @param woId      完工入库的工单
+     * @param orderId   采购入库 / 退货的采购订单
+     * @param issueWoId 领料、补料、退料的工单
+     * @param projectId 项目领料的项目
+     * @param parts     采购入库 / 退货中各订单行的数量、金额
+     * @param ioCategory 其他出入库的收发类别，未填写时为空
      */
     public record CostEvent(Long materialId, LocalDate bizDate, String bizType, StockBizType docKind, String sourceNo,
-                            BigDecimal qty, BigDecimal tradeQty, BigDecimal tradeNet, Long woId) {
+                            BigDecimal qty, BigDecimal tradeQty, BigDecimal tradeNet, Long woId,
+                            Long orderId, Long issueWoId, Long projectId, List<TradePart> parts, String ioCategory) {
+
+        public CostEvent(Long materialId, LocalDate bizDate, String bizType, StockBizType docKind, String sourceNo,
+                         BigDecimal qty, BigDecimal tradeQty, BigDecimal tradeNet, Long woId,
+                         Long orderId, Long issueWoId, Long projectId, List<TradePart> parts) {
+            this(materialId, bizDate, bizType, docKind, sourceNo, qty, tradeQty, tradeNet, woId, orderId, issueWoId, projectId, parts, null);
+        }
+
+        public CostEvent(Long materialId, LocalDate bizDate, String bizType, StockBizType docKind, String sourceNo,
+                         BigDecimal qty, BigDecimal tradeQty, BigDecimal tradeNet, Long woId, Long orderId, Long issueWoId, Long projectId) {
+            this(materialId, bizDate, bizType, docKind, sourceNo, qty, tradeQty, tradeNet, woId, orderId, issueWoId, projectId, List.of());
+        }
+
+        public CostEvent(Long materialId, LocalDate bizDate, String bizType, StockBizType docKind, String sourceNo,
+                         BigDecimal qty, BigDecimal tradeQty, BigDecimal tradeNet, Long woId) {
+            this(materialId, bizDate, bizType, docKind, sourceNo, qty, tradeQty, tradeNet, woId, null, null, null);
+        }
+
         public boolean is(Enum<?>... types) {
             return bizTypeIs(bizType, List.of(types));
         }

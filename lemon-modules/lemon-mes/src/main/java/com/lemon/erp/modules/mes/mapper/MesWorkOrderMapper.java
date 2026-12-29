@@ -9,6 +9,7 @@ import com.lemon.erp.modules.mes.entity.MesWorkOrder;
 import org.apache.ibatis.annotations.Param;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +59,10 @@ public interface MesWorkOrderMapper extends BaseMapper<MesWorkOrder> {
 
     /** 第一道工序在该工作中心的未结束工单，数据权限部门改为工作中心的所属车间 */
     int updateOpenDeptByFirstWorkCenter(@Param("workCenterId") Long workCenterId, @Param("deptId") Long deptId);
+
+    /** 保存已下达工单的计划数量变动，供月末核算还原期末计划量 */
+    int insertQtyChange(@Param("woId") Long woId, @Param("changeDate") LocalDate changeDate,
+                        @Param("beforeQty") BigDecimal beforeQty, @Param("afterQty") BigDecimal afterQty);
 
     /** 锁定工单（不限状态），串行处理同一工单的报工、撤销、委外收发、检验和完工入库 */
     int lock(@Param("id") Long id);

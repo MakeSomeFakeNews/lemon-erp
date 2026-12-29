@@ -75,13 +75,13 @@ public class MesDispatchService {
     }
 
     /** 派工，一次可以派多道工序、同一工序拆给多人；通知被派的人员和班组成员 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void create(DispatchRequests.Save req) {
-        // 先锁定工单再读取，同时派工、报工时可派数量不会算错；按 ID 排序避免互相等待
-        for (Long woId : new TreeSet<>(req.items().stream().map(DispatchRequests.Line::woId).toList())) {
-            workOrderService.lockExecutable(woId);
-            workOrderService.getExecutable(woId);
-        }
+        // 先校验全部工单的数据权限，再按主键锁齐。锁内复核可执行状态并按工序合计本批数量。
+        Set<Long> woIds = new TreeSet<>(req.items().stream().map(DispatchRequests.Line::woId).toList());
+        woIds.forEach(workOrderService::getAccessible);
+        workOrderService.lock(woIds);
+        woIds.forEach(workOrderService::getExecutable);
         checkAssignees(req.items());
         Map<Long, DispatchCandidate> ops = dispatchMapper.selectCandidates(null, null,
                         req.items().stream().map(DispatchRequests.Line::opId).collect(Collectors.toSet()), CANDIDATE_LIMIT).stream()
@@ -118,10 +118,9 @@ public class MesDispatchService {
     }
 
     /** 修改未完成的派工：改派、改数量（不少于已完成的）、改日期 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void update(Long id, DispatchRequests.Line req) {
-        // 先锁定工单再读取，与 create 相同
-        workOrderService.lockExecutable(req.woId());
+        // 按派工记录的实际工单加锁，不按客户端传来的工单提前加锁。
         MesDispatch d = lockPending(id);
         if (!d.getWoId().equals(req.woId()) || !d.getOpId().equals(req.opId())) {
             throw new BizException("mes.error.operationDoesNotBelongWorkOrder");
@@ -148,7 +147,7 @@ public class MesDispatchService {
     }
 
     /** 取消派工：还没有报工的删除，已部分完成的保留记录，剩余数量可以重新派 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void cancel(Long id) {
         MesDispatch d = lockPending(id);
         if (d.getGoodQty().signum() == 0 && d.getScrapQty().signum() == 0 && d.getHours().signum() == 0) {
@@ -211,8 +210,8 @@ public class MesDispatchService {
         if (d == null) {
             throw new BizException("mes.error.dispatchDoesNotExist");
         }
+        workOrderService.lock(List.of(d.getWoId()));
         workOrderService.getExecutable(d.getWoId());
-        workOrderService.lockExecutable(d.getWoId());
         MesDispatch current = dispatchMapper.selectForUpdate(id);
         if (current == null || current.getStatus() != DispatchStatus.PENDING) {
             throw new BizException("mes.error.dispatchEnded");

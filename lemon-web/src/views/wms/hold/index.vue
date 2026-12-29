@@ -64,7 +64,7 @@
                   key: 'release',
                   label: $t('wms.hold.release'),
                   icon: UnlockOutlined,
-                  show: record.status === HoldStatus.PENDING || record.status === HoldStatus.REJECTED,
+                  show: [HoldStatus.PENDING, HoldStatus.REJECTED, HoldStatus.SCRAPPING].includes(record.status),
                   perm: 'wms:hold:release',
                   onClick: () => openRelease(record)
                 }

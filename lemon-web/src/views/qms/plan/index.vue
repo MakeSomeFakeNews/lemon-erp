@@ -97,12 +97,12 @@
           <template v-if="form.samplingMode === SamplingMode.FIXED">
             <a-col :xs="12" :sm="5">
               <a-form-item :label="$t('qms.plan.fixedQty')" name="fixedQty" :extra="$t('qms.plan.fixedQtyExtra')">
-                <a-input-number v-model:value="form.fixedQty" :min="1" :precision="0" class="full" />
+                <a-input-number v-model:value="form.fixedQty" :min="0.0001" :max="99999999999999" :precision="4" class="full" />
               </a-form-item>
             </a-col>
             <a-col :xs="12" :sm="5">
               <a-form-item :label="$t('qms.plan.acceptQty')" name="acceptQty">
-                <a-input-number v-model:value="form.acceptQty" :min="0" :precision="0" class="full" />
+                <a-input-number v-model:value="form.acceptQty" :min="0" :max="maxAcceptQty(form.fixedQty, form.items || [])" :precision="0" class="full" />
               </a-form-item>
             </a-col>
           </template>
@@ -211,6 +211,7 @@ import { useFormDrawer } from '@/composables/useFormDrawer'
 import { useTable } from '@/composables/useTable'
 import { toOptions } from '@/utils/dict'
 import { useAction } from '@/composables/useAction'
+import { maxAcceptQty } from '@/utils/inspectionPlan'
 
 import { InspectionLevel, ItemMethod, QcType, SamplingMode } from '@/constants/enums'
 import { STATUS_ENABLED } from '@/utils/constants'
@@ -271,6 +272,8 @@ const drawer = useFormDrawer({
   create: addPlan,
   update: updatePlan,
   toPayload: (f) => ({
+    editRevision: f.editRevision,
+    revision: f.revision,
     name: f.name,
     inspType: f.inspType,
     materialId: f.scope === 'material' ? f.materialId : null,
@@ -286,6 +289,7 @@ const drawer = useFormDrawer({
       name: i.name,
       method: i.method,
       standard: i.standard || null,
+      target: i.method === ItemMethod.QUANTITATIVE ? i.target ?? null : null,
       lowerLimit: i.method === ItemMethod.QUANTITATIVE ? i.lowerLimit ?? null : null,
       upperLimit: i.method === ItemMethod.QUANTITATIVE ? i.upperLimit ?? null : null,
       unit: i.method === ItemMethod.QUANTITATIVE ? i.unit || null : null,

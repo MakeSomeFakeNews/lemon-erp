@@ -4,10 +4,10 @@
 
     <insert id="insertBatch">
         INSERT INTO wms_stock_flow (biz_type, doc_id, doc_no, warehouse_id, location_id, material_id, batch_no, qty,
-                                    biz_price, cost_price, cost_amount, partner_id, partner_name, create_by, create_time, biz_date) VALUES
+                                    biz_price, cost_price, cost_amount, partner_id, partner_name, create_by, create_time, biz_date, cost_rounding) VALUES
         <foreach collection="list" item="f" separator=",">
             (#{f.bizType}, #{f.docId}, #{f.docNo}, #{f.warehouseId}, #{f.locationId}, #{f.materialId}, #{f.batchNo},
-             #{f.qty}, #{f.bizPrice}, #{f.costPrice}, #{f.costAmount}, #{f.partnerId}, #{f.partnerName}, #{f.createBy}, #{f.createTime}, #{f.bizDate})
+             #{f.qty}, #{f.bizPrice}, #{f.costPrice}, #{f.costAmount}, #{f.partnerId}, #{f.partnerName}, #{f.createBy}, #{f.createTime}, #{f.bizDate}, #{f.costRounding})
         </foreach>
     </insert>
 
@@ -68,13 +68,34 @@
     </update>
 
     <select id="selectPricedFlows" resultType="com.lemon.erp.modules.wms.dto.StockFlowView">
-        SELECT id, material_id, qty, cost_price, cost_amount
+        SELECT id, material_id, qty, cost_price, cost_amount, cost_rounding
         FROM wms_stock_flow
         WHERE biz_type = #{kind}
           AND doc_id = #{docId}
           AND material_id IN <foreach collection="materialIds" item="id" open="(" separator="," close=")">#{id}</foreach>
           AND cost_amount IS NOT NULL
         ORDER BY id
+    </select>
+
+    <!-- 单据全部流水的库存位置和成本金额（冲销按原流水金额反向） -->
+    <select id="selectDocFlows" resultType="com.lemon.erp.modules.wms.dto.StockFlowView">
+        SELECT id, warehouse_id, location_id, material_id, batch_no, qty, cost_price, cost_amount, cost_rounding
+        FROM wms_stock_flow
+        WHERE biz_type = #{kind} AND doc_id = #{docId}
+        ORDER BY id
+    </select>
+
+    <!-- 该仓数量归零后舍入误差已经结清（由最后一笔出库、调拨承担），只累计之后的 -->
+    <select id="sumTransferRounding" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(f.cost_rounding), 0)
+        FROM wms_stock_flow f
+        WHERE f.material_id = #{materialId} AND f.warehouse_id = #{warehouseId} AND f.biz_type = 'TRANSFER'
+          AND f.id &gt; COALESCE((
+              SELECT MAX(b.id) FROM (
+                  SELECT id, SUM(qty) OVER (ORDER BY id) AS balance
+                  FROM wms_stock_flow
+                  WHERE material_id = #{materialId} AND warehouse_id = #{warehouseId}
+              ) b WHERE b.balance = 0), 0)
     </select>
 
     <!-- 单据按库存位置（库位 + 物料 + 批次）汇总的成本金额：盘点单明细的差异金额 -->

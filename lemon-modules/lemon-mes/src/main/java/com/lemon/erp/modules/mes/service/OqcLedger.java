@@ -45,8 +45,8 @@ final class OqcLedger {
             return new Slot(l.getWarehouseId(), l.getLocationId(), Key.of(l.getMaterialId(), l.getBatchNo()), l.getSerialNo());
         }
 
-        HoldLine line(BigDecimal qty) {
-            return new HoldLine(warehouseId, locationId, key.materialId(), key.batchNo(), qty);
+        HoldLine line(BigDecimal qty, List<String> serials) {
+            return new HoldLine(warehouseId, locationId, key.materialId(), key.batchNo(), qty, serials);
         }
     }
 

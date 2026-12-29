@@ -28,6 +28,12 @@ public interface ScmOrderMapper extends BaseMapper<ScmOrder> {
     /** 出入库、关闭前锁定订单行（SELECT ... FOR UPDATE），返回最新状态（枚举名）；同一订单的出入库与关闭串行执行 */
     String selectStatusForUpdate(@Param("id") Long id);
 
+    /** 审批生效时当前读，避免按等待期间已失效的版本重新定价 */
+    ScmOrder selectForUpdate(@Param("id") Long id);
+
+    /** 预留已持有物料锁，订单被占用时返回空值，避免和先锁订单的出库反向等待 */
+    String tryLockForReservation(@Param("id") Long id);
+
     /** 客户未完成订单（未发货部分）的金额，排除指定订单 */
     BigDecimal selectOpenSalesAmount(@Param("customerId") Long customerId, @Param("excludeId") Long excludeId,
                                      @Param("statuses") Collection<OrderStatus> statuses);

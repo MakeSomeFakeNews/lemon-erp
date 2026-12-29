@@ -12,6 +12,9 @@ public interface HrPayrollMapper extends BaseMapper<HrPayroll> {
 
     HrPayroll selectDetail(@Param("id") Long id);
 
+    /** 取得月份锁后读取最新工资表 */
+    HrPayroll selectForUpdate(@Param("period") int period);
+
     /** 按明细重新汇总人数和金额 */
     void updateTotals(@Param("id") Long id);
 }

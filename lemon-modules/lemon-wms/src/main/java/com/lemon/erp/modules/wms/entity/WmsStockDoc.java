@@ -54,6 +54,9 @@ public class WmsStockDoc extends BaseEntity {
 
     private String remark;
 
+    /** 由不合格品处理单生成的报废出库单：处理单号，确认时只解除该处理单的待报废冻结 */
+    private String holdSourceNo;
+
     /** 来源单号：由采购入库、销售出库、工单领料等业务单据自动生成时填写 */
     private String sourceNo;
 

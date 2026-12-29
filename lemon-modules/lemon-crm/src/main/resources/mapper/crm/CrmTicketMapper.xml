@@ -41,6 +41,14 @@
         WHERE t.id = #{id}
     </select>
 
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.crm.entity.CrmTicket" flushCache="true">
+        SELECT * FROM crm_ticket WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <select id="countFeeBills" resultType="long">
+        SELECT COUNT(*) FROM fin_bill WHERE source_type = 'TICKET' AND source_id = #{id}
+    </select>
+
     <!-- 序列号出库轨迹 → 仓库出库单的来源单号 → 销售出库单（客户、日期） -->
     <select id="selectSerialSales" resultType="java.util.Map">
         SELECT l.material_id AS "materialId", m.code AS "materialCode", m.name AS "materialName",

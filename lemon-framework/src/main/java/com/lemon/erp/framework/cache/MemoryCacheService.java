@@ -35,7 +35,7 @@ public class MemoryCacheService implements CacheService {
             return null;
         }
         if (entry.expired()) {
-            store.remove(key);
+            store.remove(key, entry);
             return null;
         }
         return objectMapper.readValue(entry.json(), type);
@@ -58,6 +58,24 @@ public class MemoryCacheService implements CacheService {
     public void set(String key, Object value, Duration ttl) {
         long expireAt = ttl == null ? 0 : System.currentTimeMillis() + ttl.toMillis();
         store.put(key, new Entry(objectMapper.writeValueAsString(value), expireAt));
+    }
+
+    @Override
+    public boolean acquireLease(String key, String owner, Duration ttl) {
+        Entry lease = new Entry(objectMapper.writeValueAsString(owner), System.currentTimeMillis() + ttl.toMillis());
+        return store.compute(key, (k, old) -> old == null || old.expired() ? lease : old) == lease;
+    }
+
+    @Override
+    public boolean renewLease(String key, String owner, Duration ttl) {
+        Entry lease = new Entry(objectMapper.writeValueAsString(owner), System.currentTimeMillis() + ttl.toMillis());
+        return store.computeIfPresent(key, (k, old) -> !old.expired() && old.json().equals(lease.json()) ? lease : old) == lease;
+    }
+
+    @Override
+    public void releaseLease(String key, String owner) {
+        String expected = objectMapper.writeValueAsString(owner);
+        store.computeIfPresent(key, (k, old) -> old.json().equals(expected) ? null : old);
     }
 
     @Override

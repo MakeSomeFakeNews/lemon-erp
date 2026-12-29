@@ -45,8 +45,10 @@ class InspectionTasks {
         }
         sample(task, qty);
         inspectionMapper.update(Wrappers.<MesInspection>lambdaUpdate()
+                .setIncrBy(MesInspection::getRevision, 1)
                 .set(MesInspection::getInspectQty, task.getInspectQty()).set(MesInspection::getSampleQty, task.getSampleQty())
-                .set(MesInspection::getPlanId, task.getPlanId()).set(MesInspection::getSampleCode, task.getSampleCode())
+                .set(MesInspection::getPlanId, task.getPlanId()).set(MesInspection::getPlanRevision, task.getPlanRevision())
+                .set(MesInspection::getSampleCode, task.getSampleCode())
                 .set(MesInspection::getAcceptQty, task.getAcceptQty()).set(MesInspection::getRejectQty, task.getRejectQty())
                 .eq(MesInspection::getId, task.getId()).eq(MesInspection::getStatus, InspectionStatus.PENDING));
     }
@@ -55,6 +57,7 @@ class InspectionTasks {
         QmsViews.PlanMatch match = planService.match(task.getType(), task.getMaterialId(), qty);
         task.setInspectQty(qty);
         task.setPlanId(match == null ? null : match.plan().getId());
+        task.setPlanRevision(match == null ? null : match.plan().getRevision());
         task.setSampleQty(match == null ? qty : match.sampleQty());
         task.setSampleCode(match == null ? null : match.sampleCode());
         task.setAcceptQty(match == null ? null : match.acceptQty());

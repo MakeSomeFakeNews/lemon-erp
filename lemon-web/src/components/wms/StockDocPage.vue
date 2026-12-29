@@ -135,7 +135,7 @@
       @supplement="(prefill) => form.openCreate({ ...prefill, items: prefill.items.map(toRow) })"
       @open="(id) => openDetail({ id })"
     />
-    <TransferReceiveModal v-if="kind === 'transfer'" ref="receiveRef" @success="load" />
+    <TransferReceiveModal v-if="kind === 'transfer'" ref="receiveRef" @success="onReceiveSaved" />
   </div>
 </template>
 
@@ -298,6 +298,9 @@ function openDetail(record) {
 function onSaved() {
   load()
   if (detailOpen.value) detailRef.value?.reload()
+}
+function onReceiveSaved(_receiptId, docId) {
+  return Promise.all([load(), detailRef.value?.reloadTransit(docId)])
 }
 function onEditFromDetail(record) {
   form.value.openEdit(record)

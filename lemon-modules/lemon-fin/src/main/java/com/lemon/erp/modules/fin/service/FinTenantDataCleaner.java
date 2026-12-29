@@ -41,10 +41,10 @@ public class FinTenantDataCleaner implements TenantDataCleaner {
                         "fin_asset_check_item", "fin_consumable_use", "fin_consumable_use_item", "fin_note", "fin_note_log",
                         "fin_fund_transfer", "fin_fund_plan_item", "fin_bank_statement", "fin_bank_opening_item",
                         "fin_expense_claim", "fin_expense_claim_item", "fin_loan", "fin_loan_repay", "fin_asset",
-                        "fin_depreciation", "fin_cost_run", "fin_material_cost", "fin_cost_layer", "fin_wo_cost", "fin_budget",
+                        "fin_depreciation", "fin_cost_run", "fin_material_cost", "fin_cost_layer", "fin_wo_cost", "fin_wo_material_cost", "fin_budget",
                         "fin_commission", "fin_commission_line"),
                 TenantTable.master("fin_exchange_rate", "fin_std_cost_version", "fin_std_cost", "fin_commission_rule"),
-                TenantTable.keep("fin_account", "fin_currency", "fin_io_category", "fin_account_rule"),
+                TenantTable.keep("fin_book_control", "fin_account", "fin_currency", "fin_io_category", "fin_account_rule"),
                 // 资金账户保留，期初金额清零（期初未达账已随业务数据删除）
                 TenantTable.custom(CASH_ACCOUNT_TABLE));
     }

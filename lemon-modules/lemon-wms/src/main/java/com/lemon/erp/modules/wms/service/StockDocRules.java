@@ -133,9 +133,9 @@ public final class StockDocRules {
             throw new BizException("wms.error.quantitySerialManagedMaterialsMustInteger");
         }
         List<String> serials = splitSerials(text);
-        int count = qty.intValue();
-        if (strict ? serials.size() != count : serials.size() > count) {
-            throw new BizException("wms.error.numberSerialNumbersDoesNotMatch", serials.size(), count);
+        int comparison = BigDecimal.valueOf(serials.size()).compareTo(qty);
+        if (strict ? comparison != 0 : comparison > 0) {
+            throw new BizException("wms.error.numberSerialNumbersDoesNotMatch", serials.size(), qty.stripTrailingZeros().toPlainString());
         }
         for (String sn : serials) {
             if (sn.length() > MAX_SERIAL_LENGTH) {

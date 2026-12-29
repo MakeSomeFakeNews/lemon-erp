@@ -3,6 +3,7 @@ package com.lemon.erp.modules.wms.entity;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.lemon.erp.common.base.BaseEntity;
 import com.lemon.erp.modules.wms.model.TransferDiffType;
@@ -55,6 +56,10 @@ public class WmsTransferDiff extends BaseEntity {
 
     /** 处理生成的单据：确认损耗的报废出库单、多发让步接收的调拨单草稿 */
     private Long refDocId;
+
+    /** 本次退回或损耗实际冲回的成本。多发退回不记库存，验收、待处理和旧记录也为空 */
+    @JsonIgnore
+    private BigDecimal backCost;
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Long createBy;

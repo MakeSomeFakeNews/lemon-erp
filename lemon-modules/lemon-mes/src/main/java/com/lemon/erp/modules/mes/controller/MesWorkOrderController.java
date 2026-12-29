@@ -100,7 +100,7 @@ public class MesWorkOrderController {
     @PreAuthorize("@ss.hasPerm('mes:wo:release')")
     @OperLog(title = "生产工单-关闭", type = OperType.UPDATE) // i18n-ignore
     public R<Void> close(@PathVariable Long id) {
-        workOrderService.close(id);
+        docService.close(id);
         return R.ok();
     }
 

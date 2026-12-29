@@ -50,8 +50,14 @@ public class ScmTradeDraft extends BaseEntity {
     /** 发票类型（业务字典 scm_invoice_kind）：只保存直接开单的；引用订单时查询返回订单的发票类型 */
     private String invoiceKind;
 
-    /** 引用订单的采购入库：本单的订单优惠（含税，订单币种），为空按订单的整单优惠分摊 */
+    /** 旧版引用订单的采购入库优惠（订单币），只用于兼容历史草稿 */
     private BigDecimal orderDiscount;
+
+    /** 本单手工指定的订单优惠（本位币），为空按原订单分摊 */
+    private BigDecimal orderDiscountBase;
+
+    /** 草稿整体修订号 */
+    private Long revision;
 
     private BigDecimal freight;
 
@@ -65,7 +71,7 @@ public class ScmTradeDraft extends BaseEntity {
 
     private BigDecimal totalQty;
 
-    /** 价税合计（按录入的单价 / 订单单价估算，审核后以出入库单为准） */
+    /** 价税合计（按录入的单价或订单实际执行余额估算，审核后以出入库单为准） */
     private BigDecimal totalAmount;
 
     private String remark;

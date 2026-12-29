@@ -8,6 +8,7 @@ import com.lemon.erp.modules.mes.dto.WoDocItemRequest;
 import com.lemon.erp.modules.mes.entity.MesWoMaterial;
 import com.lemon.erp.modules.mes.entity.MesWorkOrder;
 import com.lemon.erp.modules.mes.mapper.MesWoMaterialMapper;
+import com.lemon.erp.modules.wms.model.StockChange;
 import com.lemon.erp.modules.wms.service.WmsStockQueryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -49,22 +50,41 @@ class WoBackflushService {
                 .map(m -> line(m, need(wo, finished, m))).filter(l -> l.qty().signum() > 0).toList();
     }
 
+    /** 提前关闭只补扣已经耗用的报废品用料，不扣未生产的部分 */
+    boolean needsClosePick(MesWorkOrder wo) {
+        return wo.getScrapQty().signum() > 0;
+    }
+
+    List<StockChange> previewClose(MesWorkOrder wo) {
+        if (!needsClosePick(wo)) {
+            return List.of();
+        }
+        List<StockChange> changes = new ArrayList<>();
+        allocate(wo, wo.getFinishedQty(), false).forEach((warehouseId, items) -> items.forEach(i ->
+                changes.add(StockChange.of(warehouseId, i.locationId(), i.materialId(), i.batchNo(), i.qty().negate(), List.of()))));
+        return changes;
+    }
+
     /**
      * 完工入库时扣料的领料明细，按仓库分组。先锁定工单用料再计算，同一工单并发完工时不会重复扣
      *
      * @throws BizException 有物料的倒冲仓库库存不足，列出全部不足的物料
      */
     Map<Long, List<WoDocItemRequest>> pick(MesWorkOrder wo, BigDecimal finished) {
+        return allocate(wo, finished, true);
+    }
+
+    private Map<Long, List<WoDocItemRequest>> allocate(MesWorkOrder wo, BigDecimal finished, boolean lock) {
         List<MesWoMaterial> materials = woMaterialMapper.selectByWo(wo.getId()).stream().filter(MesWoMaterial::isBackflushed).toList();
         if (materials.isEmpty()) {
             return Map.of();
         }
-        Map<Long, MesWoMaterial> locked = woMaterialMapper.selectForUpdate(wo.getId()).stream()
+        Map<Long, MesWoMaterial> current = (lock ? woMaterialMapper.selectForUpdate(wo.getId()) : materials).stream()
                 .collect(Collectors.toMap(MesWoMaterial::getId, Function.identity()));
         Map<Long, List<WoDocItemRequest>> byWarehouse = new LinkedHashMap<>();
         List<String> shorts = new ArrayList<>();
         for (MesWoMaterial m : materials) {
-            BigDecimal need = need(wo, finished, locked.get(m.getId()));
+            BigDecimal need = need(wo, finished, current.get(m.getId()));
             if (need.signum() <= 0) {
                 continue;
             }

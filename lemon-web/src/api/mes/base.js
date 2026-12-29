@@ -75,7 +75,7 @@ export const getInspection = (id) => request.get(`/mes/inspection/${id}`)
 export const addInspection = (data) => request.post('/mes/inspection', data)
 export const updateInspection = (id, data) => request.put(`/mes/inspection/${id}`, data)
 export const deleteInspection = (id) => request.delete(`/mes/inspection/${ids(id)}`)
-export const confirmInspection = (id) => request.post(`/mes/inspection/${id}/confirm`)
+export const confirmInspection = (id, revision) => request.post(`/mes/inspection/${id}/confirm`, null, { params: { revision } })
 /** by：TYPE 按检验类型 | SUPPLIER 按供应商 */
 export const qualitySummary = (params) => request.get('/mes/inspection/summary', { params })
 

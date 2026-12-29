@@ -48,7 +48,7 @@ export const getInspection = (id) => get(`/mes/inspection/${id}`)
 export const addInspection = (data) => post('/mes/inspection', data)
 export const updateInspection = (id, data) => put(`/mes/inspection/${id}`, data)
 /** 确认后不能修改；不合格时生成不合格品处理单 */
-export const confirmInspection = (id) => post(`/mes/inspection/${id}/confirm`)
+export const confirmInspection = (id, revision) => post(`/mes/inspection/${id}/confirm`, null, { params: { revision } })
 /** 匹配检验方案与抽样结果：{ type, materialId, lotQty } → { plan, sampleQty, sampleCode, acceptQty, rejectQty } */
 export const matchPlan = (params) => get('/qms/plan/match', params, { silent: true })
 

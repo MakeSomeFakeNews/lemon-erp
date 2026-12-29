@@ -68,16 +68,29 @@
         GROUP BY supplier_id
     </select>
 
+    <select id="selectOpenIqc" resultType="com.lemon.erp.modules.mes.entity.MesInspection" flushCache="true">
+        SELECT * FROM mes_inspection
+        WHERE type = 'IQC' AND source_no = #{sourceNo} AND material_id = #{materialId}
+          AND COALESCE(batch_no, '') = #{batchNo} AND status IN ('PENDING', 'DRAFT')
+        ORDER BY id FOR UPDATE
+    </select>
+
     <select id="selectOpenOqc" resultType="com.lemon.erp.modules.mes.entity.MesInspection" flushCache="true">
         SELECT * FROM mes_inspection
         WHERE type = 'OQC' AND source_no = #{deliveryNo} AND status IN ('PENDING', 'DRAFT')
         ORDER BY id FOR UPDATE
     </select>
 
-    <select id="selectOqcPassDrafts" resultType="com.lemon.erp.modules.mes.entity.MesInspection" flushCache="true">
-        SELECT id, source_no, inspect_serials FROM mes_inspection
-        WHERE type = 'OQC' AND status = 'DRAFT' AND result &lt;&gt; 'FAIL'
-          AND material_id = #{materialId} AND inspect_serials IS NOT NULL AND pick_snapshot IS NOT NULL
+    <select id="selectOqcForms" resultType="com.lemon.erp.modules.mes.entity.MesInspection" flushCache="true">
+        SELECT id, source_no, batch_no, status, inspect_serials, pick_snapshot FROM mes_inspection
+        WHERE type = 'OQC' AND material_id = #{materialId}
+          AND ((status = 'DRAFT' AND pick_snapshot IS NOT NULL
+                <choose>
+                    <when test="quantity">AND inspect_serials IS NULL</when>
+                    <otherwise>AND inspect_serials IS NOT NULL</otherwise>
+                </choose>
+                <if test="!withdraw">AND result &lt;&gt; 'FAIL'</if>)
+               <if test="withdraw">OR status = 'PENDING'</if>)
           AND source_no IN <foreach collection="deliveries" item="no" open="(" separator="," close=")">#{no}</foreach>
         ORDER BY source_no, id FOR UPDATE
     </select>

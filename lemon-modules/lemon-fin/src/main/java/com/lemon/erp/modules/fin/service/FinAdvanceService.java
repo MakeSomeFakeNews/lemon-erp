@@ -15,25 +15,32 @@ import com.lemon.erp.modules.fin.dto.SettlementItemRequest;
 import com.lemon.erp.modules.fin.entity.FinAdvance;
 import com.lemon.erp.modules.fin.entity.FinAdvanceApply;
 import com.lemon.erp.modules.fin.entity.FinBill;
+import com.lemon.erp.modules.fin.entity.FinVoucher;
 import com.lemon.erp.modules.fin.mapper.FinAdvanceApplyMapper;
 import com.lemon.erp.modules.fin.mapper.FinAdvanceMapper;
 import com.lemon.erp.modules.fin.mapper.FinBillMapper;
 import com.lemon.erp.modules.fin.mapper.FinSettlementAdvanceMapper;
+import com.lemon.erp.modules.fin.mapper.FinSettlementMapper;
+import com.lemon.erp.modules.fin.entity.FinSettlement;
 import com.lemon.erp.modules.fin.entity.FinSettlementAdvance;
+import com.lemon.erp.framework.data.Queries;
 import com.lemon.erp.modules.fin.model.VoucherLine;
 import com.lemon.erp.modules.fin.model.VoucherSource;
 import com.lemon.erp.modules.wms.service.DocNoService;
 import com.lemon.erp.framework.finance.ExchangeRateProvider;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -52,6 +59,7 @@ public class FinAdvanceService {
     private final FinAdvanceMapper advanceMapper;
     private final FinAdvanceApplyMapper applyMapper;
     private final FinSettlementAdvanceMapper settlementAdvanceMapper;
+    private final FinSettlementMapper settlementMapper;
     private final FinBillMapper billMapper;
     private final FinBillService billService;
     private final FinVoucherService voucherService;
@@ -123,9 +131,9 @@ public class FinAdvanceService {
      * 冲抵应收应付单：每张单据冲抵金额不超过其未核销金额，合计不超过预收预付余额。
      * 外币预收预付只能冲抵同币种的单据，冲抵金额为原币
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void apply(Long id, LocalDate date, List<SettlementItemRequest> items) {
-        FinAdvance a = detail(id);
+        FinAdvance a = lock(id);
         boolean receipt = a.getKind() == SettleKind.RECEIPT;
         LocalDate d = date == null ? LocalDate.now() : date;
         periodGuard.checkOpen(d, "fin.label.advanceOffset");
@@ -156,13 +164,24 @@ public class FinAdvanceService {
      * 在收付款中冲抵（收付款确认 / 付款审批通过时，与核销同一事务）：校验、核销与 {@link #apply} 相同，但不单独生成凭证——
      * 借 预收账款 / 贷 应收账款（付款反之）并入收付款单的凭证；冲抵记录关联收付款单，删除收付款单时撤销
      */
-    void applyForSettlement(Long id, LocalDate date, List<SettlementItemRequest> items, Long settlementId) {
-        FinAdvance a = advanceMapper.selectById(id);
+    void applyForSettlement(FinAdvance locked, LocalDate date, List<SettlementItemRequest> items, Long settlementId) {
+        Applied r = doApply(locked, items);
+        insertApplies(locked.getId(), items, r, date, null, settlementId);
+    }
+
+    private FinAdvance lock(Long id) {
+        FinAdvance a = advanceMapper.selectForUpdate(id);
         if (a == null) {
             throw new BizException("fin.error.advanceDocumentDoesNotExist");
         }
-        Applied r = doApply(a, items);
-        insertApplies(id, items, r, date, null, settlementId);
+        return a;
+    }
+
+    /** 收付款选用、核销及撤销明细前按主键升序锁定全部预收预付，分配顺序仍由业务单据决定 */
+    Map<Long, FinAdvance> lockAll(List<Long> ids) {
+        Map<Long, FinAdvance> advances = new HashMap<>();
+        ids.stream().distinct().sorted().forEach(id -> advances.put(id, lock(id)));
+        return advances;
     }
 
     /** 撤销收付款单中的预收预付冲抵（删除已生效的收付款单时）：恢复单据的已核销和预收预付的已冲抵，删除冲抵记录 */
@@ -266,20 +285,49 @@ public class FinAdvanceService {
     }
 
     /** 删除：未冲抵且凭证未审核的预收预付单，同时删除其凭证 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(Long id) {
-        FinAdvance a = detail(id);
-        if (a.getUsedAmount().signum() != 0) {
+        FinAdvance before = advanceMapper.selectById(id);
+        if (before == null) {
+            throw new BizException("fin.error.advanceDocumentDoesNotExist");
+        }
+        // 多收 / 多付转入的由收付款单生成，只能随收付款单一起删除，否则收付款单无法撤销
+        FinSettlement source = Queries.first(settlementMapper, Wrappers.<FinSettlement>lambdaQuery()
+                .select(FinSettlement::getId, FinSettlement::getSettleNo).eq(FinSettlement::getAdvanceId, id));
+        if (source != null) {
+            throw new BizException("fin.error.advanceFromSettlement", before.getAdvanceNo(), source.getSettleNo());
+        }
+        remove(before);
+    }
+
+    /** 删除收付款单时一并删除其多收 / 多付转入的预收预付。旧版可能已单独删除，此时没有余额需要恢复 */
+    void deleteForSettlement(Long id) {
+        FinAdvance before = advanceMapper.selectById(id);
+        if (before != null) {
+            remove(before);
+        }
+    }
+
+    private void remove(FinAdvance before) {
+        Long id = before.getId();
+        // 原凭证可能正在审核，等待它时不占用预收预付。取得主单锁后与所有冲抵路径互斥。
+        FinVoucher voucher = voucherService.lockOwned(before.getVoucherId());
+        FinAdvance a = lock(id);
+        if (!Objects.equals(before.getVoucherId(), a.getVoucherId())) {
+            throw new BizException("fin.error.dataChangedRefresh");
+        }
+        if (a.getUsedAmount().signum() != 0 || Decimals.nz(a.getUsedFc()).signum() != 0
+                || applyMapper.exists(Wrappers.<FinAdvanceApply>lambdaQuery().eq(FinAdvanceApply::getAdvanceId, id))) {
             throw new BizException("fin.error.advanceHasOffsetCannotDeleted");
         }
         // 被收付款草稿、审批中的付款单选用的不能删除（确认时要冲抵）
         if (settlementAdvanceMapper.exists(Wrappers.<FinSettlementAdvance>lambdaQuery().eq(FinSettlementAdvance::getAdvanceId, id))) {
             throw new BizException("fin.error.advanceSelectedBySettlement", a.getAdvanceNo());
         }
-        if (a.getVoucherId() != null) {
-            voucherService.deleteOwned(a.getVoucherId());
+        if (advanceMapper.deleteUnused(id) != 1) {
+            throw new BizException("fin.error.dataChangedRefresh");
         }
-        advanceMapper.deleteById(id);
+        voucherService.deleteLockedOwned(voucher);
     }
 
     /** 往来单位未冲抵完的预收 / 预付款（收付款中勾选冲抵），按收付日期从早到晚 */

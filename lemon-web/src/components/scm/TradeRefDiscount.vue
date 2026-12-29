@@ -2,8 +2,8 @@
   <div>
     <!-- 引用订单 / 原单：明细按优惠前单价显示（不改单价），订单优惠在合计处整单扣减（退货即扣回原单的优惠），金额以保存后的单据为准；
          采购入库可按供应商实际给的优惠修改本单的订单优惠 -->
-    <div v-if="form.items.length && (refDiscount > 0 || discountEditable)" class="ref-discount">
-      <span>{{ $t('scm.wholeDiscount.total') }} <b>{{ baseMoney.symbol }}{{ formatMoney(totalAmount) }}</b></span>
+    <div v-if="form.items.length && (refDiscount > 0 || discountEditable || foreign)" class="ref-discount">
+      <span>{{ $t('scm.wholeDiscount.total') }} <b>{{ ready ? baseMoney.symbol + formatMoney(totalAmount) : '—' }}</b></span>
       <span class="discount-cell">
         <a-tooltip :title="discountHint">
           <span class="dashed">{{ conf.returns ? $t('scm.wholeDiscount.returnShare') : $t('scm.wholeDiscount.orderShare') }}</span>
@@ -12,7 +12,7 @@
           <a-input-number
             :value="docDiscount"
             :min="0"
-            :max="totalAmount"
+            :max="ready ? totalAmount : undefined"
             :precision="2"
             :prefix="'−' + baseMoney.symbol"
             size="small"
@@ -23,17 +23,21 @@
         </template>
         <b v-else>−{{ baseMoney.symbol }}{{ formatMoney(refDiscount) }}</b>
       </span>
-      <span>{{ conf.returns ? $t('scm.wholeDiscount.refundAfter') : $t('scm.wholeDiscount.after') }} <b class="after">{{ baseMoney.symbol }}{{ formatMoney(afterAmount) }}</b></span>
+      <span>{{ conf.returns ? $t('scm.wholeDiscount.refundAfter') : $t('scm.wholeDiscount.after') }} <b class="after">{{ ready ? baseMoney.symbol + formatMoney(netAmount) : '—' }}</b></span>
+      <span v-if="ready && foreign" class="sub-text">
+        {{ $t('scm.trade.originalCurrency') }} {{ fcText(first.currency, netAmountFc, first.exchangeRate) }}
+      </span>
     </div>
-    <div v-if="discountChanged" class="discount-warn">{{ $t('scm.wholeDiscount.orderDiscountChanged', { amount: formatMoney(refDiscount) }) }}</div>
+    <div v-if="ready && discountChanged" class="discount-warn">{{ $t('scm.wholeDiscount.orderDiscountChanged', { amount: formatMoney(refDiscount) }) }}</div>
   </div>
 </template>
 
 <script setup>
 import { baseMoney } from '@/utils/baseCurrency'
+import { fcText, isForeign } from '@/components/fin/currency'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { TRADE_KINDS, formatMoney, lineAmount } from './scm'
+import { TRADE_KINDS, formatMoney } from './scm'
 import { round2 } from '@/utils/number'
 
 /**
@@ -42,21 +46,24 @@ import { round2 } from '@/utils/number'
  */
 const props = defineProps({
   kind: { type: String, required: true },
-  /** 表单：items（price 为成交价、grossPrice 为优惠前单价）、orderDiscount */
+  /** 表单：items（quote 为本次明细计价结果）、orderDiscount */
   form: { type: Object, required: true },
   /** 优惠前合计 */
-  totalAmount: { type: Number, default: 0 }
+  totalAmount: { type: Number, default: 0 },
+  ready: Boolean
 })
 const { t } = useI18n()
 const conf = computed(() => TRADE_KINDS[props.kind])
 
-/** 引用订单时按成交价（已扣除整单优惠分摊）估算的金额，以及与优惠前合计的差额（订单 / 原单的整单优惠分摊） */
-const netAmount = computed(() => round2(props.form.items.reduce((sum, i) => sum + lineAmount(i.qty, i.price), 0)))
-const refDiscount = computed(() => round2(props.totalAmount - netAmount.value))
+/** 手工优惠以本位币录入。两币金额均使用后端的逐行报价，不再二次扣减或折算 */
+const first = computed(() => props.form.items[0]?.quote)
+const foreign = computed(() => isForeign(first.value?.currency))
+const netAmountFc = computed(() => round2(props.form.items.reduce((sum, i) => sum + Number(i.quote?.amountFc ?? 0), 0)))
+const netAmount = computed(() => round2(props.form.items.reduce((sum, i) => sum + Number(i.quote?.amount ?? 0), 0)))
+const refDiscount = computed(() => round2(props.form.items.reduce((sum, i) => sum + Number(i.quote?.defaultDiscountShare ?? 0), 0)))
 /** 引用订单的采购入库可以修改本单的订单优惠（form.orderDiscount，为空按订单） */
 const discountEditable = computed(() => props.kind === 'purchaseIn')
 const docDiscount = computed(() => (discountEditable.value && props.form.orderDiscount != null ? Number(props.form.orderDiscount) : refDiscount.value))
-const afterAmount = computed(() => round2(props.totalAmount - docDiscount.value))
 const discountChanged = computed(() => discountEditable.value && props.form.orderDiscount != null && round2(props.form.orderDiscount) !== refDiscount.value)
 const discountHint = computed(() =>
   conf.value.returns

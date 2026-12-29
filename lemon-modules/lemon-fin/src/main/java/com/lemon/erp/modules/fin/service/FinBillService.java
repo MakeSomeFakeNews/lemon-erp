@@ -247,7 +247,11 @@ public class FinBillService {
             throw new BizException("fin.error.voucherHasGeneratedDeleteVoucherFinance", bill.getBillNo());
         }
         periodGuard.checkOpen(bill.getBillDate(), "fin.label.receivablePayable");
-        billMapper.deleteById(id);
+        // 检查之后可能已生成凭证或核销
+        if (billMapper.delete(Wrappers.<FinBill>lambdaQuery().eq(FinBill::getId, id).isNull(FinBill::getVoucherId)
+                .eq(FinBill::getSettledAmount, BigDecimal.ZERO)) != 1) {
+            throw new BizException("fin.error.dataChangedRefresh");
+        }
     }
 
     /**
@@ -426,7 +430,12 @@ public class FinBillService {
     @EventListener
     public void onOrderCloseAdjusted(OrderCloseAdjustedEvent e) {
         BillKind billKind = e.kind() == OrderKind.SALES ? BillKind.AR : BillKind.AP;
-        periodGuard.checkOpen(e.date(), billKind == BillKind.AR ? "fin.label.receivable" : "fin.label.payable");
+        if (billKind == BillKind.AP) {
+            // 采购尾差也计入本期存货成本，和采购入库共用核算截止点。
+            periodGuard.checkStockOpen(e.date(), "fin.label.payable");
+        } else {
+            periodGuard.checkOpen(e.date(), "fin.label.receivable");
+        }
         FinBill bill = newBill(billKind, e.partnerId(), BillSource.ORDER_ADJUST, e.orderId(), e.orderNo(), e.date(),
                 e.date().plusDays(paymentDays(billKind, e.partnerId())), e.amount(), e.taxAmount());
         if (e.currency() != null && !baseCurrency.code().equals(e.currency())) {
@@ -482,7 +491,10 @@ public class FinBillService {
         for (FinBill bill : pendingVouchers(kind, ids)) {
             Long voucherId = voucherService.createGenerated(bill.getBillDate(),
                     bill.getKind().voucherSource(), bill.getBillNo(), lines(bill));
-            billMapper.update(Wrappers.<FinBill>lambdaUpdate().set(FinBill::getVoucherId, voucherId).eq(FinBill::getId, bill.getId()));
+            if (billMapper.update(Wrappers.<FinBill>lambdaUpdate().set(FinBill::getVoucherId, voucherId)
+                    .eq(FinBill::getId, bill.getId()).isNull(FinBill::getVoucherId)) != 1) {
+                throw new BizException("fin.error.dataChangedRefresh");
+            }
             count++;
         }
         return count;
@@ -604,7 +616,7 @@ public class FinBillService {
                     .withCustomer(bill.getPartnerId()).withProject(bill.getProjectId()));
             if (isTradeDoc(bill) || bill.getSourceType() == BillSource.ORDER_ADJUST) {
                 // 销售出库 / 退货、订单尾差调整：主营业务收入按物料分类取科目
-                byCategory(bill, net).forEach((category, amount) -> lines.add(
+                byCategory(bill, net, "net").forEach((category, amount) -> lines.add(
                         VoucherLine.credit(summary, accountRules.accountId(AccountRole.REVENUE, category), null, amount)));
             } else {
                 // 项目开票计入合同负债，按完工百分比确认收入时再转入主营业务收入（项目月结）
@@ -645,7 +657,7 @@ public class FinBillService {
         if (bill.getSourceType() == BillSource.ORDER_ADJUST) {
             // 采购订单尾差调整：借 存货（按物料分类）、进项税额 / 贷 应付账款（红字时自动反向）
             String summary = "订单尾差调整 " + bill.getSourceNo() + " " + partner; // i18n-ignore
-            byCategory(bill, small ? bill.getAmount() : bill.getAmount().subtract(bill.getTaxAmount())).forEach((category, amount) -> lines.add(
+            byCategory(bill, small ? bill.getAmount() : bill.getAmount().subtract(bill.getTaxAmount()), small ? "gross" : "net").forEach((category, amount) -> lines.add(
                     VoucherLine.debit(summary, accountRules.accountId(AccountRole.INVENTORY, category), null, amount)));
             if (!small) {
                 lines.add(VoucherLine.debit(summary, accountRules.accountId(AccountRole.INPUT_VAT), null, bill.getTaxAmount()));
@@ -714,23 +726,32 @@ public class FinBillService {
         return bill.getSourceType() != null && bill.getSourceType().isTrade();
     }
 
-    /** 不含税金额按来源单据（出入库单 / 订单尾差调整）各物料分类的金额比例分摊，尾差计入最后一类 */
-    private Map<String, BigDecimal> byCategory(FinBill bill, BigDecimal net) {
+    /**
+     * 金额按来源单据（出入库单 / 订单尾差调整）各物料分类拆分：各分类已落账的金额合计与单据一致时直接采用
+     * （正负相抵时也不合并），否则（旧数据）按比例分摊，尾差计入最后一类
+     *
+     * @param field net 不含税，gross 含税（小规模纳税人的采购尾差，进项税额计入存货）
+     */
+    private Map<String, BigDecimal> byCategory(FinBill bill, BigDecimal amount, String field) {
         List<Map<String, Object>> rows = bill.getSourceType() == BillSource.ORDER_ADJUST
                 ? billMapper.selectOrderAdjustByCategory(bill.getSourceId()) : billMapper.selectSourceByCategory(bill.getSourceId());
-        BigDecimal total = Decimals.sum(rows, r -> new BigDecimal(r.get("net").toString()));
+        BigDecimal total = Decimals.sum(rows, r -> new BigDecimal(r.get(field).toString()));
+        // 退货单据的明细为正数、单据为红字
+        boolean reversed = total.signum() != 0 && total.negate().compareTo(amount) == 0;
+        boolean exact = reversed || total.compareTo(amount) == 0;
         Map<String, BigDecimal> result = new LinkedHashMap<>();
-        if (rows.isEmpty() || total.signum() == 0) {
-            result.put(null, net);
+        if (rows.isEmpty() || total.signum() == 0 && !exact) {
+            result.put(null, amount);
             return result;
         }
         BigDecimal allocated = BigDecimal.ZERO;
         for (int i = 0; i < rows.size(); i++) {
-            String category = (String) rows.get(i).get("category");
-            BigDecimal amount = i == rows.size() - 1 ? net.subtract(allocated)
-                    : net.multiply(new BigDecimal(rows.get(i).get("net").toString())).divide(total, Decimals.MONEY_SCALE, Decimals.ROUNDING);
-            result.merge(category, amount, BigDecimal::add);
-            allocated = allocated.add(amount);
+            BigDecimal value = new BigDecimal(rows.get(i).get(field).toString());
+            BigDecimal part = exact ? reversed ? value.negate() : value
+                    : i == rows.size() - 1 ? amount.subtract(allocated)
+                    : amount.multiply(value).divide(total, Decimals.MONEY_SCALE, Decimals.ROUNDING);
+            result.merge((String) rows.get(i).get("category"), part, BigDecimal::add);
+            allocated = allocated.add(part);
         }
         return result;
     }

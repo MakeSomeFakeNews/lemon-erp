@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.wms.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.lemon.erp.modules.wms.model.StockBizType;
 import lombok.Data;
@@ -31,6 +32,10 @@ public class StockFlowView {
     private BigDecimal costPrice;
     /** 成本金额，需要「查看成本金额」权限 */
     private BigDecimal costAmount;
+
+    /** 调拨的舍入误差，只在计价时使用 */
+    @JsonIgnore
+    private BigDecimal costRounding;
     /** 1 为升级前的历史流水，成本是按当时的成本核算单价 / 参考成本价回填的近似值 */
     private Integer costEstimated;
     private Long partnerId;

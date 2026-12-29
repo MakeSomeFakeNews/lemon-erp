@@ -17,6 +17,7 @@ import com.lemon.erp.modules.mes.model.WorkOrderCompletedEvent;
 import com.lemon.erp.modules.scm.event.TradeDocConfirmedEvent;
 import com.lemon.erp.modules.scm.model.TradeKind;
 import com.lemon.erp.modules.wms.entity.WmsStockHold;
+import com.lemon.erp.modules.wms.model.IncomingHoldChanged;
 import com.lemon.erp.modules.wms.service.StockHoldService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
@@ -67,6 +68,30 @@ public class MesInspectionTaskService {
         });
     }
 
+    /** 退货或手工放行后，剩余待检量重新抽样。已有草稿仅失效旧页面，保留原结论以便核对 */
+    @EventListener
+    public void onIncomingHoldChanged(IncomingHoldChanged event) {
+        String batch = StringUtils.hasText(event.batchNo()) ? event.batchNo() : null;
+        List<MesInspection> open = inspectionMapper.selectOpenIqc(event.sourceNo(), event.materialId(), event.batchNo());
+        boolean pending = false;
+        for (MesInspection i : open) {
+            if (i.getStatus() == InspectionStatus.PENDING) {
+                tasks.changeQty(i, event.pendingQty());
+                pending = true;
+            } else {
+                inspectionMapper.update(Wrappers.<MesInspection>lambdaUpdate().setIncrBy(MesInspection::getRevision, 1)
+                        .set(MesInspection::getLegacyEntry, 0)
+                        .eq(MesInspection::getId, i.getId()));
+            }
+        }
+        if (!pending && event.pendingQty().signum() > 0) {
+            MesInspection task = tasks.newTask(QcType.IQC, event.sourceNo(), event.materialId(), event.pendingQty());
+            task.setBatchNo(batch);
+            task.setSupplierId(event.supplierId());
+            inspectionMapper.insert(task);
+        }
+    }
+
     /**
      * 报工后
      *
@@ -100,6 +125,7 @@ public class MesInspectionTaskService {
                     .eq(MesInspection::getSourceNo, i.getSourceNo())
                     .eq(MesInspection::getMaterialId, i.getMaterialId())
                     .eq(i.getType() == QcType.FAI, MesInspection::getWoOpId, i.getWoOpId())
+                    .isNull(i.getType() == QcType.IQC && i.getBatchNo() == null, MesInspection::getBatchNo)
                     .eq(i.getBatchNo() != null, MesInspection::getBatchNo, i.getBatchNo()));
         }
     }

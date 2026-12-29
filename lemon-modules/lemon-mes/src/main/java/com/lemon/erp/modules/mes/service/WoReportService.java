@@ -50,6 +50,7 @@ import java.util.List;
 public class WoReportService {
 
     private final MesWorkOrderService workOrderService;
+    private final MesWoDocService woDocService;
     private final MesWoOpMapper woOpMapper;
     private final MesReportMapper reportMapper;
     private final MesDispatchMapper dispatchMapper;
@@ -143,7 +144,7 @@ public class WoReportService {
         if (dispatchId != null) {
             dispatchMapper.addDone(dispatchId, req.goodQty(), scrap, req.hours());
         }
-        afterReport(wo, op, ops, report.getId(), req.goodQty(), scrap, true);
+        afterReport(wo, op, ops, report, true);
     }
 
     /**
@@ -203,7 +204,7 @@ public class WoReportService {
             eventPublisher.publishEvent(new OpOutsourceAcceptedEvent(report.getId(), source.orderNo(), source.supplierId(), date, amount, tax,
                     "工序委外加工费 工单 " + wo.getWoNo() + " " + op.getName() + " 合格 " + plain(good))); // i18n-ignore
         }
-        afterReport(wo, op, ops, report.getId(), good, scrap, false);
+        afterReport(wo, op, ops, report, false);
     }
 
     /** 撤销工序委外的收回：撤销它生成的全部报工，限制与撤销报工相同；已转入完工产品的加工费一并冲减 */
@@ -250,13 +251,14 @@ public class WoReportService {
     }
 
     /** 报工之后：工单开工、生成检验任务，报废累计到工单并检查是否完工 */
-    private void afterReport(MesWorkOrder wo, MesWoOp op, List<MesWoOp> ops, Long reportId, BigDecimal good, BigDecimal scrap, boolean firstArticle) {
+    private void afterReport(MesWorkOrder wo, MesWoOp op, List<MesWoOp> ops, MesReport report, boolean firstArticle) {
+        BigDecimal scrap = report.getScrapQty();
         workOrderService.markStarted(wo.getId());
-        taskService.onReport(wo, op, reportId, isLast(op, ops), firstArticle, good, scrap);
+        workOrderService.addScrap(wo.getId(), scrap);
+        taskService.onReport(wo, op, report.getId(), isLast(op, ops), firstArticle, report.getGoodQty(), scrap);
         // 报废的产品不会再生产出来：完工 + 报废达到工单数量时完工
         if (scrap.signum() > 0) {
-            workOrderService.addScrap(wo.getId(), scrap);
-            workOrderService.completeIfDone(wo.getId());
+            woDocService.completeIfDone(wo.getId(), report.getReportDate());
         }
     }
 

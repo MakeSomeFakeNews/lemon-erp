@@ -83,7 +83,7 @@
         WHERE d.id = #{id}
     </select>
 
-    <select id="selectForUpdate" resultType="com.lemon.erp.modules.wms.entity.WmsStockDoc">
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.wms.entity.WmsStockDoc" flushCache="true">
         SELECT * FROM wms_stock_doc WHERE id = #{id} FOR UPDATE
     </select>
 
@@ -94,31 +94,101 @@
         ORDER BY id
     </select>
 
+    <!-- 在匹配同一调拨单的明细和流水之前先限定日期、仓库范围。 -->
+    <sql id="transferSummaryDocs">
+        d.kind = 'TRANSFER' AND d.status IN ('TRANSIT', 'PARTIAL', 'EXCEPTION', 'DONE')
+        <if test="q.warehouseId != null">AND (d.warehouse_id = #{q.warehouseId} OR d.to_warehouse_id = #{q.warehouseId})</if>
+        <if test="q.beginDate != null">AND d.biz_date &gt;= #{q.beginDate}</if>
+        <if test="q.endDate != null">AND d.biz_date &lt;= #{q.endDate}</if>
+    </sql>
+
+    <!-- 处理进度和差异按单据、物料、批次汇总，与在途成本结清的粒度一致。 -->
+    <sql id="transferSummaryBatches">
+        SELECT i.doc_id, i.material_id, i.batch_no, SUM(i.qty) AS sent_qty,
+               SUM(i.returned_qty + i.lost_qty) AS back_qty,
+               SUM(COALESCE(r.back_cost, 0) +
+                   ROUND(CASE WHEN COALESCE(i.transfer_pricing, 'SAME') = 'SAME' AND i.transfer_amount IS NOT NULL
+                              THEN i.transfer_amount * (i.returned_qty + i.lost_qty - COALESCE(r.qty, 0)) / i.qty
+                              ELSE COALESCE(i.cost_price, 0) * (i.returned_qty + i.lost_qty - COALESCE(r.qty, 0)) END, 2)) AS back_cost,
+               SUM(CASE WHEN i.transfer_price = i.cost_price AND i.transfer_amount = -fo.cost_amount
+                             AND r.qty = i.returned_qty + i.lost_qty AND r.qty &lt; i.qty
+                             THEN LEAST(r.back_cost, i.transfer_amount)
+                        ELSE ROUND(COALESCE(i.transfer_amount * (i.returned_qty + i.lost_qty) / i.qty,
+                                            (i.returned_qty + i.lost_qty) * i.transfer_price, 0), 2) END) AS back_transfer,
+               SUM(i.qty - i.received_qty - i.returned_qty - i.lost_qty) AS transit_qty
+        FROM (SELECT li.id, li.doc_id, li.material_id, li.location_id, li.batch_no, li.qty, li.received_qty, li.returned_qty,
+                     li.lost_qty, li.transfer_amount, li.transfer_price, li.cost_price, d.transfer_pricing, ROW_NUMBER() OVER (
+                         PARTITION BY li.doc_id, li.material_id, li.location_id, li.batch_no, li.qty ORDER BY li.id) AS line_no
+              FROM wms_stock_doc_item li
+              JOIN wms_stock_doc d ON d.id = li.doc_id
+              WHERE <include refid="transferSummaryDocs"/> AND d.in_transit = 1 AND d.red_of IS NULL) i
+        LEFT JOIN (SELECT f.doc_id, f.material_id, f.location_id, f.batch_no, f.qty, f.cost_amount,
+                          ROW_NUMBER() OVER (
+                              PARTITION BY f.doc_id, f.material_id, f.location_id, f.batch_no, f.qty ORDER BY f.id) AS line_no
+                   FROM wms_stock_flow f
+                   JOIN wms_stock_doc d ON d.id = f.doc_id
+                   WHERE <include refid="transferSummaryDocs"/> AND d.in_transit = 1 AND d.transfer_pricing &lt;&gt; 'SAME'
+                     AND f.biz_type = 'TRANSFER' AND f.qty &lt; 0) fo
+              ON fo.doc_id = i.doc_id AND fo.material_id = i.material_id AND fo.location_id = i.location_id
+             AND fo.batch_no = i.batch_no AND fo.qty = -i.qty AND fo.line_no = i.line_no
+        LEFT JOIN (SELECT td.item_id, SUM(td.qty) AS qty,
+                          SUM(COALESCE(td.back_cost, ROUND(ri.cost_price * td.qty, 2))) AS back_cost
+                   FROM wms_transfer_diff td
+                   JOIN wms_stock_doc_item ri ON ri.id = td.item_id
+                   WHERE td.resolution IN ('RETURN', 'LOSS') AND td.diff_type &lt;&gt; 'OVER'
+                     AND (td.back_cost IS NOT NULL OR ri.cost_price IS NOT NULL)
+                   GROUP BY td.item_id) r ON r.item_id = i.id
+        GROUP BY i.doc_id, i.material_id, i.batch_no
+    </sql>
+
+    <!-- 同仓换库位的正向流水也包含正常验收，只有跨仓调拨才用调出仓的正向流水计算退回成本。 -->
+    <sql id="transferSummaryFlowCosts">
+        SELECT f.doc_id, f.material_id, f.batch_no,
+               SUM(CASE WHEN f.qty &lt; 0 THEN -f.cost_amount END) AS sent_cost,
+               SUM(CASE WHEN f.qty &gt; 0 THEN f.cost_amount END) AS back_cost
+        FROM wms_stock_flow f
+        JOIN wms_stock_doc d ON d.id = f.doc_id
+        WHERE <include refid="transferSummaryDocs"/> AND d.in_transit = 1 AND d.red_of IS NULL
+          AND f.biz_type = 'TRANSFER' AND f.warehouse_id = d.warehouse_id
+          AND (f.qty &lt; 0 OR d.warehouse_id &lt;&gt; d.to_warehouse_id)
+        GROUP BY f.doc_id, f.material_id, f.batch_no
+    </sql>
+
     <!-- 调拨汇总：已调出（在途、部分到货、验收异常、已完成，含红字）的调拨单按 调出仓库 → 调入仓库 汇总，按业务日期筛选。
-         在途调拨退回调出仓、确认损耗的数量不算调出（数量、调出成本金额、调拨金额按明细的调出成本价、调拨价扣除），
+         退回、损耗不算调出。跨仓取退回调出仓的流水；同仓的正常验收也在本仓，改取差异处理实际冲回的成本。
+         旧差异按当时的单价逐笔舍入。缺少差异记录的同仓退回、损耗，同价按明细金额比例、差价按调出成本单价估算。
+         差价单中调拨价、调拨金额均与调出成本相同的行按实际冲回成本扣除，其他行按调拨金额比例扣除。全退或全损不留余额。
+         物料、库位、批次、数量重复时，调出流水与明细按 ID 顺序一一对应，与确认时的分摊顺序一致。
+         旧单逐次舍入可能已超出调出金额，每个物料批次最多冲回本批调出金额；红字单和直接调拨保留原金额。
          在途数量 = 实发 - 已验收 - 退回 - 损耗（含差异待处理的数量） -->
     <select id="selectTransferSummary" resultType="com.lemon.erp.modules.wms.dto.TransferSummaryRow">
         SELECT d.warehouse_id, w.name AS warehouse_name, d.to_warehouse_id, tw.name AS to_warehouse_name,
                SUM(CASE WHEN d.red_of IS NULL THEN 1 ELSE 0 END) AS doc_count, SUM(d.total_qty - COALESCE(x.back_qty, 0)) AS total_qty,
-               SUM(COALESCE(d.cost_amount, 0) - COALESCE(x.back_cost, 0)) AS cost_amount,
-               SUM(COALESCE(d.transfer_amount, 0) - COALESCE(x.back_transfer, 0)) AS transfer_amount,
+               SUM(CASE WHEN x.doc_id IS NULL THEN COALESCE(d.cost_amount, 0)
+                        WHEN d.total_qty = x.back_qty THEN 0
+                        ELSE GREATEST(COALESCE(d.cost_amount, 0) - COALESCE(x.back_cost, 0), 0) END) AS cost_amount,
+               SUM(CASE WHEN x.doc_id IS NULL THEN COALESCE(d.transfer_amount, 0)
+                        WHEN d.total_qty = x.back_qty THEN 0
+                        WHEN COALESCE(d.transfer_pricing, 'SAME') = 'SAME'
+                             THEN GREATEST(COALESCE(d.transfer_amount, 0) - COALESCE(x.back_cost, 0), 0)
+                        ELSE GREATEST(COALESCE(d.transfer_amount, 0) - COALESCE(x.back_transfer, 0), 0) END) AS transfer_amount,
                SUM(COALESCE(x.transit_qty, 0)) AS transit_qty, SUM(COALESCE(x.back_qty, 0)) AS back_qty,
                SUM(d.fee) AS fee
         FROM wms_stock_doc d
         LEFT JOIN wms_warehouse w ON w.id = d.warehouse_id
         LEFT JOIN wms_warehouse tw ON tw.id = d.to_warehouse_id
-        LEFT JOIN (SELECT i.doc_id, SUM(i.returned_qty + i.lost_qty) AS back_qty,
-                          SUM(ROUND((i.returned_qty + i.lost_qty) * COALESCE(i.cost_price, 0), 2)) AS back_cost,
-                          SUM(ROUND((i.returned_qty + i.lost_qty) * COALESCE(i.transfer_price, 0), 2)) AS back_transfer,
-                          SUM(i.qty - i.received_qty - i.returned_qty - i.lost_qty) AS transit_qty
-                   FROM wms_stock_doc_item i
-                   JOIN wms_stock_doc di ON di.id = i.doc_id
-                   WHERE di.kind = 'TRANSFER' AND di.in_transit = 1
-                   GROUP BY i.doc_id) x ON x.doc_id = d.id
-        WHERE d.kind = 'TRANSFER' AND d.status IN ('TRANSIT', 'PARTIAL', 'EXCEPTION', 'DONE')
-        <if test="q.warehouseId != null">AND (d.warehouse_id = #{q.warehouseId} OR d.to_warehouse_id = #{q.warehouseId})</if>
-        <if test="q.beginDate != null">AND d.biz_date &gt;= #{q.beginDate}</if>
-        <if test="q.endDate != null">AND d.biz_date &lt;= #{q.endDate}</if>
+        LEFT JOIN (
+            SELECT q.doc_id, SUM(q.back_qty) AS back_qty, SUM(q.transit_qty) AS transit_qty,
+                   SUM(q.back_transfer) AS back_transfer,
+                   SUM(CASE WHEN f.sent_cost IS NULL THEN COALESCE(f.back_cost, q.back_cost)
+                            WHEN q.sent_qty = q.back_qty THEN f.sent_cost
+                            ELSE LEAST(f.sent_cost, COALESCE(f.back_cost, q.back_cost)) END) AS back_cost
+            FROM (<include refid="transferSummaryBatches"/>) q
+            LEFT JOIN (<include refid="transferSummaryFlowCosts"/>) f
+                   ON f.doc_id = q.doc_id AND f.material_id = q.material_id AND f.batch_no = q.batch_no
+            GROUP BY q.doc_id
+        ) x ON x.doc_id = d.id
+        WHERE <include refid="transferSummaryDocs"/>
         GROUP BY d.warehouse_id, w.name, d.to_warehouse_id, tw.name
         ORDER BY w.name, tw.name
     </select>

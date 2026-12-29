@@ -30,6 +30,9 @@ public class PmCost extends BaseEntity {
     /** 金额（不含税） */
     private BigDecimal amount;
 
+    /** 领料核算前的暂估金额。核算后 amount 为实际发生额，撤销时据此恢复 */
+    private BigDecimal estimatedAmount;
+
     /** 发生日期 */
     private LocalDate costDate;
 

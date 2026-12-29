@@ -34,6 +34,22 @@
         ORDER BY n.id
     </select>
 
+    <select id="selectClosedInspections" resultType="java.lang.String">
+        SELECT i.insp_no
+        FROM mes_inspection i
+        LEFT JOIN qms_ncr n ON n.inspection_id = i.id
+        WHERE i.type = 'IQC' AND (i.result IN ('PASS', 'CONCESSION') OR n.status IN ('DONE', 'CANCELLED'))
+          AND i.insp_no IN <foreach collection="inspectionNos" item="no" open="(" separator="," close=")">#{no}</foreach>
+    </select>
+
+    <select id="selectInspectionNcrNos" resultType="com.lemon.erp.modules.mes.entity.QmsNcr">
+        SELECT i.insp_no, n.id, n.ncr_no
+        FROM mes_inspection i
+        JOIN qms_ncr n ON n.inspection_id = i.id
+        WHERE i.type = 'IQC'
+          AND i.insp_no IN <foreach collection="inspectionNos" item="no" open="(" separator="," close=")">#{no}</foreach>
+    </select>
+
     <select id="selectDetail" resultType="com.lemon.erp.modules.mes.entity.QmsNcr">
         <include refid="viewSelect"/>
         WHERE n.id = #{id}

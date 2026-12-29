@@ -12,6 +12,8 @@ import java.util.Map;
 
 public interface HrPayrollItemMapper extends BaseMapper<HrPayrollItem> {
 
+    HrPayrollItem selectForUpdate(@Param("payrollId") Long payrollId, @Param("itemId") Long itemId);
+
     /** @param keyword 工号或姓名 */
     List<HrPayrollItem> selectByPayroll(@Param("payrollId") Long payrollId, @Param("keyword") String keyword);
 

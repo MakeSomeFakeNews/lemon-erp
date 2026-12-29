@@ -36,6 +36,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -103,6 +104,7 @@ public class ScmOrderService {
         getAccessible(kind, id);
         ScmOrder order = orderMapper.selectDetail(id);
         order.setItems(itemMapper.selectByOrderId(id));
+        order.getItems().forEach(i -> i.setOpenGrossPrice(OrderLineAmounts.grossPrice(i)));
         return order;
     }
 
@@ -387,7 +389,7 @@ public class ScmOrderService {
      * 关闭：不再入库 / 出库（如供应商无法继续供货），已完成部分不受影响。
      * 先锁定订单（与进行中的出入库串行），部分出入库的行按订单口径调整尾差并生成应收 / 应付调整单（{@link ScmOrderCloseAdjuster}）
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void close(OrderKind kind, Long id) {
         ScmOrder order = getAccessible(kind, id);
         checkNotDirect(order);
@@ -402,7 +404,8 @@ public class ScmOrderService {
         if (updated == 0) {
             throw new BizException("scm.error.orderStatusHasChangedRefresh");
         }
-        closeAdjuster.adjust(order);
+        // 等待订单锁期间可能刚完成改价，按已更新并锁定的订单版本和实际执行金额关单。
+        closeAdjuster.adjust(orderMapper.selectById(id));
         // 下游联动关闭（未完成的生产计划等）
         eventPublisher.publishEvent(new OrderStatusChangedEvent(kind, id, order.getOrderNo(), OrderStatus.CLOSED));
     }
@@ -457,6 +460,17 @@ public class ScmOrderService {
             throw new BizException("scm.error.orderDoesNotExist");
         }
         return OrderStatus.valueOf(status);
+    }
+
+    /** 加锁后再次检查销售订单状态。物料锁必须先取得，此处只尝试锁单，不能反向等待出库 */
+    void lockForReservation(Long id) {
+        String status = orderMapper.tryLockForReservation(id);
+        if (status == null) {
+            throw new BizException("scm.error.orderBusyRetry");
+        }
+        if (!OrderStatus.valueOf(status).isExecutable()) {
+            throw new BizException("scm.error.onlyApprovedPartiallyDeliveredSalesOrders");
+        }
     }
 
     /** 在数据权限范围内的订单 */

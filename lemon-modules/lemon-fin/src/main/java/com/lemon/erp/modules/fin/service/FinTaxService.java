@@ -9,6 +9,7 @@ import com.lemon.erp.modules.fin.model.VoucherLine;
 import com.lemon.erp.modules.fin.model.VoucherSource;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -61,9 +62,9 @@ public class FinTaxService {
      * @param eduRate   教育费附加费率（%），默认 3
      * @param localRate 地方教育附加费率（%），默认 2
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public VatResult transfer(int period, BigDecimal cityRate, BigDecimal eduRate, BigDecimal localRate) {
-        periodService.checkOpen(period);
+        periodService.lockOpen(period);
         if (transferred(period)) {
             throw new BizException("fin.error.vatPeriodHasAlreadyTransferredDelete", period);
         }

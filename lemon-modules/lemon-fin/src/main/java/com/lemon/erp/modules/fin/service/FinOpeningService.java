@@ -27,6 +27,7 @@ import com.lemon.erp.modules.wms.model.CostMethod;
 import com.lemon.erp.modules.wms.service.WmsMaterialService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -66,6 +67,7 @@ public class FinOpeningService {
     private final FinAccountRuleService accountRules;
     private final FinPeriodMapper periodMapper;
     private final FinCostRunMapper runMapper;
+    private final FinBookControlService bookControl;
     private final FinMaterialCostMapper materialCostMapper;
     private final FinCostSourceMapper sourceMapper;
     private final WmsMaterialService materialService;
@@ -96,8 +98,10 @@ public class FinOpeningService {
         return rows;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void saveAccountOpenings(AccountOpeningRequest req) {
+        // 期初影响所有月份（含尚未建账的月份），检查和整批替换须与结账、反结账互斥。
+        bookControl.lockClosingState();
         if (periodMapper.exists(Wrappers.<FinPeriod>lambdaQuery().eq(FinPeriod::getStatus, PeriodStatus.CLOSED))) {
             throw new BizException("fin.error.somePeriodsClosedAccountOpeningBalances");
         }
@@ -194,9 +198,10 @@ public class FinOpeningService {
         return view;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void saveStockOpening(StockOpeningRequest req) {
         toYearMonth(req.startPeriod());
+        bookControl.advanceCost();
         int openPeriod = previous(req.startPeriod());
         if (runMapper.exists(Wrappers.<FinCostRun>lambdaQuery().eq(FinCostRun::getKind, CostRunKind.RUN))) {
             throw new BizException("fin.error.costsHaveCalculatedInventoryOpeningsNo");

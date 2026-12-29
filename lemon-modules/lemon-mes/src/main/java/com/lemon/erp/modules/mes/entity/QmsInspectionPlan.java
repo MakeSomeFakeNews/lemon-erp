@@ -24,6 +24,12 @@ public class QmsInspectionPlan extends BaseEntity {
 
     private String name;
 
+    /** 方案编辑版本。每次保存递增，包括仅修改名称、备注或项目顺序 */
+    private Long editRevision;
+
+    /** 检验规则版本。仅调整名称、备注或顺序不递增 */
+    private Long revision;
+
     private QcType inspType;
 
     /** 适用物料，与物料分类二选一 */

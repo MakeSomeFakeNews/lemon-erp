@@ -77,6 +77,7 @@ public class MesOpOutsourceService {
     private final MesWoOpMapper woOpMapper;
     private final MesWorkOrderMapper workOrderMapper;
     private final MesWorkOrderService workOrderService;
+    private final MesWoDocService woDocService;
     private final WoReportService reportService;
     private final MesInspectionTaskService inspectionTaskService;
     private final ScmSupplierService supplierService;
@@ -267,7 +268,7 @@ public class MesOpOutsourceService {
         }
         requireAny(any);
         refreshStatus(id);
-        items.values().stream().map(MesOpOutsourceItem::getWoId).distinct().forEach(workOrderService::completeIfDone);
+        items.values().stream().map(MesOpOutsourceItem::getWoId).distinct().forEach(woId -> woDocService.completeIfDone(woId, req.bizDate()));
         return docNo;
     }
 
@@ -299,7 +300,7 @@ public class MesOpOutsourceService {
                 throw new BizException("mes.error.opOutsourceSendReceived", plain(item.getAtSupplierQty()));
             }
             release(item.getOpId(), log.getQty());
-            workOrderService.completeIfDone(wo.getId());
+            woDocService.completeIfDone(wo.getId(), log.getBizDate());
             return;
         }
         if (log.getInspectionId() != null) {
@@ -356,7 +357,7 @@ public class MesOpOutsourceService {
         }
         refreshStatus(log.getOrderId());
         if (done.signum() > 0) {
-            workOrderService.completeIfDone(itemMapper.selectById(log.getItemId()).getWoId());
+            woDocService.completeIfDone(itemMapper.selectById(log.getItemId()).getWoId(), date);
         }
     }
 

@@ -10,6 +10,7 @@ import com.lemon.erp.modules.fin.service.cost.CostRows.CostEvent;
 import com.lemon.erp.modules.fin.service.cost.CostRows.CostMaterial;
 import com.lemon.erp.modules.fin.service.cost.CostRows.IoCategoryMovement;
 import com.lemon.erp.modules.fin.service.cost.CostRows.OutsourceConsumption;
+import com.lemon.erp.modules.fin.service.cost.CostRows.PriorIssue;
 import com.lemon.erp.modules.fin.service.cost.CostRows.QtyAmount;
 import com.lemon.erp.modules.fin.service.cost.CostRows.ReportCost;
 import com.lemon.erp.modules.fin.service.cost.CostRows.StockMovement;
@@ -28,6 +29,7 @@ import com.lemon.erp.modules.wms.model.StockOutType;
 import lombok.Getter;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -64,6 +66,10 @@ public final class CostSource {
     private final Map<Long, Map<Long, WoDocQty>> woDocs = new HashMap<>();
     private final Map<Long, WoReport> woReports = new HashMap<>();
     private final Map<Long, WorkOrderInfo> workOrders = new HashMap<>();
+    /** 本期有退料的工单 → 物料 → 期初之前的净领料，退料按该工单的领料成本计价 */
+    private final Map<Long, Map<Long, PriorIssue>> priorIssues = new HashMap<>();
+    /** 先进先出产品的工单 → 完工日期 → 期初之前的完工数量，用于找到仍有结存的批次 */
+    private final Map<Long, Map<LocalDate, BigDecimal>> priorFinishes = new HashMap<>();
     /** 物料 → 项目领料数量（扣除退回）、委外发料数量，计入合同履约成本、委托加工物资 */
     private final Map<Long, BigDecimal> projectOut = new HashMap<>();
     private final Map<Long, BigDecimal> outsourceOut = new HashMap<>();
@@ -141,7 +147,9 @@ public final class CostSource {
         } else if (row.is(StockOutType.SERVICE)) {
             serviceOut.merge(m, row.outQty().subtract(row.inQty()), BigDecimal::add);
         }
-        stock.put(m, new StockSums(v.inQty().add(row.inQty()), v.outQty().add(row.outQty()), salesOut, salesReturn));
+        BigDecimal purchaseIn = row.is(StockInType.PURCHASE) ? v.purchaseIn().add(row.inQty()) : v.purchaseIn();
+        BigDecimal purchaseReturn = row.is(StockOutType.PURCHASE_RETURN) ? v.purchaseReturn().add(row.outQty()) : v.purchaseReturn();
+        stock.put(m, new StockSums(v.inQty().add(row.inQty()), v.outQty().add(row.outQty()), salesOut, salesReturn, purchaseIn, purchaseReturn));
     }
 
     /** 本期项目领料按项目的数量（领用 - 退回） */
@@ -196,6 +204,23 @@ public final class CostSource {
 
     public void addWorkOrder(WorkOrderInfo wo) {
         workOrders.put(wo.id(), wo);
+    }
+
+    public void addPriorIssue(Long woId, Long materialId, PriorIssue issue) {
+        priorIssues.computeIfAbsent(woId, k -> new HashMap<>()).put(materialId, issue);
+    }
+
+    /** 工单期初之前领用的物料 */
+    public Map<Long, PriorIssue> priorIssues(Long woId) {
+        return priorIssues.getOrDefault(woId, Map.of());
+    }
+
+    public PriorIssue priorIssue(Long woId, Long materialId) {
+        return priorIssues.getOrDefault(woId, Map.of()).getOrDefault(materialId, PriorIssue.ZERO);
+    }
+
+    public void addPriorFinish(Long woId, LocalDate date, BigDecimal qty) {
+        priorFinishes.computeIfAbsent(woId, k -> new LinkedHashMap<>()).merge(date, qty, BigDecimal::add);
     }
 
     public void addMaterial(CostMaterial m) {

@@ -11,5 +11,7 @@ public interface ScmTradeDraftMapper extends BaseMapper<ScmTradeDraft> {
 
     IPage<ScmTradeDraft> selectPageList(IPage<ScmTradeDraft> page, @Param("kind") TradeKind kind, @Param("q") TradeDocQuery query);
 
+    ScmTradeDraft selectForUpdate(@Param("id") Long id);
+
     ScmTradeDraft selectDetail(@Param("id") Long id);
 }

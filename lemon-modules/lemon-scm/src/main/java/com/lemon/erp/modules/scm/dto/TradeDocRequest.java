@@ -31,7 +31,7 @@ import java.util.List;
  * @param freightBearer 运费承担（见 {@link FreightBearer}）：采购入库 SUPPLIER 供应商代垫（默认）/ COMPANY 本公司承担；
  *                      销售出库 COMPANY 本公司承担（默认）/ CUSTOMER 代垫运费；销售退货只能 CUSTOMER；采购退货只能 SUPPLIER（为空时取默认值）
  * @param carrierSupplierId 承运商（供应商）：采购入库本公司承担、销售出库 / 采购退货月结时必填
- * @param orderDiscount 仅引用订单的采购入库：本单的订单优惠（含税，订单币种），为空时按订单的整单优惠分摊；
+ * @param orderDiscount 仅引用订单的采购入库：本单的订单优惠（含税，本位币），为空时按订单的整单优惠分摊；
  *                      明细单价不变，优惠在合计处整单扣减应付，并按各行金额比例冲减存货成本
  * @param sourceDocId 仅草稿：退货引用的原出入库单，只用于修改草稿时回显，出入库不使用
  * @param freightSettle 销售出库、采购退货：付给承运商的方式，CASH 现付（默认，生成费用支出单）/ MONTHLY 月结（生成承运商应付单）
@@ -59,7 +59,19 @@ public record TradeDocRequest(
         Long sourceDocId,
         FreightSettle freightSettle,
         Long freightAccountId,
-        @Size(max = 16) String invoiceKind) {
+        @Size(max = 16) String invoiceKind,
+        Long revision,
+        @DecimalMin("0") @Digits(integer = 16, fraction = 2) BigDecimal quotedAmount,
+        @Size(max = 500) List<@NotNull @DecimalMin("0") @Digits(integer = 16, fraction = 2) BigDecimal> quotedLineAmounts) {
+
+    /** 内部调用无页面报价与草稿修订号 */
+    public TradeDocRequest(Long orderId, Long warehouseId, LocalDate bizDate, String remark, Boolean replenish,
+                           List<TradeDocItemRequest> items, Long partnerId, Long salesmanId, BigDecimal wholeDiscount,
+                           BigDecimal freight, FreightBearer freightBearer, Long carrierSupplierId, BigDecimal orderDiscount, Long sourceDocId,
+                           FreightSettle freightSettle, Long freightAccountId, String invoiceKind) {
+        this(orderId, warehouseId, bizDate, remark, replenish, items, partnerId, salesmanId, wholeDiscount, freight, freightBearer,
+                carrierSupplierId, orderDiscount, sourceDocId, freightSettle, freightAccountId, invoiceKind, null, null, null);
+    }
 
     /** 没有发票类型 */
     public TradeDocRequest(Long orderId, Long warehouseId, LocalDate bizDate, String remark, Boolean replenish,

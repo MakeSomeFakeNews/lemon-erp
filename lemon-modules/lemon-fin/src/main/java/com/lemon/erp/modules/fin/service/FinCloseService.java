@@ -20,6 +20,7 @@ import com.lemon.erp.modules.fin.model.VoucherSource;
 import com.lemon.erp.modules.fin.model.VoucherStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -44,15 +45,17 @@ public class FinCloseService {
 
     private final FinPeriodMapper periodMapper;
     private final FinPeriodService periodService;
+    private final FinBookControlService bookControl;
     private final FinVoucherMapper voucherMapper;
     private final FinVoucherEntryMapper entryMapper;
     private final FinVoucherService voucherService;
     private final FinAccountService accountService;
     private final FinAccountRuleService accountRules;
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void close(int period) {
-        FinPeriod p = periodService.ensure(period);
+        bookControl.lockClosing();
+        FinPeriod p = periodService.lock(period);
         if (p.getStatus() == PeriodStatus.CLOSED) {
             throw new BizException("fin.error.periodHasClosed", period);
         }
@@ -76,9 +79,10 @@ public class FinCloseService {
                 "fin.error.periodStatusHasChangedRefresh");
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void reopen(int period) {
-        FinPeriod p = periodService.get(period);
+        bookControl.lockClosing();
+        FinPeriod p = periodMapper.selectForUpdate(period);
         if (p == null || p.getStatus() != PeriodStatus.CLOSED) {
             throw new BizException("fin.error.periodHasNotClosed", period);
         }

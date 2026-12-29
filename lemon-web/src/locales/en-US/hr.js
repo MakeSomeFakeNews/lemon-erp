@@ -558,7 +558,7 @@ export default {
     title: '{period} Payroll',
     createdBy: 'Prepared by {name}',
     printSlips: 'Print Payslips',
-    confirmRegenerate: 'Recalculate using the latest attendance, performance and salary profiles? Manual adjustments will be lost.',
+    confirmRegenerate: 'Recalculate using the latest attendance, performance and salary profiles? Manual bonuses, deductions and remarks are kept; please review them.',
     regenerate: 'Recalculate',
     confirmConfirm: 'After confirmation, employees can view their payslips and an accrual voucher is generated. Confirm?',
     confirm: 'Confirm',

@@ -42,7 +42,8 @@ public class MesShipmentInspection implements ShipmentInspection {
 
     @Override
     public void onPicked(String deliveryNo, Collection<Lot> lots) {
-        refreshTasks(deliveryNo);
+        // 同数量改拣后也不能让已打开的待检表单覆盖替换件。已录入的草稿仍按原实物校验。
+        refreshTasks(deliveryNo, true);
     }
 
     /**
@@ -50,6 +51,10 @@ public class MesShipmentInspection implements ShipmentInspection {
      * 拣货，新建、修改、删除、确认检验单，处置、取消处理单后调用，每个物料、批次一张。发货通知已经出库、取消的不处理
      */
     void refreshTasks(String deliveryNo) {
+        refreshTasks(deliveryNo, false);
+    }
+
+    private void refreshTasks(String deliveryNo, boolean repicked) {
         List<MesInspection> open = inspectionMapper.selectOpenOqc(deliveryNo);
         Map<Key, BigDecimal> need = oqcService.uninspected(deliveryNo, open);
         if (need.isEmpty()) {
@@ -62,11 +67,21 @@ public class MesShipmentInspection implements ShipmentInspection {
                 tasks.put(Key.of(i.getMaterialId(), i.getBatchNo()), i);
             }
         }
+        // 数量制旧客户端用待检单 ID 标识本次送检，不一定有版本号。重新拣货时仅替换尚未录入的任务，
+        // 旧页面不能写入替换件，重新读取的新任务仍可正常录入。判退和处置引起的失效仍须核对最新版本。
+        Set<Long> quantityMaterials = repicked && !tasks.isEmpty()
+                ? materialService.mapByIds(tasks.keySet().stream().map(Key::materialId).toList()).values().stream()
+                        .filter(m -> !m.isSerialManaged()).map(WmsMaterial::getId).collect(Collectors.toSet())
+                : Set.of();
         need.forEach((k, qty) -> {
             MesInspection task = tasks.remove(k);
+            if (task != null && qty.signum() > 0 && quantityMaterials.contains(k.materialId())) {
+                inspectionTasks.changeQty(task, BigDecimal.ZERO);
+                task = null;
+            }
             if (task == null && qty.signum() > 0) {
                 taskService.createForDelivery(deliveryNo, k.materialId(), k.batchNo().isEmpty() ? null : k.batchNo(), qty);
-            } else if (task != null && task.getInspectQty().compareTo(qty) != 0) {
+            } else if (task != null && (repicked || task.getInspectQty().compareTo(qty) != 0)) {
                 inspectionTasks.changeQty(task, qty);
             }
         });

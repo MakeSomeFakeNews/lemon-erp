@@ -12,7 +12,6 @@ import com.lemon.erp.modules.fin.entity.FinAsset;
 import com.lemon.erp.modules.fin.model.AssetStatus;
 import com.lemon.erp.modules.fin.entity.FinBankStatement;
 import com.lemon.erp.modules.fin.entity.FinBill;
-import com.lemon.erp.modules.fin.entity.FinCostRun;
 import com.lemon.erp.modules.fin.entity.FinDepreciation;
 import com.lemon.erp.modules.fin.entity.FinPeriod;
 import com.lemon.erp.modules.fin.entity.FinSettlement;
@@ -20,7 +19,6 @@ import com.lemon.erp.modules.fin.entity.FinVoucher;
 import com.lemon.erp.modules.fin.mapper.FinAssetMapper;
 import com.lemon.erp.modules.fin.mapper.FinBankStatementMapper;
 import com.lemon.erp.modules.fin.mapper.FinBillMapper;
-import com.lemon.erp.modules.fin.mapper.FinCostRunMapper;
 import com.lemon.erp.modules.fin.mapper.FinDepreciationMapper;
 import com.lemon.erp.modules.fin.mapper.FinPeriodMapper;
 import com.lemon.erp.modules.fin.mapper.FinSettlementMapper;
@@ -49,7 +47,6 @@ public class FinCloseCheckService {
     private final FinVoucherEntryMapper entryMapper;
     private final FinBillMapper billMapper;
     private final FinSettlementMapper settlementMapper;
-    private final FinCostRunMapper costRunMapper;
     private final FinDepreciationMapper depreciationMapper;
     private final FinAssetMapper assetMapper;
     private final FinBankStatementMapper statementMapper;
@@ -87,10 +84,8 @@ public class FinCloseCheckService {
                 .isNull(FinSettlement::getVoucherId).eq(FinSettlement::getStatus, ApproveStatus.APPROVED));
         items.add(settles == 0 ? ok("fin.label.vouchersGeneratedReceiptsPayments") : warn("fin.label.vouchersGeneratedReceiptsPayments", Messages.get("fin.text.receiptPaymentDocumentSWithoutVouchers", settles)));
 
-        FinCostRun run = Queries.first(costRunMapper, Wrappers.<FinCostRun>lambdaQuery().eq(FinCostRun::getPeriod, period));
-        items.add(run == null ? warn("fin.label.costAccounting", Messages.get("fin.text.costAccountingHasNotRunPeriod")) : run.getVoucherId() == null ? warn("fin.label.costAccounting", Messages.get("fin.text.costTransferVoucherHasNotGenerated"))
-                : costService.costState(period) == FinCostService.CostState.NOT_RUN ? warn("fin.label.costAccounting", Messages.get("fin.text.costTransferVoucherReversed"))
-                : ok("fin.label.costAccounting"));
+        String costWarning = costService.costWarning(period);
+        items.add(costWarning == null ? ok("fin.label.costAccounting") : warn("fin.label.costAccounting", costWarning));
 
         boolean hasAssets = assetMapper.exists(Wrappers.<FinAsset>lambdaQuery().in(FinAsset::getStatus, AssetStatus.IN_USE, AssetStatus.IDLE)
                 .lt(FinAsset::getUseDate, begin));

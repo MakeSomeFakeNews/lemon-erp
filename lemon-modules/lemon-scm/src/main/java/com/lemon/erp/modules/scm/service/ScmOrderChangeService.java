@@ -16,6 +16,7 @@ import com.lemon.erp.modules.scm.mapper.ScmOrderChangeItemMapper;
 import com.lemon.erp.modules.scm.mapper.ScmOrderChangeMapper;
 import com.lemon.erp.modules.scm.mapper.ScmOrderItemMapper;
 import com.lemon.erp.modules.scm.mapper.ScmOrderMapper;
+import com.lemon.erp.modules.scm.mapper.ScmTradeDocItemMapper;
 import com.lemon.erp.modules.scm.model.OrderChangeAction;
 import com.lemon.erp.modules.scm.model.OrderChangeStatus;
 import com.lemon.erp.modules.scm.model.OrderKind;
@@ -27,6 +28,7 @@ import com.lemon.erp.modules.wms.service.WmsMaterialService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -63,6 +65,7 @@ public class ScmOrderChangeService {
     private final ScmOrderChangeItemMapper changeItemMapper;
     private final ScmOrderMapper orderMapper;
     private final ScmOrderItemMapper orderItemMapper;
+    private final ScmTradeDocItemMapper tradeItemMapper;
     private final ScmOrderService orderService;
     private final WmsMaterialService materialService;
     private final StockReservationService reservationService;
@@ -82,7 +85,7 @@ public class ScmOrderChangeService {
      *
      * @return 变更单 ID
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long create(OrderKind kind, Long orderId, OrderChangeRequest req) {
         ScmOrder order = orderService.getAccessible(kind, orderId);
         ScmOrderService.checkNotDirect(order);
@@ -195,12 +198,15 @@ public class ScmOrderChangeService {
     private void apply(Long changeId) {
         ScmOrderChange c = changeMapper.selectById(changeId);
         if (c == null || !StatusTransitions.tryChange(changeMapper, ScmOrderChange::getId, changeId, ScmOrderChange::getStatus,
-                OrderChangeStatus.APPROVING, OrderChangeStatus.APPROVED, w -> w.set(ScmOrderChange::getApproveTime, LocalDateTime.now()))) {
+                OrderChangeStatus.APPROVING, OrderChangeStatus.APPROVED, w -> w.set(ScmOrderChange::getApproveTime, LocalDateTime.now())
+                        .set(ScmOrderChange::getReplenishTracked, 1))) {
             return;
         }
         // 先锁定订单：与出入库、关闭串行，按最新的已出入库数量、金额重新计算
-        orderMapper.selectStatusForUpdate(c.getOrderId());
-        ScmOrder order = orderMapper.selectById(c.getOrderId());
+        ScmOrder order = orderMapper.selectForUpdate(c.getOrderId());
+        if (order == null || c.getVersion() != (order.getVersion() == null ? 1 : order.getVersion()) + 1) {
+            throw new BizException("scm.error.orderChangeStale");
+        }
         if (!order.getStatus().isExecutable() && order.getStatus() != OrderStatus.COMPLETED) {
             throw new BizException("scm.error.orderClosedChangeCannotTakeEffect", order.getOrderNo());
         }
@@ -209,7 +215,7 @@ public class ScmOrderChangeService {
                 .eq(ScmOrderChangeItem::getChangeId, changeId).orderByAsc(ScmOrderChangeItem::getId));
         BigDecimal oldDiscount = Decimals.money(order.getWholeDiscount());
         BigDecimal newDiscount = c.getNewWholeDiscount() == null ? oldDiscount : c.getNewWholeDiscount();
-        List<ScmOrderItem> current = orderItemMapper.selectByOrderId(order.getId());
+        List<ScmOrderItem> current = orderItemMapper.selectForUpdate(order.getId());
         for (ScmOrderChangeItem ci : changes) {
             if (ci.getAction() == OrderChangeAction.REMOVE) {
                 if (orderItemMapper.delete(Wrappers.<ScmOrderItem>lambdaQuery().eq(ScmOrderItem::getId, ci.getOrderItemId())
@@ -227,6 +233,7 @@ public class ScmOrderChangeService {
                 }
             }
         }
+        Long lastDoc = tradeItemMapper.selectLastDocId(order.getId());
         for (Planned p : plan(current, changes, oldDiscount, newDiscount)) {
             ScmOrderChangeItem ci = p.change();
             OrderLineAmounts.LineResult r = p.result();
@@ -260,6 +267,13 @@ public class ScmOrderChangeService {
             orderItemMapper.update(Wrappers.<ScmOrderItem>lambdaUpdate()
                     .set(ScmOrderItem::getQty, qty)
                     .set(r.price() != null, ScmOrderItem::getPrice, r.price())
+                    .set(r.price() != null, ScmOrderItem::getPricingBaseQty, OrderLineAmounts.shippedQty(p.state()))
+                    .set(r.price() != null, ScmOrderItem::getPricingBaseAmount, p.state().getDoneAmount())
+                    .set(r.price() != null, ScmOrderItem::getPricingBaseDocId, lastDoc)
+                    // 重新计价的行，待补回的数量已按新单价并入未履约部分
+                    .set(r.price() != null && p.state() == item, ScmOrderItem::getReplenishOpenQty, BigDecimal.ZERO)
+                    .set(r.price() != null && p.state() == item, ScmOrderItem::getReplenishOpenAmount, BigDecimal.ZERO)
+                    .set(r.price() != null && p.state() == item, ScmOrderItem::getReplenishOpenShare, BigDecimal.ZERO)
                     .set(ScmOrderItem::getAmount, r.amount())
                     .set(ScmOrderItem::getTaxAmount, tax(r.amount(), item.getTaxRate()))
                     .set(ScmOrderItem::getDiscountShare, r.share())
@@ -270,7 +284,7 @@ public class ScmOrderChangeService {
                 reservationService.releaseItem(ScmReservationService.SOURCE_SALES, item.getId());
             }
         }
-        List<ScmOrderItem> items = orderItemMapper.selectList(Wrappers.<ScmOrderItem>lambdaQuery().eq(ScmOrderItem::getOrderId, order.getId()));
+        List<ScmOrderItem> items = orderItemMapper.selectForUpdate(order.getId());
         if (items.isEmpty()) {
             throw new BizException("scm.error.orderMustHaveLeastOneLine");
         }
@@ -293,8 +307,9 @@ public class ScmOrderChangeService {
      *
      * @param item   订单行，新增的为 null
      * @param change 该行的变更，没有变更的为 null
+     * @param state  计算使用的履约状态：没有改数量、单价的行视同待补回的已补齐，改了的行把待补回的并入未履约数量重新计价
      */
-    private record Planned(ScmOrderItem item, ScmOrderChangeItem change, OrderLineAmounts.LineResult result) {
+    private record Planned(ScmOrderItem item, ScmOrderChangeItem change, OrderLineAmounts.LineResult result, ScmOrderItem state) {
     }
 
     /**
@@ -312,67 +327,81 @@ public class ScmOrderChangeService {
                 || sorted.stream().anyMatch(i -> byItem.containsKey(i.getId()) && !unchanged(byItem.get(i.getId()), i));
         List<ScmOrderItem> kept = new ArrayList<>();
         List<ScmOrderChangeItem> keptChanges = new ArrayList<>();
+        List<ScmOrderItem> states = new ArrayList<>();
         List<OrderLineAmounts.ChangeLine> lines = new ArrayList<>();
         for (ScmOrderItem item : sorted) {
             ScmOrderChangeItem ci = byItem.get(item.getId());
+            if (ci != null) {
+                item.requireReturnShareVerified();
+            }
             if (ci != null && ci.getAction() == OrderChangeAction.REMOVE) {
                 continue;
             }
             BigDecimal qty = ci == null ? item.getQty() : ci.getNewQty();
             BigDecimal price = ci == null ? OrderLineAmounts.grossPrice(item) : ci.getNewPrice();
-            BigDecimal open = OrderLineAmounts.openQty(item, qty);
             boolean same = ci == null || unchanged(ci, item);
+            ScmOrderItem state = same ? OrderLineAmounts.settled(item) : item;
+            BigDecimal open = OrderLineAmounts.openQty(state, qty);
             boolean keep = !affecting || (discounted ? same && open.signum() == 0 : same);
+            if (!keep && ci == null) {
+                item.requireReturnShareVerified();
+            }
             lines.add(keep ? OrderLineAmounts.ChangeLine.kept(item.getAmount(), item.getDiscountShare())
-                    : new OrderLineAmounts.ChangeLine(qty, price, open, Decimals.nz(item.getDoneAmount()),
-                    discounted ? OrderLineAmounts.consumedShare(item) : BigDecimal.ZERO, false, null, null));
+                    : new OrderLineAmounts.ChangeLine(qty, price, open, Decimals.nz(state.getDoneAmount()),
+                    discounted ? OrderLineAmounts.consumedShare(state) : BigDecimal.ZERO, false, null, null,
+                    same ? OrderLineAmounts.openGross(state) : null));
             kept.add(item);
+            states.add(state);
             keptChanges.add(ci);
         }
         for (ScmOrderChangeItem ci : changes) {
             if (ci.getAction() == OrderChangeAction.ADD) {
                 lines.add(OrderLineAmounts.ChangeLine.added(ci.getNewQty(), ci.getNewPrice()));
                 kept.add(null);
+                states.add(null);
                 keptChanges.add(ci);
             }
         }
         List<OrderLineAmounts.LineResult> results = OrderLineAmounts.reallocate(lines, discounted ? newDiscount : BigDecimal.ZERO);
         List<Planned> planned = new ArrayList<>(results.size());
         for (int k = 0; k < results.size(); k++) {
-            planned.add(new Planned(kept.get(k), keptChanges.get(k), results.get(k)));
+            planned.add(new Planned(kept.get(k), keptChanges.get(k), results.get(k), states.get(k)));
         }
         return planned;
     }
 
-    /** 数量、优惠前单价都没有变化（只改交期） */
     /**
-     * 变更生效后重算行重量（数量变化）和改了数量 / 单价的行的行折扣额：原价（折前单价）不变，
-     * 折扣额 = round2(数量 × 原价) − 优惠前金额（行金额 + 整单优惠分摊），不小于 0；没有行折扣的行不处理
+     * 变更生效后重算重量和行折扣额。冻结已执行折扣，只对未履约数量计算新折扣。
+     * 新单价高于原价时，未履约部分折扣为零，不能冲减此前已经成交的折扣。
      *
      * @param items 变更后的订单行（会更新其中的重量、折扣字段）
      */
     private void refreshWeightsAndDiscounts(List<ScmOrderItem> items, List<ScmOrderChangeItem> changes) {
         Set<Long> touched = new HashSet<>();
         changes.forEach(ci -> {
-            if (ci.getOrderItemId() != null) {
+            // 只改交期的行保留原折扣，待补收、补发的折扣不能按当前单价重算
+            if (ci.getOrderItemId() != null && (ci.getAction() != OrderChangeAction.MODIFY
+                    || ci.getNewQty().compareTo(ci.getOldQty()) != 0 || ci.getNewPrice().compareTo(ci.getOldPrice()) != 0)) {
                 touched.add(ci.getOrderItemId());
             }
         });
+        TradeLineDiscounts.Executed executed = TradeLineDiscounts.executed(
+                tradeItemMapper.selectPostings(items.get(0).getOrderId()));
         Map<Long, WmsMaterial> materials = materialService.mapByIds(items.stream().map(ScmOrderItem::getMaterialId).distinct().toList());
         for (ScmOrderItem item : items) {
             BigDecimal weight = ScmOrderAssembler.weightOf(item.getQty(), materials.get(item.getMaterialId()));
             BigDecimal discount = Decimals.nz(item.getDiscountAmount());
             BigDecimal rate = item.getDiscountRate();
-            if (touched.contains(item.getId()) && discount.signum() > 0 && item.getOrigPrice() != null) {
-                BigDecimal gross = com.lemon.erp.modules.scm.model.ScmConstants.amount(item.getQty(), item.getOrigPrice());
-                discount = gross.subtract(item.getAmount().add(Decimals.nz(item.getDiscountShare())));
-                if (discount.signum() < 0) {
-                    discount = BigDecimal.ZERO;
-                }
-                rate = gross.signum() == 0 || discount.signum() == 0 ? null
-                        : discount.multiply(Decimals.HUNDRED).divide(gross, 2, java.math.RoundingMode.HALF_UP);
+            if (touched.contains(item.getId()) && (discount.signum() > 0 || rate != null) && item.getOrigPrice() != null) {
+                BigDecimal fixed = executed.original(item.getId()).max(BigDecimal.ZERO);
+                BigDecimal gross = Decimals.money(item.remainingQty().multiply(item.getOrigPrice()));
+                discount = fixed.add(gross.subtract(OrderLineAmounts.openGross(item)).max(BigDecimal.ZERO));
+                BigDecimal original = item.getAmount().add(Decimals.nz(item.getDiscountShare())).add(discount);
+                rate = original.signum() == 0 ? BigDecimal.ZERO
+                        : discount.multiply(Decimals.HUNDRED).divide(original, 2, java.math.RoundingMode.HALF_UP);
             }
-            if (weight.compareTo(Decimals.nz(item.getWeight())) == 0 && discount.compareTo(Decimals.nz(item.getDiscountAmount())) == 0) {
+            if (weight.compareTo(Decimals.nz(item.getWeight())) == 0 && discount.compareTo(Decimals.nz(item.getDiscountAmount())) == 0
+                    && sameRate(rate, item.getDiscountRate())) {
                 continue;
             }
             item.setWeight(weight);
@@ -384,6 +413,10 @@ public class ScmOrderChangeService {
                     .set(ScmOrderItem::getDiscountRate, rate)
                     .eq(ScmOrderItem::getId, item.getId()));
         }
+    }
+
+    private static boolean sameRate(BigDecimal a, BigDecimal b) {
+        return a == null || b == null ? a == b : a.compareTo(b) == 0;
     }
 
     private static boolean unchanged(ScmOrderChangeItem ci, ScmOrderItem item) {

@@ -28,6 +28,14 @@ public class MesInspection extends BaseEntity {
 
     private String inspNo;
 
+    /** 录入、改量和撤销草稿绑定时递增，防止旧页面覆盖更新后的结论 */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Long revision;
+
+    /** 本版由不支持版本号的旧接口录入；新版保存及系统撤销立即结束兼容。 */
+    @JsonIgnore
+    private Integer legacyEntry;
+
     private QcType type;
 
     private String sourceNo;
@@ -43,6 +51,9 @@ public class MesInspection extends BaseEntity {
     private Long outsourceLogId;
 
     private Long planId;
+
+    /** 上次送检时绑定的方案规则版本 */
+    private Long planRevision;
 
     /** AQL 抽样的样本量字码 */
     private String sampleCode;

@@ -27,6 +27,7 @@ import com.lemon.erp.modules.wms.dto.StockQuery;
 import com.lemon.erp.modules.wms.dto.StockSummaryView;
 import com.lemon.erp.modules.wms.dto.StockView;
 import com.lemon.erp.modules.wms.entity.WmsSerial;
+import com.lemon.erp.modules.wms.entity.WmsStock;
 import com.lemon.erp.modules.wms.mapper.WmsBatchMapper;
 import com.lemon.erp.modules.wms.mapper.WmsSerialLogMapper;
 import com.lemon.erp.modules.wms.mapper.WmsSerialMapper;
@@ -215,6 +216,31 @@ public class WmsStockQueryService {
         Map<Long, BigDecimal> map = available(materialIds);
         holdService.pendingQty(materialIds).forEach((id, qty) -> map.merge(id, qty, BigDecimal::add));
         return map;
+    }
+
+    /**
+     * 批次管理物料按实际库存行取得拣货批号。匹配条件与扣减库存一致，沿用数据库对大小写等的比较规则。
+     * 不按可用数量过滤，已冻结或刚被领用的库存仍须能追溯原送检批次。
+     */
+    public String pickBatch(Long warehouseId, Long locationId, Long materialId, String batchNo) {
+        String requested = batchOrNone(batchNo);
+        if (requested.isEmpty()) {
+            throw new BizException("wms.error.materialBatchManagedEnterBatchNo");
+        }
+        String actual = batchAt(warehouseId, locationId, materialId, requested);
+        if (actual == null) {
+            throw new BizException("wms.error.pickBatchChanged");
+        }
+        return actual;
+    }
+
+    /** 返回指定库存位置实际保存的批号，不存在时返回 null。 */
+    public String batchAt(Long warehouseId, Long locationId, Long materialId, String batchNo) {
+        WmsStock stock = stockMapper.selectOne(Wrappers.<WmsStock>lambdaQuery()
+                .select(WmsStock::getBatchNo)
+                .eq(WmsStock::getWarehouseId, warehouseId).eq(WmsStock::getLocationId, locationOrNone(locationId))
+                .eq(WmsStock::getMaterialId, materialId).eq(WmsStock::getBatchNo, batchOrNone(batchNo)));
+        return stock == null ? null : stock.getBatchNo();
     }
 
     /** 拣货候选库存（先到期先出，已过期批次除外）：[{locationId, locationCode, batchNo, expiryDate, qty}] */

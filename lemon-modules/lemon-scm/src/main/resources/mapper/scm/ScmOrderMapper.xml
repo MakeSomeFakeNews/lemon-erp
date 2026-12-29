@@ -86,8 +86,16 @@
         ORDER BY o.id DESC
     </select>
 
-    <select id="selectStatusForUpdate" resultType="java.lang.String">
+    <select id="selectStatusForUpdate" resultType="java.lang.String" flushCache="true">
         SELECT status FROM scm_order WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.scm.entity.ScmOrder" flushCache="true">
+        SELECT * FROM scm_order WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <select id="tryLockForReservation" resultType="java.lang.String" flushCache="true">
+        SELECT status FROM scm_order WHERE id = #{id} FOR UPDATE SKIP LOCKED
     </select>
 
     <update id="unapprove">

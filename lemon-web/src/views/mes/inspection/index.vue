@@ -90,7 +90,7 @@
           </a-col>
           <a-col :xs="12" :sm="6">
             <a-form-item :label="$t('mes.inspection.inspectQty')" name="inspectQty">
-              <a-input-number v-model:value="form.inspectQty" :min="0" class="full" />
+              <a-input-number v-model:value="form.inspectQty" :disabled="form.status === InspectionStatus.PENDING && form.type === QcType.IQC && !!form.sourceNo" :min="0" class="full" />
             </a-form-item>
           </a-col>
           <a-col :xs="12" :sm="6">
@@ -106,13 +106,23 @@
         </a-row>
 
         <!-- 按检验方案逐项录入 -->
-        <template v-if="usePlan">
+        <a-alert v-if="matchState === 'loading'" type="info" class="block" show-icon :message="$t('mes.inspection.matchingPlan')" />
+        <a-alert v-else-if="matchState === 'error'" type="error" class="block" show-icon :message="$t('mes.inspection.matchFailed')">
+          <template #action><a @click="rematch">{{ $t('mes.inspection.retryMatch') }}</a></template>
+        </a-alert>
+        <a-alert v-else-if="matchState === 'changed'" type="warning" class="block" show-icon :message="$t('mes.inspection.planChanged')">
+          <template #action><a @click="reenterPlan">{{ $t('mes.inspection.reenterPlan') }}</a></template>
+        </a-alert>
+        <a-alert v-else-if="missingPlan" type="warning" class="block" show-icon :message="$t('mes.inspection.missingPlan')">
+          <template #action><a @click="switchManual">{{ $t('mes.inspection.toManual') }}</a></template>
+        </a-alert>
+        <template v-else-if="usePlan">
           <a-alert type="info" show-icon class="block">
             <template #message>
               {{ $t('mes.inspection.planHead', { name: match.plan.name, sampling: samplingText(match.plan) }) }}
               <template v-if="match.sampleCode">{{ $t('mes.inspection.sampleCodePart', { code: match.sampleCode }) }}</template>
               {{ $t('mes.inspection.sampleLabel') }} <b>{{ formatQty(match.sampleQty) }}</b> {{ $t('mes.inspection.sampleTail', { ac: match.acceptQty, re: match.rejectQty }) }}
-              <a class="switch-link" @click="form.manual = true">{{ $t('mes.inspection.toManual') }}</a>
+              <a class="switch-link" @click="switchManual">{{ $t('mes.inspection.toManual') }}</a>
             </template>
           </a-alert>
           <a-table row-key="planItemId" size="small" :columns="itemColumns" :data-source="form.items" :pagination="false" :scroll="{ x: 900 }">
@@ -128,20 +138,27 @@
                   v-model:value="record.measuredText"
                   :placeholder="$t('mes.inspection.measuredPh', { n: requiredMeasured })"
                 />
-                <a-input-number v-else v-model:value="record.defectCount" :min="0" :max="Number(match.sampleQty)" :addon-before="$t('mes.inspection.fail')" :addon-after="$t('mes.inspection.pcs')" class="full" />
+                <a-input
+                  v-else v-model:value="record.defectCount" inputmode="numeric" pattern="[0-9]*"
+                  :status="invalidCount(record) ? 'error' : undefined"
+                  :addon-before="$t('mes.inspection.fail')" :addon-after="$t('mes.inspection.pcs')" class="full"
+                />
               </template>
               <template v-else-if="column.key === 'judge'">
                 <template v-if="record.method === ItemMethod.QUANTITATIVE">
                   <span :class="['sub-text', { danger: parseMeasured(record.measuredText).length !== requiredMeasured }]">{{ $t('mes.inspection.measuredCount', { n: parseMeasured(record.measuredText).length, total: requiredMeasured }) }}</span>
                   <span :class="{ danger: defectsOf(record) > 0 }">{{ $t('mes.inspection.outOfSpec', { n: defectsOf(record) }) }}</span>
                 </template>
+                <a-tag v-else-if="missingDefectCount(record) || invalidCount(record)">{{ $t('mes.inspection.awaitResult') }}</a-tag>
                 <a-tag v-else :color="defectsOf(record) > 0 ? 'red' : 'green'" :bordered="false">{{ defectsOf(record) > 0 ? $t('mes.inspection.fail') : $t('mes.inspection.pass') }}</a-tag>
               </template>
             </template>
           </a-table>
           <div class="judge">
-            {{ $t('mes.inspection.defectTotal') }} <b>{{ planDefects }}</b>{{ $t('mes.inspection.judgeLabel') }}
-            <a-tag :color="planResult === QcResult.FAIL ? 'red' : 'green'">{{ planResult === QcResult.FAIL ? $t('mes.inspection.fail') : $t('mes.inspection.pass') }}</a-tag>
+            {{ $t('mes.inspection.defectTotal') }} <b>{{ defectQty }}</b>{{ $t('mes.inspection.judgeLabel') }}
+            <a-tag v-if="form.items.some(invalidCount)" color="red">{{ $t('mes.inspection.defectCountInvalid') }}</a-tag>
+            <a-tag v-else-if="form.items.some(missingDefectCount)">{{ $t('mes.inspection.awaitResult') }}</a-tag>
+            <a-tag v-else :color="planResult === QcResult.FAIL ? 'red' : 'green'">{{ planResult === QcResult.FAIL ? $t('mes.inspection.fail') : $t('mes.inspection.pass') }}</a-tag>
             <span v-if="planResult === QcResult.FAIL" class="sub-text">{{ [QcType.IQC, QcType.OQC].includes(form.type) ? $t('mes.inspection.failTipIqc') : $t('mes.inspection.failTip') }}</span>
           </div>
         </template>
@@ -256,6 +273,7 @@ import { outOfSpec, parseMeasured, samplingText, specText } from '@/components/q
 import { addInspection, confirmInspection, deleteInspection, getInspection, pageInspection, updateInspection } from '@/api/mes/base'
 import { getWo, pageWo } from '@/api/mes/wo'
 import { matchPlan } from '@/api/qms'
+import { planChanged, matchItems, missingDefectCount, invalidDefectCount, sampleCount, MAX_MEASURED } from '@/utils/inspectionPlan'
 import { useColumns } from '@/composables/useColumns'
 import TableActions from '@/components/common/TableActions.vue'
 import { actionColumn } from '@/components/common/tableActions'
@@ -311,7 +329,7 @@ const rowActions = (record) => {
     { type: 'view', show: confirmed, onClick: () => openDetail(record) },
     { type: 'audit', key: 'inspect', label: t('mes.inspection.inspect'), show: pending, perm: 'mes:qc:edit', onClick: () => drawer.openEdit(record) },
     { type: 'edit', show: !confirmed && !pending, perm: 'mes:qc:edit', onClick: () => drawer.openEdit(record) },
-    { type: 'confirm', label: t('mes.plan.confirm'), show: !confirmed && !pending, perm: 'mes:qc:edit', confirm: confirmTitle(record), onClick: () => confirm(record.id) },
+    { type: 'confirm', label: t('mes.plan.confirm'), show: !confirmed && !pending, perm: 'mes:qc:edit', confirm: confirmTitle(record), onClick: () => confirm(record.id, record.revision) },
     { type: 'delete', show: !confirmed && !record.outsourceLogId, perm: 'mes:qc:remove', confirm: t('mes.inspection.confirmDelete'), onClick: () => remove(record.id) }
   ]
 }
@@ -337,8 +355,6 @@ const drawer = useFormDrawer({
   }),
   fetch: async (record) => {
     const r = await getInspection(record.id)
-    const saved = Object.fromEntries((r.items || []).map((i) => [i.planItemId, i]))
-    pendingItems = saved
     return {
       ...r,
       materialLabel: `${record.materialCode} ${record.materialName}`,
@@ -350,11 +366,23 @@ const drawer = useFormDrawer({
       result: r.result || undefined,
       inspectDate: r.status === InspectionStatus.PENDING ? today() : r.inspectDate,
       manual: r.status !== InspectionStatus.PENDING && !r.planId,
-      items: []
+      items: r.items || []
     }
   },
   // 选了不良类型的要填数量，空行忽略
   beforeSubmit: () => {
+    if (matchState.value === 'changed' || (usePlan.value && form.value.items.some(missingDefectCount))) {
+      message.warning(t(matchState.value === 'changed' ? 'mes.inspection.planChanged' : 'mes.inspection.defectCountRequired'))
+      return false
+    }
+    if (matchState.value !== 'ready' || missingPlan.value) {
+      message.warning(t(missingPlan.value ? 'mes.inspection.missingPlan' : matchState.value === 'error' ? 'mes.inspection.matchFailed' : 'mes.inspection.matchingPlan'))
+      return false
+    }
+    if (usePlan.value && form.value.items.some(invalidCount)) {
+      message.warning(t('mes.inspection.defectCountInvalid'))
+      return false
+    }
     if (form.value.defects.every((d) => !d.defectType || Number(d.qty) > 0)) return true
     message.warning(t('mes.inspection.defectQtyRequired'))
     return false
@@ -364,20 +392,23 @@ const drawer = useFormDrawer({
   update: updateInspection,
   toPayload: (f) => {
     const payload = Object.fromEntries(BASE_FIELDS.map((k) => [k, blank(f[k])]))
+    payload.revision = f.revision
     if (f.type !== QcType.FAI) payload.woOpId = null
     payload.defects = f.defects.filter((d) => d.defectType)
     if (usePlan.value) {
       return {
         ...payload,
         planId: match.value.plan.id,
+        planRevision: match.value.plan.revision,
+        reenterPlan: !!f.reviewedPlan,
         items: f.items.map((i) => ({
           planItemId: i.planItemId,
           measured: i.method === ItemMethod.QUANTITATIVE ? parseMeasured(i.measuredText) : null,
-          defectCount: i.method === ItemMethod.QUALITATIVE ? i.defectCount ?? 0 : null
+          defectCount: i.method === ItemMethod.QUALITATIVE ? Number(i.defectCount) : null
         }))
       }
     }
-    return { ...payload, sampleQty: f.sampleQty, defectQty: f.defectQty ?? 0, result: f.result }
+    return { ...payload, manualFromPlanId: f.manualFromPlanId, sampleQty: f.sampleQty, defectQty: f.defectQty ?? 0, result: f.result }
   },
   onSuccess: load
 })
@@ -412,7 +443,14 @@ watch(() => drawer.open.value, (open) => open && form.value.type === QcType.FAI 
 
 // 检验方案匹配：类型、物料、送检数量变化时重新匹配
 const match = ref(null)
-let pendingItems = null
+const matchState = ref('idle')
+const missingPlan = computed(() => matchState.value === 'ready' && !!form.value.planId && !match.value?.plan && !form.value.manual)
+function switchManual() {
+  const f = form.value
+  f.manualFromPlanId = f.planId || match.value?.plan?.id
+  Object.assign(f, { manual: true, sampleQty: undefined, defectQty: undefined, result: undefined })
+}
+
 let matchSeq = 0
 async function rematch() {
   const f = form.value
@@ -421,50 +459,58 @@ async function rematch() {
     return
   }
   const seqNo = ++matchSeq
-  let m = null
+  matchState.value = 'loading'
+  let m
   try {
     m = await matchPlan({ type: f.type, materialId: f.materialId, lotQty: f.inspectQty })
   } catch {
-    m = null
+    if (seqNo === matchSeq) matchState.value = 'error'
+    return
   }
-  if (seqNo !== matchSeq) return
-  const prev = Object.fromEntries((f.items || []).map((i) => [i.planItemId, i]))
-  const saved = pendingItems || {}
-  pendingItems = null
+  if (seqNo !== matchSeq || f !== form.value) return
   match.value = m
-  f.items = (m?.plan?.items || []).map((p) => {
-    const old = prev[p.id] || saved[p.id]
-    return {
-      planItemId: p.id,
-      name: p.name,
-      method: p.method,
-      standard: p.standard,
-      lowerLimit: p.lowerLimit,
-      upperLimit: p.upperLimit,
-      unit: p.unit,
-      critical: p.critical === 1,
-      measuredText: old?.measuredText ?? old?.measured ?? '',
-      defectCount: old?.defectCount ?? 0
-    }
-  })
+  if (m?.plan && planChanged(f, f.items, m.plan, f.reviewedPlan)) {
+    matchState.value = 'changed'
+    return
+  }
+  if (m?.plan) f.items = matchItems(m.plan, f.items)
+  matchState.value = 'ready'
 }
+
+function reenterPlan() {
+  const plan = match.value.plan
+  const f = form.value
+  f.reviewedPlan = { planId: plan.id, planRevision: plan.revision }
+  f.manual = false
+  f.items = matchItems(plan, [])
+  matchState.value = 'ready'
+}
+
 let timer
 watch(
-  () => [drawer.open.value, form.value.type, form.value.materialId, form.value.inspectQty],
+  () => [drawer.open.value, form.value, form.value.type, form.value.materialId, form.value.inspectQty],
   () => {
     clearTimeout(timer)
-    timer = setTimeout(rematch, 300)
-  }
+    ++matchSeq
+    const f = form.value
+    const ready = drawer.open.value && f.type && f.materialId && Number(f.inspectQty) > 0
+    matchState.value = ready ? 'loading' : 'idle'
+    match.value = null
+    if (ready) timer = setTimeout(rematch, 300)
+  },
+  { flush: 'sync' }
 )
 /** 确认前每个定量项目应录入的实测值个数（与后端 MesInspectionService.checkMeasured 一致，最多 200 个），草稿可以少录 */
-const requiredMeasured = computed(() => Math.max(1, Math.min(Math.floor(Number(match.value?.sampleQty) || 0), 200)))
+const requiredMeasured = computed(() => Math.max(1, Math.min(sampleCount(match.value?.sampleQty), MAX_MEASURED)))
 const usePlan = computed(() => !!match.value?.plan && !form.value.manual)
 
+const invalidCount = (item) => invalidDefectCount(item, match.value?.sampleQty)
 function defectsOf(item) {
   if (item.method === ItemMethod.QUANTITATIVE) return parseMeasured(item.measuredText).filter((v) => outOfSpec(v, item)).length
-  return Number(item.defectCount || 0)
+  return invalidCount(item) ? 0 : Number(item.defectCount || 0)
 }
 const planDefects = computed(() => (form.value.items || []).reduce((s, i) => s + defectsOf(i), 0))
+const defectQty = computed(() => Math.min(planDefects.value, Number(match.value?.sampleQty) || 0))
 const planResult = computed(() => {
   const criticalFail = (form.value.items || []).some((i) => i.critical && defectsOf(i) > 0)
   return criticalFail || planDefects.value >= Number(match.value?.rejectQty ?? 1) ? 'FAIL' : 'PASS'

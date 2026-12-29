@@ -27,8 +27,10 @@ import com.lemon.erp.modules.hr.mapper.HrLeaveMapper;
 import com.lemon.erp.modules.hr.model.HrRules;
 import com.lemon.erp.modules.system.service.SysDeptService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.event.EventListener;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -73,7 +75,7 @@ public class HrAttendanceService {
     }
 
     /** 当前员工打卡 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public HrAttendance clock() {
         HrEmployee e = employeeService.current();
         if (e.getStatus() == EmployeeStatus.LEFT) {
@@ -81,6 +83,7 @@ public class HrAttendanceService {
         }
         LocalDateTime now = LocalDateTime.now().withNano(0);
         LocalDate today = now.toLocalDate();
+        payrollLock.attendanceChanged(today, "hr.label.clockAttendance");
         HrAttendance a = find(e.getId(), today);
         if (a == null) {
             a = new HrAttendance();
@@ -104,7 +107,7 @@ public class HrAttendanceService {
     }
 
     /** 人事补录（补卡），覆盖当天打卡时间 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void manual(AttendanceRequest req) {
         HrEmployee e = employeeService.get(req.employeeId());
         if (req.checkIn() == null && req.checkOut() == null) {
@@ -121,7 +124,7 @@ public class HrAttendanceService {
         if (req.workDate().isBefore(e.getEntryDate()) || req.workDate().isAfter(LocalDate.now())) {
             throw new BizException("hr.error.attendanceOnlyRecordedDatesAfterHiring");
         }
-        payrollLock.checkOpen(req.workDate(), "hr.label.addAttendanceRecords");
+        payrollLock.attendanceChanged(req.workDate(), "hr.label.addAttendanceRecords");
         HrAttendance a = find(e.getId(), req.workDate());
         boolean insert = a == null;
         if (insert) {
@@ -142,9 +145,10 @@ public class HrAttendanceService {
         }
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(List<Long> ids) {
-        attendanceMapper.selectByIds(ids).forEach(a -> payrollLock.checkOpen(a.getWorkDate(), "hr.label.deleteAttendanceRecords"));
+        attendanceMapper.selectByIds(ids).stream().map(a -> YearMonth.from(a.getWorkDate())).distinct().sorted()
+                .forEach(ym -> payrollLock.attendanceChanged(ym.atDay(1), "hr.label.deleteAttendanceRecords"));
         attendanceMapper.deleteByIds(ids);
     }
 
@@ -391,7 +395,7 @@ public class HrAttendanceService {
     }
 
     /**
-     * 请假审批结束、撤销后，按当天已批准的请假重新判断这段时间内已有考勤记录的迟到早退（已确认工资的月份不调整）
+     * 请假审批结束、撤销后，按当天已批准的请假重新判断这段时间内已有考勤记录的迟到早退（调用方已检查并锁定全部相关月份）
      */
     void reevaluate(Long employeeId, LocalDateTime from, LocalDateTime to) {
         HrEmployee e = employeeMapper.selectById(employeeId);
@@ -400,12 +404,35 @@ public class HrAttendanceService {
         }
         HrShift shift = calendarService.shiftOf(e);
         HrRules rules = ruleService.current();
-        for (HrAttendance a : attendanceMapper.selectBetween(Set.of(employeeId), from.toLocalDate(), to.toLocalDate())) {
-            if (!payrollLock.isOpen(a.getWorkDate())) {
-                continue;
-            }
+        for (HrAttendance a : attendanceMapper.selectBetween(Set.of(employeeId), from.toLocalDate(), to.minusNanos(1).toLocalDate())) {
             evaluate(a, shift, calendarService.isWorkday(a.getWorkDate()), rules, dayLeaves(employeeId, a.getWorkDate()));
             saveTimes(a);
+        }
+    }
+
+    /** 节假日调整会改变打卡日的迟到、早退判断。与日历变更共用月份锁，重算后再允许生成工资表 */
+    @EventListener
+    public void onCalendarChanged(HrCalendarService.CalendarChanged change) {
+        Map<Long, HrShift> shifts = calendarService.shiftMap();
+        HrShift fallback = calendarService.defaultShift();
+        HrRules rules = ruleService.current();
+        for (LocalDate date : change.dates()) {
+            List<HrAttendance> rows = attendanceMapper.selectList(Wrappers.<HrAttendance>lambdaQuery()
+                    .eq(HrAttendance::getWorkDate, date).orderByAsc(HrAttendance::getId));
+            if (rows.isEmpty()) {
+                continue;
+            }
+            List<Long> ids = rows.stream().map(HrAttendance::getEmployeeId).toList();
+            Map<Long, HrShift> assigned = new HashMap<>();
+            employeeMapper.selectByIds(ids).forEach(e -> assigned.put(e.getId(), shifts.getOrDefault(e.getShiftId(), fallback)));
+            boolean workday = calendarService.isWorkday(date);
+            Map<Long, List<HrLeave>> leaves = workday ? leaveMapper.selectApprovedOverlapping(ids, date.atStartOfDay(), date.plusDays(1).atStartOfDay())
+                    .stream().filter(l -> l.getKind() == LeaveKind.LEAVE).collect(Collectors.groupingBy(HrLeave::getEmployeeId)) : Map.of();
+            for (HrAttendance row : rows) {
+                Long employeeId = row.getEmployeeId();
+                evaluate(row, assigned.getOrDefault(employeeId, fallback), workday, rules, leaves.getOrDefault(employeeId, List.of()));
+                saveTimes(row);
+            }
         }
     }
 

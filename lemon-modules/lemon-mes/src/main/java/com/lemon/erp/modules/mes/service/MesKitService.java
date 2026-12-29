@@ -22,6 +22,7 @@ import com.lemon.erp.modules.mes.mapper.MesWoMaterialMapper;
 import com.lemon.erp.modules.mes.mapper.MesWorkOrderMapper;
 import com.lemon.erp.modules.mes.model.SupplyType;
 import com.lemon.erp.modules.mes.model.WorkOrderStatus;
+import com.lemon.erp.modules.mes.model.WorkOrderType;
 import com.lemon.erp.modules.scm.dto.OrderItemRequest;
 import com.lemon.erp.modules.scm.dto.OrderRequest;
 import com.lemon.erp.modules.scm.entity.ScmSupplierPrice;
@@ -196,6 +197,9 @@ public class MesKitService {
         MesWorkOrder wo = workOrderService.getAccessible(req.woId());
         if (!wo.getStatus().isOpen()) {
             throw new BizException("mes.error.workOrderHasEnded", wo.getWoNo());
+        }
+        if (wo.getWoType() == WorkOrderType.REWORK && wo.getMaterialId().equals(req.materialId())) {
+            throw new BizException("mes.error.reworkSubjectNoSubstitute");
         }
         Map<Long, MesWoMaterial> lines = woMaterialMapper.selectByWo(wo.getId()).stream()
                 .collect(Collectors.toMap(MesWoMaterial::getMaterialId, Function.identity()));

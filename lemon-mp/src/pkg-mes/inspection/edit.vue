@@ -42,7 +42,7 @@
         <input v-model="form.batchNo" class="l-input" maxlength="64" :disabled="readonly" :placeholder="t('mes.common.optional')" placeholder-class="l-placeholder" />
       </l-field>
       <l-field :label="t('mes.inspection.inspectQty')" required>
-        <input v-model="form.inspectQty" class="l-input" type="digit" :disabled="readonly" :placeholder="t('common.pleaseInput')" placeholder-class="l-placeholder" />
+        <input v-model="form.inspectQty" class="l-input" type="digit" :disabled="readonly || (saved?.status === InspectionStatus.PENDING && form.type === QcType.IQC && !!form.sourceNo)" :placeholder="t('common.pleaseInput')" placeholder-class="l-placeholder" />
       </l-field>
       <l-field :label="t('mes.inspection.inspectDate')" required>
         <picker v-if="!readonly" mode="date" :value="form.inspectDate" @change="(e) => (form.inspectDate = e.detail.value)">
@@ -53,7 +53,22 @@
     </l-card>
 
     <!-- 按检验方案逐项录入 -->
-    <template v-if="usePlan">
+    <l-card v-if="!readonly && matchState === 'loading'">
+      <view class="ie__tip">{{ t('mes.inspection.matchingPlan') }}</view>
+    </l-card>
+    <l-card v-else-if="!readonly && matchState === 'error'">
+      <view class="ie__tip">{{ t('mes.inspection.matchFailed') }}</view>
+      <text class="ie__link" @click="rematch">{{ t('mes.inspection.retryMatch') }}</text>
+    </l-card>
+    <l-card v-else-if="!readonly && matchState === 'changed'">
+      <view class="ie__tip">{{ t('mes.inspection.planChanged') }}</view>
+      <text class="ie__link" @click="reenterPlan">{{ t('mes.inspection.reenterPlan') }}</text>
+    </l-card>
+    <l-card v-else-if="missingPlan">
+      <view class="ie__tip">{{ t('mes.inspection.missingPlan') }}</view>
+      <text class="ie__link" @click="switchManual">{{ t('mes.inspection.toManual') }}</text>
+    </l-card>
+    <template v-else-if="usePlan">
       <view class="ie__plan">
         <text class="ie__plan-name">{{ t('mes.inspection.planHead', { name: planName }) }}</text>
         <text v-if="match">{{ match.sampleCode ? t('mes.inspection.samplingCode', { code: match.sampleCode }) : '' }}{{ t('mes.inspection.sampling', { n: qty(match.sampleQty), ac: match.acceptQty ?? 0, re: match.rejectQty ?? 1 }) }}</text>
@@ -62,7 +77,8 @@
         <view class="ie__item-head">
           <text class="ie__item-name">{{ item.name }}</text>
           <l-tag v-if="item.critical" :text="t('mes.inspection.critical')" color="red" />
-          <l-tag :text="defectsOf(item) > 0 ? t('mes.inspection.fail') : t('mes.inspection.pass')" :color="defectsOf(item) > 0 ? 'red' : 'green'" />
+          <l-tag v-if="missingDefectCount(item) || invalidCount(item)" :text="t('mes.inspection.awaitResult')" color="orange" />
+          <l-tag v-else :text="defectsOf(item) > 0 ? t('mes.inspection.fail') : t('mes.inspection.pass')" :color="defectsOf(item) > 0 ? 'red' : 'green'" />
         </view>
         <view class="ie__item-spec">{{ t('mes.inspection.spec') }} {{ specText(item) }}</view>
         <template v-if="item.method === ItemMethod.QUANTITATIVE">
@@ -89,9 +105,10 @@
         </view>
       </view>
       <view class="ie__judge">
-        <text>{{ t('mes.inspection.defectTotal', { n: planDefects }) }}</text>
+        <text>{{ t('mes.inspection.defectTotal', { n: defectQty }) }}</text>
         <text>{{ t('mes.inspection.judge') }}</text>
-        <l-tag :text="planResult === QcResult.FAIL ? t('mes.inspection.fail') : t('mes.inspection.pass')" :color="planResult === QcResult.FAIL ? 'red' : 'green'" />
+        <l-tag v-if="missingCount || form.items.some(invalidCount)" :text="t('mes.inspection.awaitResult')" color="orange" />
+        <l-tag v-else :text="planResult === QcResult.FAIL ? t('mes.inspection.fail') : t('mes.inspection.pass')" :color="planResult === QcResult.FAIL ? 'red' : 'green'" />
       </view>
       <view v-if="planResult === QcResult.FAIL && !readonly" class="ie__tip">{{ [QcType.IQC, QcType.OQC].includes(form.type) ? t('mes.inspection.failTipIqc') : t('mes.inspection.failTip') }}</view>
     </template>
@@ -134,8 +151,8 @@
     <template v-if="!readonly">
       <view class="l-footer-space" />
       <view class="l-footer">
-        <button class="l-btn l-btn--ghost" :disabled="busy" @click="save(false)">{{ t('mes.common.saveDraft') }}</button>
-        <button v-if="canConfirm" class="l-btn" :disabled="busy" @click="save(true)">{{ t('mes.inspection.confirm') }}</button>
+        <button class="l-btn l-btn--ghost" :disabled="saveBlocked" @click="save(false)">{{ t('mes.common.saveDraft') }}</button>
+        <button v-if="canConfirm" class="l-btn" :disabled="saveBlocked" @click="save(true)">{{ t('mes.inspection.confirm') }}</button>
       </view>
     </template>
   </view>
@@ -145,6 +162,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { useI18n } from '@/locales'
+import { planChanged, matchItems, missingDefectCount, invalidDefectCount, sampleCount, MAX_MEASURED } from '@web/utils/inspectionPlan'
 import { InspectionStatus, ItemMethod, QcResult, QcType } from '@web/constants/enums'
 import { addInspection, confirmInspection, getInspection, getWorkOrder, matchPlan, pageInspection, pageWorkOrder, updateInspection } from '@/api/mes'
 import { runAction, scanCode } from '@/composables/useAction'
@@ -167,6 +185,8 @@ const saved = ref(null)
 const busy = ref(false)
 const ops = ref([])
 const match = ref(null)
+const matchState = ref('idle')
+let originalPayload = ''
 const form = reactive({
   type: QcType.IQC,
   sourceNo: '',
@@ -178,6 +198,8 @@ const form = reactive({
   sampleQty: '',
   defectQty: '0',
   result: QcResult.PASS,
+  manualFromPlanId: null,
+  reviewedPlan: null,
   defects: [],
   defectDesc: '',
   remark: '',
@@ -198,8 +220,13 @@ const sourcePh = computed(() =>
 const opLabel = computed(() => ops.value.find((o) => o.value === form.woOpId)?.label || '')
 /** 已确认的检验单显示保存的方案；草稿按当前条件匹配 */
 const usePlan = computed(() => (readonly.value ? !!saved.value?.planId : !!match.value?.plan))
+const missingPlan = computed(() => !readonly.value && matchState.value === 'ready' && !!saved.value?.planId && !match.value?.plan && !form.manualFromPlanId)
+const saveBlocked = computed(() => busy.value || !!(id.value && !saved.value) || matchState.value !== 'ready' || missingPlan.value)
+function switchManual() {
+  Object.assign(form, { manualFromPlanId: saved.value.planId, sampleQty: '', defectQty: '', result: null })
+}
 /** 确认前每个定量项目应录入的实测值个数（与后端一致，最多 200 个），草稿可以少录 */
-const requiredMeasured = computed(() => Math.max(1, Math.min(Math.floor(Number(match.value?.sampleQty) || 0), 200)))
+const requiredMeasured = computed(() => Math.max(1, Math.min(sampleCount(match.value?.sampleQty), MAX_MEASURED)))
 const planName = computed(() => (readonly.value ? saved.value?.planName : match.value?.plan?.name) || '')
 
 onLoad(async (q) => {
@@ -230,6 +257,8 @@ async function load() {
     sampleQty: d.sampleQty != null ? String(Number(d.sampleQty)) : '',
     defectQty: d.defectQty != null ? String(Number(d.defectQty)) : '0',
     result: d.result,
+    manualFromPlanId: null,
+    reviewedPlan: null,
     defects: (d.defects || []).map((x) => ({ defectType: x.defectType, qty: String(Number(x.qty)) })),
     defectDesc: d.defectDesc || '',
     remark: d.remark || ''
@@ -244,21 +273,20 @@ async function load() {
     unit: i.unit,
     critical: i.critical === 1,
     measuredText: (i.measured || '').split(',').filter(Boolean).join(' '),
-    defectCount: i.defectCount ?? 0
+    defectCount: i.defectCount ?? null
   }))
+  form.items = items
   if (readonly.value) {
-    form.items = items
     match.value = d.rejectQty != null ? { sampleQty: d.sampleQty, sampleCode: d.sampleCode, acceptQty: d.acceptQty, rejectQty: d.rejectQty } : null
   } else {
-    pendingItems = Object.fromEntries(items.map((i) => [i.planItemId, i]))
+    originalPayload = d.status === InspectionStatus.DRAFT ? JSON.stringify(payload(d.planId, d.planRevision)) : ''
+    scheduleMatch()
     if (form.type === QcType.FAI) loadWo()
   }
 }
 
 function changeType(e) {
   form.type = dict.mes_qc_type[e.detail.value].value
-  ops.value = []
-  form.woOpId = null
   loadWo()
 }
 
@@ -271,18 +299,29 @@ async function scanSource() {
 
 /** 过程 / 成品 / 首件检验：按工单号带出物料，首件检验加载工序 */
 let lastWo = ''
+let woSeq = 0
+watch(() => [form.type, form.sourceNo.trim()], () => {
+  ++woSeq
+  lastWo = ''
+  ops.value = []
+  form.woOpId = null
+}, { flush: 'sync' })
+
 async function loadWo() {
   const no = form.sourceNo.trim()
-  if (readonly.value || [QcType.IQC, QcType.OQC].includes(form.type) || !no || no === lastWo) return
-  lastWo = no
+  const type = form.type
+  if (readonly.value || [QcType.IQC, QcType.OQC].includes(type) || !no || no === lastWo) return
+  const seq = ++woSeq
+  const current = () => seq === woSeq && type === form.type && no === form.sourceNo.trim() && !readonly.value
   const wo = await findWorkOrder(pageWorkOrder, no).catch(() => null)
+  if (!current()) return
   if (!wo) {
-    ops.value = []
-    if (form.type === QcType.FAI) uni.showToast({ title: t('mes.common.woNotFound', { no }), icon: 'none' })
+    if (type === QcType.FAI) uni.showToast({ title: t('mes.common.woNotFound', { no }), icon: 'none' })
     return
   }
   const d = await getWorkOrder(wo.id).catch(() => null)
-  if (!d) return
+  if (!d || !current() || d.woNo !== no) return
+  lastWo = no
   if (!form.material) form.material = { id: d.materialId, code: d.materialCode, name: d.materialName, spec: d.spec, unit: d.unit }
   ops.value = (d.ops || []).map((o) => ({
     value: o.id,
@@ -291,53 +330,59 @@ async function loadWo() {
 }
 
 // ---------------------------------------------------------------- 检验方案匹配
-let pendingItems = null
 let matchSeq = 0
 let timer = null
 async function rematch() {
   if (readonly.value) return
-  if (!form.type || !form.material?.id || !(Number(form.inspectQty) > 0)) {
-    match.value = null
-    form.items = []
+  const seq = ++matchSeq
+  matchState.value = 'loading'
+  let m
+  try {
+    m = await matchPlan({ type: form.type, materialId: form.material.id, lotQty: form.inspectQty })
+  } catch {
+    if (seq === matchSeq) matchState.value = 'error'
     return
   }
-  const seq = ++matchSeq
-  const m = await matchPlan({ type: form.type, materialId: form.material.id, lotQty: form.inspectQty }).catch(() => null)
-  if (seq !== matchSeq) return
-  const prev = Object.fromEntries(form.items.map((i) => [i.planItemId, i]))
-  const keep = pendingItems || {}
-  pendingItems = null
+  if (seq !== matchSeq || readonly.value) return
   match.value = m
-  form.items = (m?.plan?.items || []).map((p) => {
-    const old = prev[p.id] || keep[p.id]
-    return {
-      planItemId: p.id,
-      name: p.name,
-      method: p.method,
-      standard: p.standard,
-      lowerLimit: p.lowerLimit,
-      upperLimit: p.upperLimit,
-      unit: p.unit,
-      critical: p.critical === 1,
-      measuredText: old?.measuredText ?? '',
-      defectCount: old?.defectCount ?? 0
-    }
-  })
-}
-watch(
-  () => [form.type, form.material?.id, form.inspectQty],
-  () => {
-    clearTimeout(timer)
-    timer = setTimeout(rematch, 400)
+  if (m?.plan && planChanged(saved.value, form.items, m.plan, form.reviewedPlan)) {
+    matchState.value = 'changed'
+    return
   }
-)
+  if (m?.plan) {
+    form.manualFromPlanId = null
+    form.items = matchItems(m.plan, form.items)
+  }
+  matchState.value = 'ready'
+}
+function reenterPlan() {
+  const plan = match.value.plan
+  form.reviewedPlan = { planId: plan.id, planRevision: plan.revision }
+  form.manualFromPlanId = null
+  form.items = matchItems(plan, [])
+  matchState.value = 'ready'
+}
 
+function scheduleMatch() {
+  ++matchSeq
+  clearTimeout(timer)
+  if (readonly.value) return
+  match.value = null
+  const ready = form.type && form.material?.id && Number(form.inspectQty) > 0
+  matchState.value = ready ? 'loading' : 'idle'
+  if (ready) timer = setTimeout(rematch, 400)
+}
+watch(() => [form.type, form.material?.id, form.inspectQty], scheduleMatch, { flush: 'sync' })
+
+const invalidCount = (item) => invalidDefectCount(item, match.value?.sampleQty)
 function defectsOf(item) {
   if (item.method === ItemMethod.QUANTITATIVE) return parseMeasured(item.measuredText).filter((v) => outOfSpec(v, item)).length
-  return Number(item.defectCount || 0)
+  return invalidCount(item) ? 0 : Number(item.defectCount || 0)
 }
+const missingCount = computed(() => form.items.some(missingDefectCount))
 const planDefects = computed(() => form.items.reduce((s, i) => s + defectsOf(i), 0))
 /** 页面提示：关键项目有不合格或不合格合计达到 Re 判不合格（与 Web 端一致，保存后以后端为准） */
+const defectQty = computed(() => Math.min(planDefects.value, Number(match.value?.sampleQty) || 0))
 const planResult = computed(() => {
   if (readonly.value && saved.value?.result) return saved.value.result === QcResult.FAIL ? QcResult.FAIL : QcResult.PASS
   const criticalFail = form.items.some((i) => i.critical && defectsOf(i) > 0)
@@ -345,7 +390,8 @@ const planResult = computed(() => {
 })
 
 function step(item, d) {
-  const max = Number(match.value?.sampleQty) || Infinity
+  if (invalidCount(item)) return uni.showToast({ title: t('mes.inspection.defectCountInvalid'), icon: 'none' })
+  const max = sampleCount(match.value?.sampleQty)
   item.defectCount = Math.min(max, Math.max(0, Number(item.defectCount || 0) + d))
 }
 
@@ -356,14 +402,17 @@ function validate() {
   if (form.type === QcType.FAI && !form.woOpId) return t('common.selectRequired', { name: t('mes.inspection.opRequired') })
   if (!form.material?.id) return t('common.selectRequired', { name: t('mes.common.material') })
   if (!(Number(form.inspectQty) > 0)) return t('common.required', { name: t('mes.inspection.inspectQty') })
+  if (usePlan.value && missingCount.value) return t('mes.inspection.defectCountRequired')
+  if (usePlan.value && form.items.some(invalidCount)) return t('mes.inspection.defectCountInvalid')
   if (!usePlan.value && !(Number(form.sampleQty) > 0)) return t('common.required', { name: t('mes.inspection.sampleQty') })
   if (form.defects.some((d) => !(Number(d.qty) > 0))) return t('mes.inspection.defectQtyRequired')
   if (!usePlan.value && !form.result) return t('common.selectRequired', { name: t('mes.inspection.result') })
   return null
 }
 
-function payload() {
+function payload(planId, planRevision = match.value?.plan?.revision) {
   const base = {
+    revision: saved.value?.revision,
     type: form.type,
     sourceNo: form.sourceNo.trim() || null,
     woOpId: form.type === QcType.FAI ? form.woOpId : null,
@@ -375,23 +424,27 @@ function payload() {
     inspectDate: form.inspectDate,
     remark: form.remark || null
   }
-  if (usePlan.value) {
+  if (planId) {
     return {
       ...base,
-      planId: match.value.plan.id,
+      planId,
+      planRevision: planRevision ?? 0,
+      reenterPlan: !!form.reviewedPlan,
       items: form.items.map((i) => ({
         planItemId: i.planItemId,
         measured: i.method === ItemMethod.QUANTITATIVE ? parseMeasured(i.measuredText) : null,
-        defectCount: i.method === ItemMethod.QUALITATIVE ? Number(i.defectCount || 0) : null
+        defectCount: i.method === ItemMethod.QUALITATIVE && !missingDefectCount(i) ? Number(i.defectCount) : null
       }))
     }
   }
-  return { ...base, sampleQty: Number(form.sampleQty), defectQty: Number(form.defectQty || 0), result: form.result }
+  return { ...base, manualFromPlanId: form.manualFromPlanId, sampleQty: Number(form.sampleQty), defectQty: Number(form.defectQty || 0), result: form.result }
 }
 
 async function save(andConfirm) {
+  if (saveBlocked.value) return
   const err = validate()
   if (err) return uni.showToast({ title: err, icon: 'none' })
+  const data = payload(match.value?.plan?.id)
   if (andConfirm) {
     const fail = usePlan.value ? planResult.value === QcResult.FAIL : form.result === QcResult.FAIL
     const ok = await new Promise((resolve) =>
@@ -403,20 +456,34 @@ async function save(andConfirm) {
         success: (r) => resolve(r.confirm)
       })
     )
-    if (!ok) return
+    if (!ok || saveBlocked.value || JSON.stringify(data) !== JSON.stringify(payload(match.value?.plan?.id))) return
   }
   busy.value = true
   try {
     await runAction(
       async () => {
-        if (id.value) await updateInspection(id.value, payload())
-        else {
-          const created = await addInspection(payload())
+        let revision = saved.value?.revision
+        if (id.value) {
+          // 未改动的草稿直接确认，不通过更新接口重新分配实物或替换实测值。
+          if (!andConfirm || JSON.stringify(data) !== originalPayload) {
+            revision = await updateInspection(id.value, data)
+          }
+        } else {
+          const created = await addInspection(data)
+          revision = 0
           // 先上传照片再显示为已保存的检验单（页面随单据 ID 重新加载照片）
           await photoRef.value?.flush(created)
           id.value = created
         }
-        if (andConfirm) await confirmInspection(id.value)
+        if (andConfirm) {
+          try {
+            await confirmInspection(id.value, revision)
+          } catch (err) {
+            // 已保存但未确认时，重新读取最新版本和实际保存的逐项结果。
+            await load()
+            throw err
+          }
+        }
       },
       { success: andConfirm ? t('mes.inspection.confirmedMsg') : t('mes.inspection.saved'), then: load }
     )

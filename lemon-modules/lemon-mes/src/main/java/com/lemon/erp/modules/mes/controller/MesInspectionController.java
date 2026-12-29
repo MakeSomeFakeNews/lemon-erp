@@ -70,17 +70,16 @@ public class MesInspectionController {
     @PutMapping("/{id}")
     @PreAuthorize("@ss.hasPerm('mes:qc:edit')")
     @OperLog(title = "质量检验", type = OperType.UPDATE) // i18n-ignore
-    public R<Void> update(@PathVariable Long id, @Valid @RequestBody InspectionRequest req) {
-        inspectionService.update(id, req);
-        return R.ok();
+    public R<Long> update(@PathVariable Long id, @Valid @RequestBody InspectionRequest req) {
+        return R.ok(inspectionService.update(id, req));
     }
 
     /** 确认后不能修改、删除 */
     @PostMapping("/{id}/confirm")
     @PreAuthorize("@ss.hasPerm('mes:qc:edit')")
     @OperLog(title = "质量检验-确认", type = OperType.UPDATE) // i18n-ignore
-    public R<Void> confirm(@PathVariable Long id) {
-        inspectionService.confirm(id);
+    public R<Void> confirm(@PathVariable Long id, @RequestParam(required = false) Long revision) {
+        inspectionService.confirm(id, revision);
         return R.ok();
     }
 

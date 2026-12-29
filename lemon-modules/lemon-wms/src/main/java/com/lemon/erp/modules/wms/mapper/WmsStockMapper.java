@@ -7,6 +7,7 @@ import com.lemon.erp.modules.wms.dto.StockQuery;
 import com.lemon.erp.modules.wms.dto.StockSummaryView;
 import com.lemon.erp.modules.wms.dto.StockView;
 import com.lemon.erp.modules.wms.entity.WmsStock;
+import com.lemon.erp.modules.wms.model.StockChange;
 import org.apache.ibatis.annotations.Param;
 
 import java.math.BigDecimal;
@@ -16,9 +17,10 @@ import java.util.Map;
 
 public interface WmsStockMapper extends BaseMapper<WmsStock> {
 
-    /** 增加库存，返回影响行数；库存记录不存在时返回 0，由调用方插入 */
-    int increase(@Param("warehouseId") Long warehouseId, @Param("locationId") long locationId,
-                 @Param("materialId") Long materialId, @Param("batchNo") String batchNo, @Param("qty") BigDecimal qty);
+    /** 先普通读库存键，不对首次入库的空位做范围更新 */
+    Long findStockId(@Param("c") StockChange change, @Param("tenantId") Long tenantId);
+
+    int increase(@Param("c") StockChange change, @Param("tenantId") Long tenantId);
 
     /** 扣减库存（qty 为正数），未冻结的库存不足或不存在时返回 0；条件更新保证并发下库存不会为负 */
     int decrease(@Param("warehouseId") Long warehouseId, @Param("locationId") long locationId,

@@ -34,6 +34,9 @@ public class QmsNcrLine extends BaseEntity {
     /** 挑选出的合格数量，其余重新评审 */
     private BigDecimal goodQty;
 
+    /** 来料待挑选时属于本行的冻结数量，录入结果时放行不超过它。空为升级前评审的，或不是来料 */
+    private BigDecimal heldQty;
+
     /** 1 已执行；0 审批中、已拒绝，或挑选还没有录入结果 */
     private Integer executed;
 

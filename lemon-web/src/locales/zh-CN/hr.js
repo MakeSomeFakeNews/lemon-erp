@@ -558,7 +558,7 @@ export default {
     title: '{period} 工资表',
     createdBy: '制表 {name}',
     printSlips: '打印工资条',
-    confirmRegenerate: '按最新的考勤、绩效、薪资档案重新计算？手工调整会丢失',
+    confirmRegenerate: '按最新的考勤、绩效、薪资档案重新计算？手工调整的其他奖金、其他扣款和备注会保留，请重新核对',
     regenerate: '重新计算',
     confirmConfirm: '确认后员工可以查看工资条，并生成计提凭证，确定确认？',
     confirm: '确认',

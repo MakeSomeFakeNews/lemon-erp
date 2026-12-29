@@ -37,12 +37,23 @@
     <select id="selectUnitCosts" resultType="java.util.Map">
         SELECT m.id AS "materialId",
                COALESCE((SELECT mc.unit_cost FROM fin_material_cost mc
-                         WHERE mc.material_id = m.id AND mc.unit_cost &gt; 0 ORDER BY mc.period DESC LIMIT 1),
+                         WHERE mc.material_id = m.id AND mc.unit_cost &gt; 0 AND mc.period &lt; #{period} ORDER BY mc.period DESC LIMIT 1),
                         (SELECT SUM(i.amount - CASE WHEN d.tax_in_cost = 1 THEN 0 ELSE i.tax_amount END) / SUM(i.qty) FROM scm_trade_doc_item i
                          JOIN scm_trade_doc d ON d.id = i.doc_id
-                         WHERE i.material_id = m.id AND d.kind = 'PURCHASE_IN'), 0) AS "unitCost"
+                         WHERE i.material_id = m.id AND d.kind = 'PURCHASE_IN' AND d.biz_date &lt;= #{date}), 0) AS "unitCost"
         FROM wms_material m
         WHERE m.id IN <foreach collection="materialIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+
+    <select id="issueMovements" resultType="java.util.Map">
+        SELECT c.id AS "costId", c.project_id AS "projectId", f.material_id AS "materialId", -SUM(f.qty) AS "qty"
+        FROM pm_cost c
+        JOIN wms_stock_doc d ON d.doc_no = c.source_no AND d.biz_type = 'PROJECT' AND d.kind = 'OUT'
+        JOIN wms_stock_flow f ON f.doc_id = d.id AND f.biz_type = 'OUT'
+        JOIN wms_warehouse w ON w.id = f.warehouse_id AND w.type &lt;&gt; 'CONSIGN_IN'
+        WHERE c.source = 'ISSUE' AND c.status = 'APPROVED' AND c.cost_date BETWEEN #{begin} AND #{end}
+        GROUP BY c.id, c.project_id, f.material_id
+        ORDER BY c.id, f.material_id
     </select>
 
 </mapper>

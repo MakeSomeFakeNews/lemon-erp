@@ -29,6 +29,7 @@ import com.lemon.erp.modules.mes.mapper.MesWoOpMapper;
 import com.lemon.erp.modules.mes.mapper.MesWorkOrderMapper;
 import com.lemon.erp.modules.mes.model.FinishKitCheck;
 import com.lemon.erp.modules.mes.model.WoDocKind;
+import com.lemon.erp.modules.mes.model.WorkOrderType;
 import com.lemon.erp.modules.wms.dto.StockDocItemRequest;
 import com.lemon.erp.modules.wms.dto.StockDocRequest;
 import com.lemon.erp.modules.wms.entity.WmsMaterial;
@@ -133,6 +134,12 @@ public class MesWoDocService {
         workOrderService.lock(List.of(woId));
         // 报废入库：完工 + 报废达到数量而完工的工单，报废品还可以继续入库
         MesWorkOrder wo = kind == WoDocKind.SCRAP ? workOrderService.getScrapReceivable(woId) : workOrderService.getExecutable(woId);
+        return saveLocked(wo, kind, req);
+    }
+
+    /** 已校验业务权限并锁定工单。自动领料沿用触发业务的工单，不能由外部指定 */
+    private Long saveLocked(MesWorkOrder wo, WoDocKind kind, WoDocRequest req) {
+        Long woId = wo.getId();
         Map<Long, WmsMaterial> materials = materialService.mapByIds(req.items().stream().map(WoDocItemRequest::materialId).toList());
         BigDecimal total = Decimals.sum(req.items(), WoDocItemRequest::qty);
         List<Long> backflushIds = List.of();
@@ -143,11 +150,11 @@ public class MesWoDocService {
             }
             checkKit(wo, total);
             if (workOrderMapper.addFinished(woId, total) == 0) {
-                BigDecimal remaining = wo.getQty().subtract(workOrderMapper.selectById(woId).getFinishedQty());
+                BigDecimal remaining = wo.getQty().subtract(wo.getFinishedQty()).subtract(wo.getScrapQty()).max(BigDecimal.ZERO);
                 throw new BizException("mes.error.completedQuantityExceedsUnfinishedQuantity", remaining.stripTrailingZeros().toPlainString());
             }
             checkFinishLimit(wo, total);
-            backflushIds = backflush(woId, req.bizDate());
+            backflushIds = backflush(workOrderMapper.selectById(woId), req.bizDate());
         } else if (kind == WoDocKind.SCRAP) {
             checkScrap(wo, req, total);
         } else {
@@ -172,6 +179,12 @@ public class MesWoDocService {
                         }
                     }
                     case RETURN -> {
+                        // 已完工、报废的返工品就是领出的原件，不能再退回
+                        if (wo.getWoType() == WorkOrderType.REWORK && e.getKey().equals(wo.getMaterialId())
+                                && wm.getIssuedQty().subtract(e.getValue()).compareTo(wo.getFinishedQty().add(wo.getScrapQty())) < 0) {
+                            throw new BizException("mes.error.reworkReturnExceedsUnused",
+                                    plain(wm.getIssuedQty().subtract(wo.getFinishedQty()).subtract(wo.getScrapQty()).max(BigDecimal.ZERO)));
+                        }
                         if (woMaterialMapper.addIssued(wm.getId(), e.getValue().negate(), null) == 0) {
                             throw new BizException("mes.error.returnQuantityMaterialExceedsIssuedQuantity", name);
                         }
@@ -233,19 +246,37 @@ public class MesWoDocService {
         }
 
         workOrderService.markStarted(woId);
-        if (kind == WoDocKind.FINISH) {
-            workOrderService.markCompleted(woId);
+        if (kind == WoDocKind.FINISH && workOrderService.markCompleted(woId)) {
+            workOrderService.checkReworkEnded(woId);
         }
         return doc.getId();
     }
 
     /** 倒冲扣料：按累计完工数量（已含本次）生成领料单，每个仓库一张，返回单据 ID */
-    private List<Long> backflush(Long woId, LocalDate bizDate) {
-        MesWorkOrder current = workOrderMapper.selectById(woId);
+    private List<Long> backflush(MesWorkOrder current, LocalDate bizDate) {
         List<Long> ids = new ArrayList<>();
         backflushService.pick(current, current.getFinishedQty()).forEach((warehouseId, items) ->
-                ids.add(save(woId, WoDocKind.ISSUE, new WoDocRequest(warehouseId, bizDate, "完工倒冲", items)))); // i18n-ignore
+                ids.add(saveLocked(current, WoDocKind.ISSUE, new WoDocRequest(warehouseId, bizDate, "完工倒冲", items)))); // i18n-ignore
         return ids;
+    }
+
+    /** 提前关闭也要补扣已报废产品的用料，未生产部分不计入消耗 */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void close(Long woId) {
+        MesWorkOrder wo = workOrderService.lockForClose(woId);
+        if (backflushService.needsClosePick(wo)) {
+            backflush(wo, LocalDate.now());
+        }
+        workOrderService.closeLocked(woId);
+    }
+
+    /** 补报报废、改量或委外结清触发完工。只有成功转入完工的事务补扣差额，再将新增成本结转到已完工产品 */
+    void completeIfDone(Long woId, LocalDate bizDate) {
+        if (workOrderService.markCompleted(woId)) {
+            backflush(workOrderMapper.selectById(woId), bizDate);
+            workOrderService.checkReworkEnded(woId);
+            workOrderService.applyCompletionCost(woId);
+        }
     }
 
     /** 本次完工 qty 时会自动扣的料和倒冲仓库的可用数量（完工入库表单预览） */

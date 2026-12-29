@@ -25,4 +25,7 @@ public interface FinSettlementMapper extends BaseMapper<FinSettlement> {
     /** 已生效的收款 / 付款按往来单位汇总（日期范围），金额降序；keyword 匹配往来单位编码或名称 */
     List<PartnerAmountRow> selectPartnerSummary(@Param("kind") SettleKind kind, @Param("begin") LocalDate begin,
                                                 @Param("end") LocalDate end, @Param("keyword") String keyword);
+
+    /** 锁定主单并返回最新的状态、凭证 */
+    FinSettlement selectForUpdate(@Param("id") Long id);
 }

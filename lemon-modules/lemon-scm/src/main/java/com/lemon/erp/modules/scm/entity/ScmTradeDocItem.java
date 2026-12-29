@@ -41,6 +41,11 @@ public class ScmTradeDocItem extends BaseEntity {
 
     private BigDecimal amount;
 
+    /** 成交净额和本行实际分摊优惠（订单币种）。历史明细可能为空 */
+    private BigDecimal amountFc;
+
+    private BigDecimal discountShareFc;
+
     private BigDecimal taxAmount;
 
     /** 优惠前含税单价（整单优惠分摊前，本位币）：明细、打印、价格记忆、价格参考都用它；历史单据为空，同单价 */
@@ -55,8 +60,11 @@ public class ScmTradeDocItem extends BaseEntity {
     /** 行折扣率（%），取订单明细 */
     private BigDecimal discountRate;
 
-    /** 本行的行折扣额（本位币，含税）：订单行折扣额按本次数量占订单数量的比例计算 */
+    /** 本行实际分摊的行折扣额（本位币，含税） */
     private BigDecimal discountAmount;
+
+    /** 本行实际分摊的行折扣额（订单币种） */
+    private BigDecimal lineDiscountFc;
 
     /** 重量（千克）= 数量 × 物料单位重量 */
     private BigDecimal weight;
