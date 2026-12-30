@@ -77,6 +77,7 @@ public class MybatisPlusConfig {
     public DatabaseIdProvider databaseIdProvider() {
         Properties dialects = new Properties();
         dialects.setProperty("PostgreSQL", "postgresql");
+        dialects.setProperty("MySQL", "mysql");
         VendorDatabaseIdProvider provider = new VendorDatabaseIdProvider();
         provider.setProperties(dialects);
         return provider;

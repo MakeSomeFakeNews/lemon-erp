@@ -13,6 +13,9 @@ public interface QmsInspectionPlanMapper extends BaseMapper<QmsInspectionPlan> {
 
     QmsInspectionPlan selectDetail(@Param("id") Long id);
 
+    /** 与方案编辑、停用和删除互斥，检验单保存和确认时调用 */
+    QmsInspectionPlan selectForUpdate(@Param("id") Long id);
+
     /** 匹配的启用方案：物料方案优先，其次物料分类方案 */
     QmsInspectionPlan selectMatch(@Param("type") QcType type, @Param("materialId") Long materialId);
 }

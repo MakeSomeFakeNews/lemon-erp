@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.mes.service;
 
+import com.lemon.erp.common.util.Decimals;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lemon.erp.framework.data.Queries;
 import com.lemon.erp.framework.finance.StandardCostProvider;
@@ -27,6 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
@@ -39,7 +42,7 @@ import java.util.stream.Collectors;
  * <ul>
  *   <li>完工入库：产品在所在期间生效的标准成本版本中有标准成本时按标准成本（料工费构成取自标准成本）；否则按工单实际成本 =
  *       净领料成本分摊（{@link WoFinishCost}）+ 工费（{@link WoConversionCost}：报工工时 × 工作中心人工 / 制造费用率，
- *       没有报工工时的工序按标准工时）；既没有已计价的领料也没有工费时按当前均价。每张完工入库单记录口径和料工费（{@code mes_wo_doc}）</li>
+ *       没有报工工时的工序按标准工时；工序委外按已收回合格的加工费）；既没有已计价的领料也没有工费时按当前均价。每张完工入库单记录口径和料工费（{@code mes_wo_doc}）</li>
  *   <li>生产退料：按该工单该物料的领料平均成本入库（不按当前均价），工单的净领料成本 = 领料成本 − 退料成本；
  *       已有完工入库时，退料后已转入产品的材料成本超过「按新的净领料重新计算的已完工部分」的差额冲减产品成本（{@link #afterReturn}）</li>
  *   <li>最后一次完工：累计完工达到 工单数量 − 报工报废 时取全部剩余的净领料成本和工费（报废品的料工费由合格品承担）</li>
@@ -64,6 +67,7 @@ public class MesStockCosts {
     private final MesWoMaterialMapper woMaterialMapper;
     private final MesWoOpMapper woOpMapper;
     private final StockCostService costService;
+    private final WoBackflushService backflushService;
     private final ObjectProvider<StandardCostProvider> standardCosts;
 
     /**
@@ -71,7 +75,8 @@ public class MesStockCosts {
      *
      * @param unitCost 成本单价，为空按当前均价（{@link FinishCostBasis#AVERAGE}，料工费在入库后按实际计价金额记录）
      */
-    public record FinishCost(FinishCostBasis basis, BigDecimal unitCost, BigDecimal material, BigDecimal labor, BigDecimal overhead) {
+    public record FinishCost(FinishCostBasis basis, BigDecimal unitCost, BigDecimal material, BigDecimal labor, BigDecimal overhead,
+                             BigDecimal outsource) {
     }
 
     /**
@@ -106,7 +111,7 @@ public class MesStockCosts {
             StandardCost std = provider.costs(bizDate, List.of(wo.getMaterialId())).get(wo.getMaterialId());
             if (std != null) {
                 return new FinishCost(FinishCostBasis.STANDARD, std.unitCost(), money(qty.multiply(std.material())),
-                        money(qty.multiply(std.labor())), money(qty.multiply(std.overhead())));
+                        money(qty.multiply(std.labor())), money(qty.multiply(std.overhead())), money(qty.multiply(std.outsource())));
             }
         }
         Absorbed absorbed = absorbed(wo.getId());
@@ -115,11 +120,11 @@ public class MesStockCosts {
         WoConversionCost.Amount conversion = WoConversionCost.amount(target, wo.getFinishedQty(), qty, ops(wo.getId()),
                 absorbed.conversion());
         if (material == null && conversion.total().signum() == 0) {
-            return new FinishCost(FinishCostBasis.AVERAGE, null, null, BigDecimal.ZERO, BigDecimal.ZERO);
+            return new FinishCost(FinishCostBasis.AVERAGE, null, null, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
         }
         BigDecimal m = material == null ? BigDecimal.ZERO : material;
         BigDecimal unit = m.add(conversion.total()).divide(qty, MovingAverage.PRICE_SCALE, RoundingMode.HALF_UP);
-        return new FinishCost(FinishCostBasis.ACTUAL, unit, m, conversion.labor(), conversion.overhead());
+        return new FinishCost(FinishCostBasis.ACTUAL, unit, m, conversion.labor(), conversion.overhead(), conversion.outsource());
     }
 
     /** 按当前均价入库的完工入库单：材料成本记为实际计价金额 */
@@ -155,25 +160,68 @@ public class MesStockCosts {
         if (reduce.compareTo(CENT) < 0) {
             return null;
         }
-        BigDecimal applied = toStock(wo, reduce.negate());
+        // 按各完工入库单还没有冲减的材料成本分摊，不占用人工、制造费用和委外加工费，每张入库单的成本不会减成负数
+        List<MesWoDoc> docs = finishDocs(wo.getId()).stream().filter(d -> d.getCostBasis() == FinishCostBasis.ACTUAL
+                && materialLeft(d).signum() > 0).toList();
+        BigDecimal applied = reduceStock(wo, allocate(reduce, docs));
         return new BigDecimal[] {reduce.negate(), applied};
     }
 
-    /** 关闭工单前预览：尚未转入产品的成本 */
+    /**
+     * 撤销工序委外收回之后：已转入产品的加工费超过剩下的加工费时，从最近的完工入库单起扣减各单记录的加工费，
+     * 并按各单扣减的金额冲减该单入库流水的成本（只冲减仍在库的部分），之后的完工按扣减后的计算。按标准成本完工的不处理
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void afterOutsourceRevoked(MesWorkOrder wo) {
+        if (wo.getFinishedQty().signum() <= 0) {
+            return;
+        }
+        Absorbed absorbed = absorbed(wo.getId());
+        if (absorbed.standard()) {
+            return;
+        }
+        BigDecimal over = absorbed.conversion().outsource()
+                .subtract(WoConversionCost.incurred(ops(wo.getId()), wo.getFinishedQty()).outsource());
+        if (over.compareTo(CENT) < 0) {
+            return;
+        }
+        BigDecimal left = over;
+        List<DocCost> cuts = new ArrayList<>();
+        for (MesWoDoc doc : reversed(finishDocs(wo.getId()))) {
+            BigDecimal take = left.min(doc.getOutsourceCost() == null ? BigDecimal.ZERO : doc.getOutsourceCost());
+            if (take.signum() <= 0) {
+                continue;
+            }
+            docMapper.update(Wrappers.<MesWoDoc>lambdaUpdate().set(MesWoDoc::getOutsourceCost, doc.getOutsourceCost().subtract(take))
+                    .eq(MesWoDoc::getId, doc.getId()));
+            cuts.add(new DocCost(doc.getWmsDocId(), take));
+            left = left.subtract(take);
+        }
+        reduceStock(wo, cuts);
+    }
+
+    /** 预览包含尚未生成领料单的倒冲成本，实际关闭时只取已过账的库存流水。 */
     public CloseCost closeCost(MesWorkOrder wo) {
+        return closeCost(wo, true);
+    }
+
+    private CloseCost closeCost(MesWorkOrder wo, boolean preview) {
         Absorbed absorbed = absorbed(wo.getId());
         BigDecimal finished = wo.getFinishedQty();
         if (absorbed.standard()) {
             return new CloseCost(true, finished, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
         }
         BigDecimal net = issued(wo).values().stream().map(WoFinishCost.Issued::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (preview) {
+            net = net.add(costService.estimateIssue(backflushService.previewClose(wo)));
+        }
         // 已转入的超过净领料（如先按当前均价完工入库）时不冲减
         BigDecimal material = money(net.subtract(absorbed.material()).max(BigDecimal.ZERO));
         BigDecimal conversion = WoConversionCost.incurred(ops(wo.getId()), finished).total().subtract(absorbed.conversion().total())
                 .max(BigDecimal.ZERO);
         BigDecimal total = material.add(conversion);
         BigDecimal toStock = finished.signum() <= 0 || lastFinishWmsDoc(wo.getId()) == null ? BigDecimal.ZERO
-                : money(total.multiply(stockRatio(wo)));
+                : inStock(wo, total);
         return new CloseCost(false, finished, material, conversion, toStock);
     }
 
@@ -184,7 +232,7 @@ public class MesStockCosts {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public BigDecimal[] applyClose(MesWorkOrder wo) {
-        CloseCost c = closeCost(wo);
+        CloseCost c = closeCost(wo, false);
         if (c.standard()) {
             return new BigDecimal[] {BigDecimal.ZERO, BigDecimal.ZERO};
         }
@@ -218,6 +266,7 @@ public class MesStockCosts {
         BigDecimal average = BigDecimal.ZERO;
         BigDecimal labor = BigDecimal.ZERO;
         BigDecimal overhead = BigDecimal.ZERO;
+        BigDecimal outsource = BigDecimal.ZERO;
         boolean standard = false;
         for (Map<String, Object> row : docMapper.selectCostSums(woId)) {
             WoDocKind kind = WoDocKind.valueOf(row.get("kind").toString());
@@ -227,13 +276,14 @@ public class MesStockCosts {
             if (kind == WoDocKind.FINISH) {
                 labor = labor.add(decimal(row.get("labor")));
                 overhead = overhead.add(decimal(row.get("overhead")));
+                outsource = outsource.add(decimal(row.get("outsource")));
                 standard |= basis == FinishCostBasis.STANDARD;
                 if (basis == FinishCostBasis.AVERAGE) {
                     average = average.add(m);
                 }
             }
         }
-        return new Absorbed(material, average, new WoConversionCost.Amount(labor, overhead), standard);
+        return new Absorbed(material, average, new WoConversionCost.Amount(labor, overhead, outsource), standard);
     }
 
     /** 工单各物料的净领料（领料 + 补料 − 退料的数量和成本） */
@@ -260,7 +310,8 @@ public class MesStockCosts {
 
     private List<WoConversionCost.Op> ops(Long woId) {
         return woOpMapper.selectCostOps(woId).stream()
-                .map(o -> new WoConversionCost.Op(o.getHours(), o.getStdHours(), o.getGoodQty(), o.getLaborRate(), o.getOverheadRate()))
+                .map(o -> new WoConversionCost.Op(o.getHours(), o.getStdHours(), o.getGoodQty(), o.getLaborRate(), o.getOverheadRate(),
+                        o.getOutsourceFee()))
                 .toList();
     }
 
@@ -272,16 +323,58 @@ public class MesStockCosts {
         return wo.getQty().subtract(scrap).max(BigDecimal.ZERO);
     }
 
-    /** 仍在库的比例 = min(产品当前计价数量, 完工数量) / 完工数量 */
-    private BigDecimal stockRatio(MesWorkOrder wo) {
+    /** 金额中仍在库的部分 = 金额 × min(产品当前计价数量, 完工数量) / 完工数量 */
+    private BigDecimal inStock(MesWorkOrder wo, BigDecimal amount) {
         BigDecimal finished = wo.getFinishedQty();
-        BigDecimal stock = costService.valuedQty(wo.getMaterialId()).max(BigDecimal.ZERO);
-        return stock.min(finished).divide(finished, 10, RoundingMode.HALF_UP);
+        BigDecimal stock = costService.valuedQty(wo.getMaterialId()).max(BigDecimal.ZERO).min(finished);
+        return amount.multiply(stock).divide(finished, 2, RoundingMode.HALF_UP);
     }
 
-    /** 把 amount × 在库比例 追加到最后一张完工入库单的产品成本，返回实际追加的金额 */
-    private BigDecimal toStock(MesWorkOrder wo, BigDecimal amount) {
-        return apply(wo, money(amount.multiply(stockRatio(wo))));
+    /** 一张完工入库单冲减的成本 */
+    private record DocCost(Long wmsDocId, BigDecimal amount) {
+    }
+
+    /** 完工入库单转入的材料成本中，还没有被退料冲减的部分 */
+    private static BigDecimal materialLeft(MesWoDoc d) {
+        return Decimals.nz(d.getMaterialCost()).subtract(Decimals.nz(d.getReturnedCost())).max(BigDecimal.ZERO);
+    }
+
+    /** 金额按各单剩余的材料成本分摊并记在单据上 */
+    private List<DocCost> allocate(BigDecimal amount, List<MesWoDoc> docs) {
+        List<BigDecimal> parts = Decimals.allocate(amount, docs.stream().map(MesStockCosts::materialLeft).toList());
+        List<DocCost> list = new ArrayList<>();
+        for (int i = 0; i < docs.size(); i++) {
+            MesWoDoc d = docs.get(i);
+            docMapper.update(Wrappers.<MesWoDoc>lambdaUpdate().set(MesWoDoc::getReturnedCost, Decimals.nz(d.getReturnedCost()).add(parts.get(i)))
+                    .eq(MesWoDoc::getId, d.getId()));
+            list.add(new DocCost(d.getWmsDocId(), parts.get(i)));
+        }
+        return list;
+    }
+
+    /**
+     * 从各完工入库单的入库流水扣减成本，只扣仍在库的部分：合计 = 冲减的成本合计 × 在库比例，再按各单冲减的成本分摊，
+     * 各单分摊额不超过该单冲减的成本；返回实际计入库存的金额（负数）
+     */
+    private BigDecimal reduceStock(MesWorkOrder wo, List<DocCost> cuts) {
+        List<BigDecimal> weights = cuts.stream().map(DocCost::amount).toList();
+        List<BigDecimal> parts = Decimals.allocate(inStock(wo, Decimals.sum(weights)), weights);
+        BigDecimal applied = BigDecimal.ZERO;
+        for (int i = 0; i < cuts.size(); i++) {
+            Long wmsDocId = cuts.get(i).wmsDocId();
+            if (wmsDocId != null && parts.get(i).signum() > 0) {
+                applied = applied.add(costService.addCost(StockBizType.IN, wmsDocId, Map.of(wo.getMaterialId(), parts.get(i).negate()))
+                        .getOrDefault(wo.getMaterialId(), BigDecimal.ZERO));
+            }
+        }
+        return applied;
+    }
+
+    /** 完工入库单，按先后 */
+    private List<MesWoDoc> finishDocs(Long woId) {
+        return docMapper.selectList(Wrappers.<MesWoDoc>lambdaQuery().select(MesWoDoc::getId, MesWoDoc::getWmsDocId, MesWoDoc::getCostBasis,
+                        MesWoDoc::getMaterialCost, MesWoDoc::getReturnedCost, MesWoDoc::getOutsourceCost)
+                .eq(MesWoDoc::getWoId, woId).eq(MesWoDoc::getKind, WoDocKind.FINISH).orderByAsc(MesWoDoc::getId));
     }
 
     private BigDecimal apply(MesWorkOrder wo, BigDecimal amount) {
@@ -330,5 +423,11 @@ public class MesStockCosts {
 
     private static BigDecimal money(BigDecimal v) {
         return v.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static <T> List<T> reversed(List<T> list) {
+        List<T> copy = new ArrayList<>(list);
+        Collections.reverse(copy);
+        return copy;
     }
 }

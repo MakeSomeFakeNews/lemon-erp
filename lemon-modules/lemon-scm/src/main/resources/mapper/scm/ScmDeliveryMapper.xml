@@ -60,6 +60,13 @@
         ORDER BY p.delivery_item_id, p.id
     </select>
 
+    <select id="selectPickedForUpdate" resultType="com.lemon.erp.modules.scm.entity.ScmDeliveryPick" flushCache="true">
+        SELECT p.*, d.warehouse_id
+        FROM scm_delivery d JOIN scm_delivery_pick p ON p.delivery_id = d.id
+        WHERE d.id = #{deliveryId} AND d.status = 'PICKED'
+        ORDER BY p.delivery_item_id, p.id FOR UPDATE
+    </select>
+
     <select id="selectNoticedQty" resultType="java.util.Map">
         SELECT i.order_item_id AS "orderItemId", SUM(i.qty) AS "qty"
         FROM scm_delivery_item i
@@ -75,6 +82,16 @@
         JOIN scm_delivery_item i ON i.delivery_id = d.id
         WHERE i.material_id = #{materialId} AND d.status IN ('PENDING', 'PICKED')
         ORDER BY d.delivery_no
+    </select>
+
+    <select id="lockById" resultType="java.lang.Long" flushCache="true">
+        SELECT id FROM scm_delivery WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <select id="selectIdsByNos" resultType="java.lang.Long">
+        SELECT id FROM scm_delivery
+        WHERE delivery_no IN <foreach collection="nos" item="no" open="(" separator="," close=")">#{no}</foreach>
+        ORDER BY id
     </select>
 
 </mapper>

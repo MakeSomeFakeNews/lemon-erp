@@ -79,11 +79,12 @@ export const REPORTS = {
   output: {
     title: 'mesStat.output.title',
     tip: 'mesStat.output.tip',
-    dims: [D.WORK_CENTER, D.OPERATION, D.PRODUCT, D.DAY, D.MONTH],
+    dims: [D.WORK_CENTER, D.SHIFT, D.OPERATION, D.PRODUCT, D.DAY, D.MONTH],
     filters: ['workCenter', 'operator', 'keyword'],
     drill: true,
     columns: (d) => [
       ...(d === D.WORK_CENTER ? [{ ...workCenterCol(), fixed: 'left' }] : []),
+      ...(d === D.SHIFT ? [{ ...workCenterCol(), fixed: 'left' }, text('shift', 110, (r) => r.shiftName || t('mesStat.common.unset'))] : []),
       ...(d === D.OPERATION ? [{ ...workCenterCol(), fixed: 'left' }, opCol()] : []),
       ...(d === D.PRODUCT ? [productCol(), text('unit', 70, (r) => r.unit || '')] : []),
       ...(d === D.DAY ? [dayCol()] : []),
@@ -99,7 +100,8 @@ export const REPORTS = {
       { key: 'efficiency', type: 'rate' }
     ],
     drillParams: (d, r) => ({
-      ...([D.WORK_CENTER, D.OPERATION].includes(d) ? workCenterParams(r) : {}),
+      ...([D.WORK_CENTER, D.SHIFT, D.OPERATION].includes(d) ? workCenterParams(r) : {}),
+      ...(d === D.SHIFT ? (r.shiftId == null ? { noShift: true } : { shiftId: r.shiftId }) : {}),
       ...(d === D.OPERATION ? { opName: r.opName } : {}),
       ...(d === D.PRODUCT ? { productId: r.productId } : {}),
       ...(d === D.DAY ? { day: r.day } : {}),

@@ -11,12 +11,16 @@ import com.lemon.erp.modules.fin.entity.FinCostRun;
 import com.lemon.erp.modules.fin.entity.FinMaterialCost;
 import com.lemon.erp.modules.fin.entity.FinVoucher;
 import com.lemon.erp.modules.fin.entity.FinWoCost;
+import com.lemon.erp.modules.fin.entity.FinWoMaterialCost;
+import com.lemon.erp.modules.fin.event.ProjectIssueValuation;
 import com.lemon.erp.modules.fin.mapper.FinCostLayerMapper;
 import com.lemon.erp.modules.fin.mapper.FinCostRunMapper;
 import com.lemon.erp.modules.fin.mapper.FinMaterialCostMapper;
 import com.lemon.erp.modules.fin.mapper.FinVoucherMapper;
 import com.lemon.erp.modules.fin.mapper.FinWoCostMapper;
+import com.lemon.erp.modules.fin.mapper.FinWoMaterialCostMapper;
 import com.lemon.erp.modules.fin.model.CostRunKind;
+import com.lemon.erp.modules.fin.model.FinConstants;
 import com.lemon.erp.modules.fin.model.VoucherStatus;
 import com.lemon.erp.modules.fin.service.cost.CostCalculator;
 import com.lemon.erp.modules.fin.service.cost.CostCalculator.CostResult;
@@ -25,12 +29,13 @@ import com.lemon.erp.modules.fin.service.cost.CostSourceLoader;
 import com.lemon.erp.modules.fin.service.cost.CostVoucherWriter;
 import com.lemon.erp.modules.fin.service.cost.CostVoucherWriter.CostVoucher;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.YearMonth;
 import java.util.ArrayList;
-import java.util.List;
 
 import static com.lemon.erp.modules.fin.model.FinConstants.lastDay;
 import static com.lemon.erp.modules.fin.model.FinConstants.previous;
@@ -49,13 +54,16 @@ import static com.lemon.erp.modules.fin.model.FinConstants.previous;
 @RequiredArgsConstructor
 public class FinCostService {
 
+    private final ApplicationEventPublisher events;
     private final FinCostRunMapper runMapper;
     private final FinMaterialCostMapper materialCostMapper;
     private final FinWoCostMapper woCostMapper;
+    private final FinWoMaterialCostMapper woMaterialMapper;
     private final FinCostLayerMapper layerMapper;
     private final FinVoucherMapper voucherMapper;
     private final FinVoucherService voucherService;
     private final FinPeriodService periodService;
+    private final FinBookControlService bookControl;
     private final CostSourceLoader sourceLoader;
     private final CostVoucherWriter voucherWriter;
 
@@ -78,9 +86,14 @@ public class FinCostService {
     }
 
     /** 核算期间成本并生成成本结转凭证 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public CostRunResult run(int period) {
-        periodService.checkOpen(period);
+        // 先取数，不长时间阻塞出入库。取得期间锁和成本截止锁后，之前取数期间发生过账则整份重读。
+        FinConstants.toYearMonth(period);
+        long initial = bookControl.costRevision();
+        CostSource src = sourceLoader.load(period);
+        periodService.lockOpen(period);
+        long current = bookControl.advanceCost();
         FinCostRun old = runMapper.selectOne(Wrappers.<FinCostRun>lambdaQuery().eq(FinCostRun::getPeriod, period));
         if (old != null) {
             if (old.getKind() == CostRunKind.OPENING) {
@@ -97,7 +110,9 @@ public class FinCostService {
             throw new BizException("fin.error.runCostAccountingPeriodFirst", previous(period));
         }
 
-        CostSource src = sourceLoader.load(period);
+        if (initial != current) {
+            src = sourceLoader.load(period);
+        }
         CostResult result = new CostCalculator(src).compute();
 
         if (!result.materials().isEmpty()) {
@@ -105,6 +120,9 @@ public class FinCostService {
         }
         if (!result.woCosts().isEmpty()) {
             woCostMapper.insertBatch(new ArrayList<>(result.woCosts().values()));
+        }
+        if (!result.woMaterials().isEmpty()) {
+            woMaterialMapper.insertBatch(result.woMaterials());
         }
         if (!result.closeLayers().isEmpty()) {
             layerMapper.insertBatch(new ArrayList<>(result.closeLayers()));
@@ -116,6 +134,8 @@ public class FinCostService {
         run.setOverheadVariance(voucher.overheadVariance());
         run.setVoucherId(voucher.voucherId());
         runMapper.insert(run);
+        // 重算只公布最终结果，不把中间删除旧核算当作一次独立撤销。
+        events.publishEvent(new ProjectIssueValuation(period, voucher.voucherId(), voucher.projectIssues(), false));
         return new CostRunResult(result.materials().size(), result.zeroCostWarnings());
     }
 
@@ -138,7 +158,11 @@ public class FinCostService {
             return CostState.DONE;
         }
         FinVoucher v = voucherMapper.selectById(run.getVoucherId());
-        return v == null || v.getStatus() == VoucherStatus.POSTED ? CostState.DONE : CostState.UNPOSTED;
+        if (v != null && voucherService.isCorrected(v)) {
+            // 成本结转凭证已红字冲销，需要重新核算
+            return CostState.NOT_RUN;
+        }
+        return v != null && v.getStatus() == VoucherStatus.POSTED ? CostState.DONE : CostState.UNPOSTED;
     }
 
     /**
@@ -154,10 +178,11 @@ public class FinCostService {
         };
     }
 
-    /** 撤销核算：删除成本数据和未审核的成本凭证 */
-    @Transactional
+    /** 撤销核算：删除成本数据和未审核的成本凭证（已记账的须先红字冲销并记账，凭证保留） */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void undo(int period) {
-        periodService.checkOpen(period);
+        periodService.lockOpen(period);
+        bookControl.advanceCost();
         FinCostRun run = runMapper.selectOne(Wrappers.<FinCostRun>lambdaQuery().eq(FinCostRun::getPeriod, period));
         if (run == null) {
             throw new BizException("fin.error.noCostAccountingHasRunPeriod", period);
@@ -168,21 +193,24 @@ public class FinCostService {
         if (runMapper.exists(Wrappers.<FinCostRun>lambdaQuery().gt(FinCostRun::getPeriod, period))) {
             throw new BizException("fin.error.undoCostAccountingLaterPeriodsFirst");
         }
+        events.publishEvent(ProjectIssueValuation.cancel(period, run.getVoucherId()));
         discard(run);
     }
 
     private void discard(FinCostRun run) {
         if (run.getVoucherId() != null) {
             FinVoucher v = voucherMapper.selectById(run.getVoucherId());
-            if (v != null && v.getStatus() != VoucherStatus.DRAFT) {
+            boolean corrected = v != null && voucherService.isCorrected(v);
+            if (v != null && !corrected && v.getStatus() != VoucherStatus.DRAFT) {
                 throw new BizException("fin.error.costTransferVoucherApprovedUnapproveBefore", v.getVoucherNo());
             }
-            if (v != null) {
-                voucherService.delete(List.of(v.getId()));
+            if (v != null && !corrected) {
+                voucherService.deleteOwned(v.getId());
             }
         }
         materialCostMapper.delete(Wrappers.<FinMaterialCost>lambdaQuery().eq(FinMaterialCost::getPeriod, run.getPeriod()));
         woCostMapper.delete(Wrappers.<FinWoCost>lambdaQuery().eq(FinWoCost::getPeriod, run.getPeriod()));
+        woMaterialMapper.delete(Wrappers.<FinWoMaterialCost>lambdaQuery().eq(FinWoMaterialCost::getPeriod, run.getPeriod()));
         layerMapper.delete(Wrappers.<FinCostLayer>lambdaQuery().eq(FinCostLayer::getPeriod, run.getPeriod()));
         runMapper.deleteById(run.getId());
     }

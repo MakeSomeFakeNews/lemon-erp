@@ -5,10 +5,10 @@ import { printHtml } from './print'
 import { t as $t } from '@/locales'
 
 /**
- * 条码标签：物料、库位、箱号。标签模板（尺寸、条码类型、显示的字段）在「打印模板」中维护，按模板标识保存（label.*）。
+ * 条码标签：物料、库位、设备、箱号。标签模板（尺寸、条码类型、显示的字段）在「打印模板」中维护，按模板标识保存（label.*）。
  *
  * 模板配置：{ width, height（mm）, codeType: 'CODE128' | 'QR', showText, fontSize, fields: [{ key, alias, hidden }] }
- * 条码内容：物料为条码（没有时为编码），库位为库位编码，箱为箱号；移动作业页面扫码时按这些内容识别
+ * 条码内容：物料为条码（没有时为编码），库位为库位编码，设备为设备编码，箱为箱号；移动作业页面扫码时按这些内容识别
  */
 export const LABEL_TYPES = [
   {
@@ -36,6 +36,19 @@ export const LABEL_TYPES = [
     ],
     value: (d) => d.code,
     sample: { code: 'A-01-02', name: $t('wms.label.location.sampleName'), zone: $t('wms.label.location.sampleZone'), warehouse: $t('wms.label.location.sampleWarehouse') }
+  },
+  {
+    key: 'label.equipment',
+    name: $t('wms.label.equipment.name'),
+    codeType: 'QR',
+    fields: [
+      { key: 'name', label: $t('wms.label.equipment.fieldName') },
+      { key: 'code', label: $t('wms.label.equipment.fieldCode') },
+      { key: 'model', label: $t('wms.label.equipment.fieldModel') },
+      { key: 'location', label: $t('wms.label.equipment.fieldLocation') }
+    ],
+    value: (d) => d.code,
+    sample: { code: 'EQ-001', name: $t('wms.label.equipment.sampleName'), model: 'JH21-80', location: $t('wms.label.equipment.sampleLocation') }
   },
   {
     key: 'label.box',

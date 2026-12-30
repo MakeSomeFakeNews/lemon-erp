@@ -75,7 +75,7 @@
             :data-source="wos.list.value"
             :loading="wos.loading.value"
             :pagination="wos.pagination"
-            :scroll="{ x: 1300 }"
+            :scroll="{ x: 1420 }"
             @change="wos.onTableChange"
           >
             <template #bodyCell="{ column, record }">
@@ -111,6 +111,7 @@
                 <a-col :xs="12" :md="4">
                   <a-statistic :title="$t('fin.cost.overheadVarianceDetail')" :value="`${money(variance.total.overheadSpending)} / ${money(variance.total.overheadEfficiency)}`" />
                 </a-col>
+                <a-col v-if="Number(variance.total.outsourceVariance)" :xs="12" :md="4"><a-statistic :title="$t('fin.cost.outsourceVariance')" :value="money(variance.total.outsourceVariance)" /></a-col>
               </a-row>
               <a-table
                 row-key="woId"
@@ -120,7 +121,7 @@
                 :data-source="variance.orders"
                 :loading="varianceLoading"
                 :pagination="{ pageSize: 20, showSizeChanger: false, showTotal: (n) => $t('fin.cost.totalWos', { n }) }"
-                :scroll="{ x: 1500 }"
+                :scroll="{ x: 1630 }"
               >
                 <template #bodyCell="{ column, record }">
                   <template v-if="column.key === 'wo'">
@@ -217,6 +218,7 @@ const woColumns = [
   { title: t('fin.cost.hours'), key: 'hours', width: 80, align: 'right' },
   { title: t('fin.cost.directLabor'), key: 'laborCost', money: true, width: 120, align: 'right' },
   { title: t('fin.cost.overhead'), key: 'overheadCost', money: true, width: 120, align: 'right' },
+  { title: t('fin.cost.outsource'), key: 'outsourceCost', money: true, width: 120, align: 'right' },
   { title: t('fin.cost.finishedQty'), key: 'finishedQty', width: 120, align: 'right' },
   { title: t('fin.cost.finishedAmount'), key: 'finishedAmount', money: true, width: 130, align: 'right' },
   { title: t('fin.cost.unitCost'), key: 'unitCost', width: 110, align: 'right' },
@@ -255,6 +257,7 @@ const varianceColumns = [
   { title: t('fin.cost.laborEfficiency'), key: 'laborEfficiency', variance: true, width: 130, align: 'right' },
   { title: t('fin.cost.overheadSpending'), key: 'overheadSpending', variance: true, width: 140, align: 'right' },
   { title: t('fin.cost.overheadEfficiency'), key: 'overheadEfficiency', variance: true, width: 140, align: 'right' },
+  { title: t('fin.cost.outsourceVariance'), key: 'outsourceVariance', variance: true, width: 130, align: 'right' },
   { title: t('fin.cost.ofWhichCloseLoss'), key: 'lossAmount', money: true, width: 150, align: 'right' }
 ]
 const variance = ref()

@@ -143,6 +143,9 @@
         <a-form-item :label="$t('mes.plan.includeForecast')" :extra="$t('mes.plan.includeForecastExtra')">
           <a-input-number v-model:value="mrpForm.forecastMonths" :min="0" :max="12" :addon-after="$t('mes.plan.months')" style="width: 180px" />
         </a-form-item>
+        <a-form-item :label="$t('mes.plan.mrpBucket')" :extra="$t('mes.plan.mrpBucketExtra')">
+          <a-radio-group v-model:value="mrpForm.bucket" :options="bucketOptions" />
+        </a-form-item>
       </a-form>
     </a-modal>
   </div>
@@ -170,7 +173,7 @@ import { toOptions } from '@/utils/dict'
 import { formatQty, today } from '@/components/wms/wms'
 import { useAction } from '@/composables/useAction'
 
-import { OrderStatus, PlanSource, PlanStatus } from '@/constants/enums'
+import { MrpBucket, OrderStatus, PlanSource, PlanStatus } from '@/constants/enums'
 const router = useRouter()
 const { t } = useI18n()
 const dict = useDict('mes_plan_status')
@@ -300,7 +303,8 @@ const rowActions = (record) => {
 // ---------------------------------------------------------------- MRP
 const running = ref(false)
 const mrpOpen = ref(false)
-const mrpForm = reactive({ includeSales: false, forecastMonths: 0 })
+const mrpForm = reactive({ includeSales: false, forecastMonths: 0, bucket: MrpBucket.WEEK })
+const bucketOptions = [MrpBucket.WEEK, MrpBucket.DAY, MrpBucket.NONE].map((v) => ({ value: v, label: t(`mes.mrp.bucket.${v}`) }))
 function openMrp() {
   Object.assign(mrpForm, { includeSales: !confirmedSelected.value.length, forecastMonths: 0 })
   mrpOpen.value = true
@@ -315,6 +319,7 @@ async function runSelected() {
     const runId = await runMrp({
       planIds: confirmedSelected.value,
       includeSales: mrpForm.includeSales,
+      bucket: mrpForm.bucket,
       forecastMonths: mrpForm.forecastMonths || 0
     })
     message.success(t('mes.plan.mrpDone'))

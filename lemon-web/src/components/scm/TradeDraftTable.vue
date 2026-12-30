@@ -94,7 +94,7 @@ const { list, loading, size, pagination, load, search, onTableChange } = useTabl
   params: ({ range, ...rest }) => ({ ...rest, beginDate: range?.[0], endDate: range?.[1] })
 })
 
-const post = useAction((r) => postTradeDraft(props.kind, r.id), {
+const post = useAction((r) => postTradeDraft(props.kind, r.id, undefined, r.revision), {
   confirm: (r) => ({ title: t('scm.trade.postConfirm', { no: r.docNo }), content: t('scm.trade.postConfirmContent', { kind: conf.label }) }),
   successKey: () => t('scm.trade.kindSuccess', { kind: conf.label }),
   reload: () => {

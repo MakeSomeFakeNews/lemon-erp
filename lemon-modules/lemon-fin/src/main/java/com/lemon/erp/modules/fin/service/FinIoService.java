@@ -27,7 +27,6 @@ import com.lemon.erp.modules.fin.model.IoStatus;
 import com.lemon.erp.modules.fin.model.SettleMethods;
 import com.lemon.erp.modules.fin.model.VoucherLine;
 import com.lemon.erp.modules.fin.model.VoucherSource;
-import com.lemon.erp.modules.fin.model.VoucherStatus;
 import com.lemon.erp.modules.wms.service.DocNoService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -206,7 +205,7 @@ public class FinIoService {
                 "fin.error.ioDocAlreadyConfirmed", d.getDocNo());
     }
 
-    /** 取消确认：删除未审核的凭证，回到待确认（凭证已审核须先反审核，已记账不能取消，可红字冲销凭证） */
+    /** 取消确认：删除未审核的凭证，回到待确认（凭证已审核须先反审核，已记账须先红字冲销并记账） */
     @Transactional
     public void cancelConfirm(Long id) {
         FinIoDoc d = detail(id);
@@ -215,7 +214,7 @@ public class FinIoService {
         }
         periodGuard.checkOpen(d.getDocDate(), "fin.label.incomeExpenseDoc");
         if (d.getVoucherId() != null) {
-            if (voucherService.statusOf(d.getVoucherId()) == VoucherStatus.POSTED) {
+            if (voucherService.isPostedEffective(d.getVoucherId())) {
                 throw new BizException("fin.error.ioDocVoucherPosted", d.getDocNo());
             }
             voucherService.deleteOwned(d.getVoucherId());

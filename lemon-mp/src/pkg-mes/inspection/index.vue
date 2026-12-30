@@ -6,14 +6,15 @@
       <text>{{ keyword }}</text>
       <text class="iq__clear" @click="clearKeyword">×</text>
     </view>
-    <view v-if="draftOnly" class="iq__keyword">
-      <text>{{ t('mes.inspection.draftOnly') }}</text>
+    <view v-if="status" class="iq__keyword">
+      <text>{{ t(status === InspectionStatus.PENDING ? 'mes.inspection.pendingOnly' : 'mes.inspection.draftOnly') }}</text>
       <text class="iq__clear" @click="clearDraft">×</text>
     </view>
     <view v-for="r in paged.list" :key="r.id" class="l-item" @click="open(r)">
       <view class="l-item__head">
         <text class="l-item__title">{{ r.materialName }}</text>
-        <l-tag v-if="r.status !== InspectionStatus.CONFIRMED" :text="t('mes.inspection.draft')" color="orange" />
+        <l-tag v-if="r.status === InspectionStatus.PENDING" :text="t('mes.inspection.pending')" color="blue" />
+        <l-tag v-else-if="r.status === InspectionStatus.DRAFT" :text="t('mes.inspection.draft')" color="orange" />
         <l-tag v-else :text="dictText(dict.mes_qc_result, r.result)" :color="dictColor(dict.mes_qc_result, r.result)" />
       </view>
       <view class="l-item__desc">{{ dictText(dict.mes_qc_type, r.type) }} · {{ r.inspNo }}</view>
@@ -46,21 +47,21 @@ import { dictColor, dictText, useDict } from '@/store/dict'
 import { hasPerm } from '@/store/user'
 import { qty } from '@/utils/format'
 
-/** 质量检验：按类型查看检验单（草稿为待检），扫描或输入单号、来源单号、物料查找；新增检验 */
+/** 质量检验：按类型查看检验单，扫描或输入单号、来源单号、物料查找；新增检验 */
 const { t } = useI18n()
 useTitle('mes.entry.inspection')
 const dict = useDict('mes_qc_type', 'mes_qc_result')
 const ALL = ''
 const type = ref(ALL)
 const keyword = ref('')
-/** 只看草稿（待确认）：首页待办「检验单待确认」带 status=DRAFT */
-const draftOnly = ref(false)
+/** 只看待检 / 草稿：首页待办「待检任务」「检验单待确认」带 status */
+const status = ref('')
 const canAdd = computed(() => hasPerm('mes:qc:add'))
 const tabs = computed(() => [{ value: ALL, label: t('common.all') }, ...dict.mes_qc_type.map((d) => ({ value: d.value, label: d.label }))])
-const paged = usePaged((p) => pageInspection({ ...p, type: type.value || undefined, status: draftOnly.value ? InspectionStatus.DRAFT : undefined, keyword: keyword.value }))
+const paged = usePaged((p) => pageInspection({ ...p, type: type.value || undefined, status: status.value || undefined, keyword: keyword.value }))
 
 onLoad((q) => {
-  draftOnly.value = q?.status === InspectionStatus.DRAFT
+  status.value = [InspectionStatus.PENDING, InspectionStatus.DRAFT].includes(q?.status) ? q.status : ''
 })
 // 录入、确认后返回时刷新
 onShow(() => paged.refresh())
@@ -73,7 +74,7 @@ function onScan(code) {
 }
 
 function clearDraft() {
-  draftOnly.value = false
+  status.value = ''
   paged.refresh()
 }
 

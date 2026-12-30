@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lemon.erp.modules.fin.mapper.FinBookControlMapper">
+
+    <!-- 单租户也传完整唯一键，避免 InnoDB 扫描范围时连带锁住另一种控制行。 -->
+    <sql id="bookRow">
+        SELECT * FROM fin_book_control WHERE kind = #{kind} AND tenant_id = #{tenantId}
+    </sql>
+
+    <select id="get" resultType="com.lemon.erp.modules.fin.entity.FinBookControl">
+        <include refid="bookRow"/>
+    </select>
+
+    <select id="lock" resultType="com.lemon.erp.modules.fin.entity.FinBookControl" flushCache="true">
+        <include refid="bookRow"/> FOR UPDATE
+        <if test="nowait">NOWAIT</if>
+    </select>
+
+    <!-- 库存过账只读结账状态，允许并发过账。H2 不支持共享读锁，使用排他锁。 -->
+    <select id="lockForPosting" resultType="com.lemon.erp.modules.fin.entity.FinBookControl" flushCache="true">
+        <include refid="bookRow"/>
+        <choose>
+            <when test="_databaseId == 'mysql' or _databaseId == 'postgresql'">FOR SHARE NOWAIT</when>
+            <otherwise>FOR UPDATE NOWAIT</otherwise>
+        </choose>
+    </select>
+
+    <update id="advance">
+        UPDATE fin_book_control SET revision = revision + 1, update_time = NOW() WHERE id = #{id}
+    </update>
+</mapper>

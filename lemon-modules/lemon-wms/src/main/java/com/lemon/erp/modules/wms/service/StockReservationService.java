@@ -14,6 +14,8 @@ import com.lemon.erp.modules.wms.mapper.WmsReservationMapper;
 import com.lemon.erp.modules.wms.model.ReservationSource;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -28,7 +30,7 @@ import java.util.stream.Collectors;
 /**
  * 库存预留。预留不锁定具体库位、批次，只保证仓库中「可用库存 ≥ 全部预留」：
  * 预留时校验空闲库存（可用 - 已预留），出库、调拨等扣减库存后校验扣减的物料仍满足预留（盘点盘亏除外）。
- * 来源出库时先核销自己的预留，再扣减库存
+ * 来源出库时扣减库存、核销自己的预留、校验剩余库存均在同一事务内进行
  */
 @Service
 @RequiredArgsConstructor
@@ -59,6 +61,16 @@ public class StockReservationService {
         return map;
     }
 
+    /** 写入时先锁库存后锁预留，读取最新余额。查询页面仍用非锁定的聚合查询 */
+    private Map<Long, BigDecimal> lockedFree(Long warehouseId, Collection<Long> materialIds) {
+        Map<Long, BigDecimal> free = new HashMap<>();
+        reservationMapper.selectStockForUpdate(warehouseId, materialIds)
+                .forEach(row -> free.merge(row.getMaterialId(), row.getQty().subtract(row.getFrozenQty()), BigDecimal::add));
+        reservationMapper.selectReservedForUpdate(warehouseId, materialIds)
+                .forEach(row -> free.merge(row.getMaterialId(), row.getQty().negate(), BigDecimal::add));
+        return free;
+    }
+
     /** 已预留数量，warehouseId 为空表示全部仓库 */
     public BigDecimal reserved(Long warehouseId, Long materialId) {
         return Decimals.sum(reservationMapper.selectList(Wrappers.<WmsReservation>lambdaQuery()
@@ -66,8 +78,14 @@ public class StockReservationService {
                 .eq(WmsReservation::getMaterialId, materialId).gt(WmsReservation::getQty, 0)), WmsReservation::getQty);
     }
 
+    /** 按物料主键顺序取得预留互斥锁，即使尚无预留记录也能串行处理 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockMaterials(Collection<Long> materialIds) {
+        materialIds.stream().distinct().sorted().forEach(materialMapper::selectForUpdate);
+    }
+
     /** 预留：数量不超过空闲库存 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void reserve(ReservationSource sourceType, Long sourceId, Long sourceItemId, String sourceNo, Long warehouseId, Long materialId,
                         BigDecimal qty, String remark) {
         if (qty.signum() <= 0) {
@@ -75,7 +93,7 @@ public class StockReservationService {
         }
         // 锁定物料行，避免并发预留同一物料超出空闲库存
         WmsMaterial material = materialMapper.selectForUpdate(materialId);
-        BigDecimal free = free(warehouseId, List.of(materialId)).getOrDefault(materialId, BigDecimal.ZERO);
+        BigDecimal free = lockedFree(warehouseId, List.of(materialId)).getOrDefault(materialId, BigDecimal.ZERO);
         if (free.compareTo(qty) < 0) {
             throw new BizException("wms.error.insufficientFreeStockReservableRequired", material.getCode(), material.getName(),
                     plain(free.max(BigDecimal.ZERO)), plain(qty));
@@ -85,8 +103,12 @@ public class StockReservationService {
                 .eq(WmsReservation::getSourceType, sourceType).eq(WmsReservation::getSourceItemId, sourceItemId)
                 .eq(WmsReservation::getWarehouseId, warehouseId).gt(WmsReservation::getQty, 0).orderByAsc(WmsReservation::getId));
         if (open != null) {
-            reservationMapper.update(Wrappers.<WmsReservation>lambdaUpdate().set(WmsReservation::getQty, open.getQty().add(qty))
-                    .set(WmsReservation::getUpdateTime, LocalDateTime.now()).eq(WmsReservation::getId, open.getId()));
+            int changed = reservationMapper.update(Wrappers.<WmsReservation>lambdaUpdate().set(WmsReservation::getQty, open.getQty().add(qty))
+                    .set(WmsReservation::getUpdateTime, LocalDateTime.now()).eq(WmsReservation::getId, open.getId())
+                    .eq(WmsReservation::getQty, open.getQty()));
+            if (changed != 1) {
+                throw new BizException("wms.error.reservationDoesNotExistHasReleased");
+            }
             return;
         }
         WmsReservation r = new WmsReservation();
@@ -104,15 +126,27 @@ public class StockReservationService {
     /** 来源出库：核销该明细在该仓库的预留 */
     @Transactional
     public void consume(ReservationSource sourceType, Long sourceItemId, Long warehouseId, BigDecimal qty) {
+        deduct(reservationMapper.selectItemForUpdate(sourceType, sourceItemId).stream()
+                .filter(r -> warehouseId.equals(r.getWarehouseId())).toList(), qty);
+    }
+
+    /** 来源明细未完成数量减少后，释放超过上限的预留。只释放多占部分，保留原有分仓分配 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void trim(ReservationSource sourceType, Long sourceItemId, BigDecimal limit) {
+        List<WmsReservation> open = reservationMapper.selectItemForUpdate(sourceType, sourceItemId);
+        deduct(open, Decimals.sum(open, WmsReservation::getQty).subtract(limit));
+    }
+
+    private void deduct(List<WmsReservation> rows, BigDecimal qty) {
         BigDecimal left = qty;
-        for (WmsReservation r : reservationMapper.selectList(Wrappers.<WmsReservation>lambdaQuery()
-                .eq(WmsReservation::getSourceType, sourceType).eq(WmsReservation::getSourceItemId, sourceItemId)
-                .eq(WmsReservation::getWarehouseId, warehouseId).gt(WmsReservation::getQty, 0).orderByAsc(WmsReservation::getId))) {
+        for (WmsReservation r : rows) {
             if (left.signum() <= 0) {
                 break;
             }
             BigDecimal take = left.min(r.getQty());
-            reservationMapper.consume(r.getId(), take);
+            if (reservationMapper.consume(r.getId(), take) != 1) {
+                throw new BizException("wms.error.reservationDoesNotExistHasReleased");
+            }
             left = left.subtract(take);
         }
     }
@@ -153,15 +187,12 @@ public class StockReservationService {
      * @param pairs 仓库 ID → 物料 ID 集合
      */
     void checkAfterDecrease(Map<Long, Set<Long>> pairs) {
-        pairs.forEach((warehouseId, materialIds) -> free(warehouseId, materialIds).forEach((materialId, free) -> {
+        pairs.forEach((warehouseId, materialIds) -> lockedFree(warehouseId, materialIds).forEach((materialId, free) -> {
             if (free.signum() < 0) {
                 WmsMaterial m = materialMapper.selectById(materialId);
-                BigDecimal reserved = Decimals.sum(reservationMapper.selectList(Wrappers.<WmsReservation>lambdaQuery()
-                        .eq(WmsReservation::getWarehouseId, warehouseId).eq(WmsReservation::getMaterialId, materialId)
-                        .gt(WmsReservation::getQty, 0)), WmsReservation::getQty);
-                String sources = Queries.limit(reservationMapper, Wrappers.<WmsReservation>lambdaQuery()
-                                .eq(WmsReservation::getWarehouseId, warehouseId).eq(WmsReservation::getMaterialId, materialId)
-                                .gt(WmsReservation::getQty, 0), 3).stream().map(WmsReservation::getSourceNo)
+                List<WmsReservation> open = reservationMapper.selectReservedForUpdate(warehouseId, List.of(materialId));
+                BigDecimal reserved = Decimals.sum(open, WmsReservation::getQty);
+                String sources = open.stream().limit(3).map(WmsReservation::getSourceNo)
                         .collect(Collectors.joining(Messages.get("wms.text.listSeparator")));
                 throw new BizException("wms.error.stockReservedTotalEtcAfterOutbound",
                         m.getCode(), m.getName(), plain(reserved), sources);

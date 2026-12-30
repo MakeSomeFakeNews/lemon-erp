@@ -32,5 +32,8 @@ public class MesPartnerMergeHandler implements PartnerMergeHandler {
         mergeMapper.mergeInspection(sourceIds, targetId);
         mergeMapper.mergeNcr(sourceIds, targetId);
         mergeMapper.mergeSupplierClaim(sourceIds, targetId);
+        mergeMapper.mergeOpOutsource(sourceIds, targetId);
+        mergeMapper.mergeBomOp(sourceIds, targetId);
+        mergeMapper.mergeWoOp(sourceIds, targetId);
     }
 }

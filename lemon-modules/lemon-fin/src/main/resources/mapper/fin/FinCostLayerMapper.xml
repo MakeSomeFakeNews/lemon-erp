@@ -3,9 +3,9 @@
 <mapper namespace="com.lemon.erp.modules.fin.mapper.FinCostLayerMapper">
 
     <insert id="insertBatch">
-        INSERT INTO fin_cost_layer (period, material_id, seq, in_date, qty, amount, create_time, update_time) VALUES
+        INSERT INTO fin_cost_layer (period, material_id, seq, in_date, qty, amount, wo_id, order_id, order_item_id, create_time, update_time) VALUES
         <foreach collection="list" item="i" separator=",">
-            (#{i.period}, #{i.materialId}, #{i.seq}, #{i.inDate}, #{i.qty}, #{i.amount}, NOW(), NOW())
+            (#{i.period}, #{i.materialId}, #{i.seq}, #{i.inDate}, #{i.qty}, #{i.amount}, #{i.woId}, #{i.orderId}, #{i.orderItemId}, NOW(), NOW())
         </foreach>
     </insert>
 

@@ -16,10 +16,10 @@
     </select>
 
     <insert id="insertBatch">
-        INSERT INTO fin_std_cost (version_id, material_id, make, bom_id, material_cost, labor_cost, overhead_cost, unit_cost, std_hours,
+        INSERT INTO fin_std_cost (version_id, material_id, make, bom_id, material_cost, labor_cost, overhead_cost, outsource_cost, unit_cost, std_hours,
                                   create_time, update_time) VALUES
         <foreach collection="items" item="i" separator=",">
-            (#{i.versionId}, #{i.materialId}, #{i.make}, #{i.bomId}, #{i.materialCost}, #{i.laborCost}, #{i.overheadCost}, #{i.unitCost},
+            (#{i.versionId}, #{i.materialId}, #{i.make}, #{i.bomId}, #{i.materialCost}, #{i.laborCost}, #{i.overheadCost}, #{i.outsourceCost}, #{i.unitCost},
              #{i.stdHours}, NOW(), NOW())
         </foreach>
     </insert>
@@ -37,7 +37,8 @@
 
     <select id="selectBomOps" resultType="com.lemon.erp.modules.fin.dto.StdCostBreakdown$BomOp">
         SELECT o.bom_id AS "bomId", o.seq AS "seq", o.name AS "name", w.name AS "workCenterName", o.std_hours AS "stdHours",
-               COALESCE(w.labor_rate, 0) AS "laborRate", COALESCE(w.overhead_rate, 0) AS "overheadRate"
+               COALESCE(w.labor_rate, 0) AS "laborRate", COALESCE(w.overhead_rate, 0) AS "overheadRate",
+               CASE WHEN o.outsource = 1 THEN COALESCE(o.outsource_price, 0) ELSE NULL END AS "outsourcePrice"
         FROM mes_bom_op o
         LEFT JOIN mes_work_center w ON w.id = o.work_center_id
         WHERE o.bom_id IN <foreach collection="bomIds" item="id" open="(" separator="," close=")">#{id}</foreach>

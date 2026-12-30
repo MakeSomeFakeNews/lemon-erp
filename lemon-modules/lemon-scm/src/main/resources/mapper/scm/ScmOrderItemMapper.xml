@@ -36,20 +36,27 @@
         WHERE id = #{id} AND done_qty - return_qty &gt;= #{qty}
     </update>
 
+    <!-- 待补回的金额写在数量之前：MySQL 按顺序赋值，判断补完要用更新前的数量。旧数据的金额为空，补完后归零 -->
     <update id="addAmounts">
         UPDATE scm_order_item SET done_amount = done_amount + #{doneAmount}, return_amount = return_amount + #{returnAmount},
-                                  done_share = done_share + #{doneShare}, update_time = NOW()
+                                  done_share = done_share + #{doneShare}, return_share = return_share + #{returnShare},
+                                  replenish_open_amount = CASE WHEN replenish_open_qty + #{open.qty} = 0 THEN 0 ELSE replenish_open_amount + #{open.amount} END,
+                                  replenish_open_share = CASE WHEN replenish_open_qty + #{open.qty} = 0 THEN 0 ELSE replenish_open_share + #{open.share} END,
+                                  replenish_open_qty = replenish_open_qty + #{open.qty}, update_time = NOW()
         WHERE id = #{id}
+          AND done_amount + #{doneAmount} &gt;= return_amount + #{returnAmount}
+          AND done_share + #{doneShare} &gt;= return_share + #{returnShare}
     </update>
 
-    <select id="selectForClose" resultType="com.lemon.erp.modules.scm.entity.ScmOrderItem">
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.scm.entity.ScmOrderItem" flushCache="true">
         SELECT * FROM scm_order_item WHERE order_id = #{orderId} ORDER BY id FOR UPDATE
     </select>
 
     <update id="addCloseAdjust">
         UPDATE scm_order_item SET done_amount = done_amount + #{amount}, close_adjust = close_adjust + #{amount},
+                                  close_adjust_base = COALESCE(close_adjust_base, 0) + #{base},
                                   close_adjust_net = close_adjust_net + #{net}, update_time = NOW()
-        WHERE id = #{id}
+        WHERE id = #{id} AND done_amount + #{amount} &gt;= return_amount
     </update>
 
     <update id="markAllDone">

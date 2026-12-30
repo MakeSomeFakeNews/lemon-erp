@@ -89,7 +89,7 @@ async function loadAll() {
 }
 onMounted(loadAll)
 
-const TYPES = [QcType.IQC, QcType.IPQC, QcType.FQC, QcType.FAI]
+const TYPES = [QcType.IQC, QcType.IPQC, QcType.FQC, QcType.FAI, QcType.OQC]
 const rate = (pass, total) => (total ? Math.round((pass / total) * 1000) / 10 : null)
 const typeStats = computed(() =>
   TYPES.map((type) => {

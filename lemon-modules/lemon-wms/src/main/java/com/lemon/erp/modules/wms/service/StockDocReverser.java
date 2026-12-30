@@ -11,6 +11,8 @@ import com.lemon.erp.modules.wms.mapper.WmsStockDocItemMapper;
 import com.lemon.erp.modules.wms.mapper.WmsStockDocMapper;
 import com.lemon.erp.modules.wms.model.DocStatus;
 import com.lemon.erp.modules.wms.model.StockBizType;
+import com.lemon.erp.modules.wms.model.StockChange;
+import com.lemon.erp.modules.wms.model.StockOutType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -36,6 +38,7 @@ public class StockDocReverser {
     private final StockService stockService;
     private final BizPeriodGuard periodGuard;
     private final StockCostService costService;
+    private final StockHoldService holdService;
     private final TransferTermsService transferTerms;
 
     /**
@@ -90,10 +93,16 @@ public class StockDocReverser {
         List<WmsStockDocItem> redItems = items.stream().map(StockDocReverser::redItem).toList();
         redItems.forEach(i -> i.setDocId(red.getId()));
         itemMapper.insertBatch(redItems);
-        // 按原单的实际成本反向计价，冲销后均价恢复
+        // 按原单的实际成本反向计价，冲销后均价、调拨两仓的账面金额恢复
+        List<StockChange> changes = StockDocRules.reverseChanges(kind, doc, items,
+                kind == TRANSFER ? Map.of() : costService.docUnitCosts(kind, List.of(id)));
+        List<StockChange> original = costService.withOriginalAmounts(kind, id, changes);
+        // 调拨有一方找不到原金额时两方都按均价，保持相抵
         stockService.apply(kind, red.getId(), red.getDocNo(),
-                StockDocRules.reverseChanges(kind, doc, items,
-                        kind == TRANSFER ? Map.of() : costService.docUnitCosts(kind, List.of(id))));
+                kind == TRANSFER && original.stream().anyMatch(c -> c.costAmount() == null) ? changes : original);
+        if (doc.docType() == StockOutType.SCRAP) {
+            holdService.restoreScrap(id, red.getDocNo());
+        }
         if (kind == TRANSFER) {
             transferTerms.fillFlowPrices(red.getId());
             transferTerms.publishFee(red, doc.getDocNo());

@@ -28,4 +28,13 @@ public class FinCostLayer extends BaseEntity {
     private BigDecimal qty;
 
     private BigDecimal amount;
+
+    /** 来源的完工工单，0 为采购等其他来源；空为升级前结转、没有记录来源 */
+    private Long woId;
+
+    /** 来源的采购订单，采购退货优先冲减 */
+    private Long orderId;
+
+    /** 来源的采购订单行，同一订单有价格不同的多行时按行匹配 */
+    private Long orderItemId;
 }

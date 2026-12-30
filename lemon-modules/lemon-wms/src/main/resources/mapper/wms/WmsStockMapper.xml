@@ -2,10 +2,18 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.lemon.erp.modules.wms.mapper.WmsStockMapper">
 
+    <sql id="increaseKey">
+        warehouse_id = #{c.warehouseId} AND location_id = #{c.locationId}
+        AND material_id = #{c.materialId} AND batch_no = #{c.batchNo} AND tenant_id = #{tenantId}
+    </sql>
+
+    <select id="findStockId" resultType="java.lang.Long">
+        SELECT id FROM wms_stock WHERE <include refid="increaseKey"/>
+    </select>
+
     <update id="increase">
-        UPDATE wms_stock SET qty = qty + #{qty}, update_time = NOW()
-        WHERE warehouse_id = #{warehouseId} AND location_id = #{locationId}
-          AND material_id = #{materialId} AND batch_no = #{batchNo}
+        UPDATE wms_stock SET qty = qty + #{c.qty}, update_time = NOW()
+        WHERE <include refid="increaseKey"/>
     </update>
 
     <!-- 只能扣减未冻结的数量（待检、不合格的库存冻结） -->
@@ -33,19 +41,40 @@
     <!-- 物料的当前均价（实时移动加权平均）：没有成本记录、或数量为 0 且没有单价时取参考成本价 -->
     <sql id="avgCost">CASE WHEN mc.id IS NULL OR (mc.unit_cost = 0 AND mc.qty &lt;= 0) THEN m.ref_cost ELSE mc.unit_cost END</sql>
 
+    <!-- 每条库存记录的金额：按累计数量占计价数量的比例分摊实际库存金额，取相邻累计金额之差，
+         每条不为负，明细、按物料汇总、合计和经营历史的余额一致。计价数量含在途调拨，多出的部分是在途的金额；
+         计价数量少于库存（异常）时按数量 × 均价 -->
+    <sql id="stockAmounts">
+        SELECT x.id, CASE WHEN x.valued_qty &lt;= x.cost_qty AND x.cost_qty &gt; 0
+                          THEN ROUND(x.cost_amount * x.upto_qty / x.cost_qty, 2) - ROUND(x.cost_amount * (x.upto_qty - x.qty) / x.cost_qty, 2)
+                          ELSE x.amount END AS amount
+        FROM (SELECT vs.id, vs.qty, mc.qty AS cost_qty, mc.amount AS cost_amount,
+                     ROUND(vs.qty * COALESCE(<include refid="avgCost"/>, 0), 2) AS amount,
+                     SUM(vs.qty) OVER (PARTITION BY vs.material_id) AS valued_qty,
+                     SUM(vs.qty) OVER (PARTITION BY vs.material_id ORDER BY vs.id) AS upto_qty
+              FROM wms_stock vs
+              JOIN wms_material m ON m.id = vs.material_id
+              JOIN wms_warehouse vw ON vw.id = vs.warehouse_id
+              LEFT JOIN wms_material_cost mc ON mc.material_id = vs.material_id
+              WHERE vw.type &lt;&gt; 'CONSIGN_IN'
+              <if test="q.materialId != null">AND vs.material_id = #{q.materialId}</if>
+        ) x
+    </sql>
+
     <!-- 供应商寄售仓的库存属于供应商，不计价 -->
     <sql id="stockSelect">
         SELECT s.id, s.warehouse_id, w.name AS warehouse_name, s.location_id, l.code AS location_code, l.name AS location_name,
                s.material_id, m.code AS material_code, m.name AS material_name, m.spec, m.unit, m.image_url,
                m.batch_enabled, m.serial_enabled, s.batch_no, b.production_date, b.expiry_date, s.qty, s.frozen_qty,
                CASE WHEN w.type &lt;&gt; 'CONSIGN_IN' THEN <include refid="avgCost"/> END AS unit_cost,
-               CASE WHEN w.type &lt;&gt; 'CONSIGN_IN' THEN ROUND(s.qty * COALESCE(<include refid="avgCost"/>, 0), 2) END AS amount
+               va.amount
         FROM wms_stock s
         JOIN wms_material m ON m.id = s.material_id
         JOIN wms_warehouse w ON w.id = s.warehouse_id
         LEFT JOIN wms_location l ON l.id = s.location_id
         LEFT JOIN wms_batch b ON b.material_id = s.material_id AND b.batch_no = s.batch_no
         LEFT JOIN wms_material_cost mc ON mc.material_id = s.material_id
+        LEFT JOIN (<include refid="stockAmounts"/>) va ON va.id = s.id
         <where>
             <if test="q.hideZero()">s.qty &lt;&gt; 0</if>
             <if test="q.warehouseId != null">AND s.warehouse_id = #{q.warehouseId}</if>
@@ -72,7 +101,7 @@
                 <when test="sort.field == 'frozenQty'">s.frozen_qty</when>
                 <when test="sort.field == 'unit'">m.unit</when>
                 <when test="sort.field == 'unitCost'">CASE WHEN w.type &lt;&gt; 'CONSIGN_IN' THEN <include refid="avgCost"/> END</when>
-                <when test="sort.field == 'amount'">CASE WHEN w.type &lt;&gt; 'CONSIGN_IN' THEN s.qty * COALESCE(<include refid="avgCost"/>, 0) END</when>
+                <when test="sort.field == 'amount'">va.amount</when>
                 <when test="sort.field == 'productionDate'">b.production_date</when>
                 <when test="sort.field == 'expiryDate'">b.expiry_date</when>
             </choose><if test="sort.desc"> DESC</if>,
@@ -94,11 +123,11 @@
                sa.alert_mode, sa.min_qty AS safety_stock, sa.max_qty AS max_stock, sa.alert AS stock_alert,
                sa.low_count AS low_warehouses, sa.high_count AS high_warehouses, COALESCE(SUM(s.qty), 0) AS qty, COALESCE(SUM(s.frozen_qty), 0) AS frozen_qty,
                <include refid="avgCost"/> AS unit_cost,
-               ROUND(COALESCE(SUM(CASE WHEN w.type &lt;&gt; 'CONSIGN_IN' THEN s.qty ELSE 0 END), 0) * COALESCE(<include refid="avgCost"/>, 0), 2) AS amount
+               COALESCE(SUM(va.amount), 0) AS amount
         FROM wms_material m
         LEFT JOIN wms_stock s ON s.material_id = m.id
             <if test="q.warehouseId != null">AND s.warehouse_id = #{q.warehouseId}</if>
-        LEFT JOIN wms_warehouse w ON w.id = s.warehouse_id
+        LEFT JOIN (<include refid="stockAmounts"/>) va ON va.id = s.id
         LEFT JOIN wms_material_cost mc ON mc.material_id = m.id
         LEFT JOIN (<include refid="com.lemon.erp.modules.wms.mapper.WmsMaterialWarehouseLimitMapper.materialAlerts"><property name="wh" value="q.warehouseId"/></include>) sa ON sa.material_id = m.id
         <where>
@@ -135,7 +164,7 @@
                 <when test="sort.field == 'qty'">COALESCE(SUM(s.qty), 0)</when>
                 <when test="sort.field == 'frozenQty'">COALESCE(SUM(s.frozen_qty), 0)</when>
                 <when test="sort.field == 'unitCost'"><include refid="avgCost"/></when>
-                <when test="sort.field == 'amount'">COALESCE(SUM(CASE WHEN w.type &lt;&gt; 'CONSIGN_IN' THEN s.qty ELSE 0 END), 0) * COALESCE(<include refid="avgCost"/>, 0)</when>
+                <when test="sort.field == 'amount'">COALESCE(SUM(va.amount), 0)</when>
             </choose><if test="sort.desc"> DESC</if>,
         </if>
     </sql>

@@ -6,6 +6,8 @@ import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.framework.security.PermissionService;
 import com.lemon.erp.framework.security.datascope.DataPermission;
 import com.lemon.erp.modules.wms.dto.DocQuery;
+import com.lemon.erp.modules.wms.dto.StockFlowView;
+import com.lemon.erp.modules.wms.model.StockBizType;
 import com.lemon.erp.modules.wms.dto.StockDocItemRequest;
 import com.lemon.erp.modules.wms.dto.StockDocRequest;
 import com.lemon.erp.modules.wms.dto.TransferSummaryRow;
@@ -29,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -184,14 +187,18 @@ public class TransferTermsService {
         Set<Long> materialIds = items.stream().map(WmsStockDocItem::getMaterialId).collect(Collectors.toSet());
         Map<Long, BigDecimal> costs = costService.transferOutCosts(doc.getId(), materialIds);
         boolean same = doc.getTransferPricing() == null || !doc.getTransferPricing().differential();
+        // 金额取调出流水，与库存账一致（含分批舍入的尾差）
+        List<StockFlowView> flows = new ArrayList<>(costService.docFlows(StockBizType.TRANSFER, doc.getId()).stream()
+                .filter(f -> f.getQty().signum() < 0).toList());
         BigDecimal costTotal = null;
         BigDecimal transferTotal = null;
         for (WmsStockDocItem item : items) {
             BigDecimal cost = costs.get(item.getMaterialId());
             BigDecimal price = same || item.getTransferPrice() == null ? cost : item.getTransferPrice();
-            BigDecimal amount = price == null ? null : Decimals.money(item.getQty().multiply(price));
-            if (cost != null) {
-                costTotal = Decimals.nz(costTotal).add(Decimals.money(item.getQty().multiply(cost)));
+            BigDecimal lineCost = cost == null ? null : lineCost(flows, item, cost);
+            BigDecimal amount = price == null ? null : same || item.getTransferPrice() == null ? lineCost : Decimals.money(item.getQty().multiply(price));
+            if (lineCost != null) {
+                costTotal = Decimals.nz(costTotal).add(lineCost);
             }
             if (amount != null) {
                 transferTotal = Decimals.nz(transferTotal).add(amount);
@@ -210,6 +217,14 @@ public class TransferTermsService {
                 .set(WmsStockDoc::getTransferAmount, transferTotal)
                 .eq(WmsStockDoc::getId, doc.getId()));
         flowMapper.fillTransferBizPrice(doc.getId());
+    }
+
+    /** 明细对应的调出流水金额，每条流水只用一次 */
+    private static BigDecimal lineCost(List<StockFlowView> flows, WmsStockDocItem item, BigDecimal cost) {
+        StockFlowView flow = flows.stream().filter(f -> f.getMaterialId().equals(item.getMaterialId()) && f.getLocationId().equals(item.getLocationId())
+                && f.getBatchNo().equals(item.getBatchNo()) && f.getQty().negate().compareTo(item.getQty()) == 0).findFirst().orElse(null);
+        flows.remove(flow);
+        return flow == null || flow.getCostAmount() == null ? Decimals.money(item.getQty().multiply(cost)) : flow.getCostAmount().negate();
     }
 
     /** 冲销后：红字调拨流水没有业务单价的（原单为升级前的单据）记为成本单价 */

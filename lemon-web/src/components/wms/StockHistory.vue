@@ -58,13 +58,14 @@
       </template>
     </a-table>
 
-    <StockDocDetail v-if="docKind" v-model:open="docOpen" :kind="docKind" :doc-id="docId" />
     <CheckDetail v-model:open="checkOpen" :check-id="checkId" />
   </SubPage>
+  <!-- 关闭后重新打开历史时，之前提交的验收仍可能返回。保留详情实例接收成功通知。 -->
+  <StockDocDetail v-if="docKind" v-model:open="docOpen" :kind="docKind" :doc-id="docId" @changed="onDocChanged" />
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { SearchOutlined } from '@ant-design/icons-vue'
 import dayjs from 'dayjs'
@@ -82,6 +83,7 @@ import { StockBizType } from '@/constants/enums'
  * 经营历史：物料的期初余额与每条库存流水（业务单价、成本价、入库 / 出库数量、结余数量与金额、往来单位），
  * 点击单号查看单据。通过 ref 调用 open({ materialId, materialCode, materialName, warehouseId? })
  */
+const emit = defineEmits(['changed'])
 const { t } = useI18n()
 
 const visible = ref(false)
@@ -128,18 +130,28 @@ const rows = computed(() => {
   return [opening, ...d.rows.map((r) => ({ ...r, key: r.id, qty: Number(r.qty), costAmount: r.costAmount == null ? null : Number(r.costAmount) }))]
 })
 
+let loadSequence = 0
 async function load() {
+  if (!visible.value) return
+  const sequence = ++loadSequence
   loading.value = true
   try {
-    data.value = await stockHistory({
+    const result = await stockHistory({
       materialId: material.value.materialId,
       warehouseId: query.warehouseId || undefined,
       beginDate: query.range?.[0],
       endDate: query.range?.[1]
     })
+    if (sequence === loadSequence) data.value = result
   } finally {
-    loading.value = false
+    if (sequence === loadSequence) loading.value = false
   }
+}
+
+function onDocChanged() {
+  // 保存返回时历史页可能已关闭，库存查询页仍需刷新。
+  emit('changed')
+  return load()
 }
 
 function open(m) {
@@ -148,7 +160,7 @@ function open(m) {
   query.range = [dayjs().startOf('month').format('YYYY-MM-DD'), dayjs().format('YYYY-MM-DD')]
   data.value = null
   visible.value = true
-  load()
+  return load()
 }
 
 // 单据：出入库单 / 调拨单 / 盘点单
@@ -157,6 +169,16 @@ const docKind = ref('')
 const docId = ref()
 const checkOpen = ref(false)
 const checkId = ref()
+
+watch(visible, (open) => {
+  if (open) return
+  loadSequence++
+  loading.value = false
+  docOpen.value = false
+  checkOpen.value = false
+  data.value = null
+})
+
 function openDoc(record) {
   if (record.bizType === StockBizType.CHECK) {
     checkId.value = record.docId

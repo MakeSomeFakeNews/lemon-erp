@@ -66,7 +66,7 @@
             <div class="sub-text">{{ $t('scm.orderChange.orig', { value: record.deliveryDate || $t('scm.orderForm.sameAsOrder') }) }}</div>
           </template>
           <template v-else-if="column.key === 'amount'">
-            <div class="amount" :class="{ removed: record.remove }">{{ symbol }}{{ formatMoney(lineAmount(record.newQty, record.newPrice)) }}</div>
+            <div class="amount" :class="{ removed: record.remove }">{{ symbol }}{{ formatMoney(lineGross(record)) }}</div>
           </template>
           <template v-else-if="column.key === 'action'">
             <a-tooltip :title="removable(record) ? '' : $t('scm.orderChange.cannotRemove')">
@@ -209,15 +209,20 @@ watch(
   { immediate: true }
 )
 
-/** 优惠前单价：行金额加回分摊的整单优惠后除以数量（与后端 OrderLineAmounts.grossPrice 一致），没有分摊时即单价 */
+/** 本次变更针对尚未履约部分。旧版详情没有回显字段时也只用未履约金额计算单价 */
 function grossPrice(i) {
+  if (i.openGrossPrice != null) return Number(i.openGrossPrice)
   const share = Number(i.discountShare) || 0
-  if (!share || !Number(i.qty)) return Number(i.price)
-  return Math.round(((Number(i.amount) + share) / Number(i.qty)) * 10000) / 10000
+  const open = qty4(Number(i.qty) - minQty(i))
+  if (!share || open <= 0) return Number(i.price)
+  const gross = Number(i.amount) + share - Number(i.doneAmount || 0) - Number(i.doneShare || 0)
+  return Math.round((gross / open) * 10000) / 10000
 }
 
 /** 数量下限：已完成 − 退货补发 */
-const minQty = (i) => Math.max(qty4(Number(i.doneQty || 0) - Number(i.replenishQty || 0)), 0)
+function minQty(i) {
+  return Math.max(qty4(Number(i.doneQty || 0) - Number(i.replenishQty || 0)), 0)
+}
 const removable = (i) => !Number(i.doneQty) && !Number(i.returnQty)
 
 /** 明细的变更动作：REMOVE / MODIFY / 无变化 */
@@ -235,6 +240,15 @@ const changedCount = computed(() => lines.value.filter(lineAction).length)
 const discountChanged = computed(() => Math.round((Number(wholeDiscount.value) || 0) * 100) !== Math.round((Number(props.order?.wholeDiscount) || 0) * 100))
 const discounted = computed(() => !!(Number(wholeDiscount.value) || Number(props.order?.wholeDiscount) || lines.value.some((i) => Number(i.discountShare))))
 
+/** 已履约金额固定。数量与单价均未变时保留原行金额，避免四位单价乘数量造成偏差。 */
+function lineGross(i) {
+  if (Number(i.newQty) === Number(i.qty) && Number(i.newPrice) === Number(i.grossPrice)) {
+    return Number(i.amount) + Number(i.discountShare || 0)
+  }
+  const open = Math.max(qty4(Number(i.newQty) - minQty(i)), 0)
+  return Number(i.doneAmount || 0) + Number(i.doneShare || 0) + lineAmount(open, i.newPrice)
+}
+
 /**
  * 变更后的合计（试算，以保存结果为准）：已出入库部分（金额 + 已分摊的优惠）不变，未出入库部分 = 未出数量 × 新单价，
  * 有整单优惠时减去优惠；没有影响金额的变更时各行不变
@@ -244,14 +258,7 @@ const newTotal = computed(() => {
     Number(i.newQty) !== Number(i.qty) || Number(i.newPrice) !== Number(i.grossPrice))
   const kept = lines.value.filter((i) => !i.remove)
   if (!affecting) return Math.round(kept.reduce((s, i) => s + Number(i.amount), 0) * 100) / 100
-  const changed = (i) => Number(i.newQty) !== Number(i.qty) || Number(i.newPrice) !== Number(i.grossPrice)
-  const value = kept.reduce((s, i) => {
-    if (!discounted.value && !changed(i)) return s + Number(i.amount)
-    const shipped = Math.max(Number(i.doneQty || 0) - Number(i.replenishQty || 0), 0)
-    const open = Math.max(qty4(Number(i.newQty) - shipped), 0)
-    const consumed = open === 0 && !changed(i) ? Number(i.discountShare || 0) : Number(i.doneShare || 0)
-    return s + (open === 0 && !changed(i) ? Number(i.amount) + consumed : Number(i.doneAmount || 0) + consumed + lineAmount(open, i.newPrice))
-  }, 0)
+  const value = kept.reduce((s, i) => s + lineGross(i), 0)
   const added = adds.value.reduce((s, i) => s + lineAmount(i.qty, i.price), 0)
   const off = discounted.value ? Number(wholeDiscount.value) || 0 : 0
   return Math.round((value + added - off) * 100) / 100

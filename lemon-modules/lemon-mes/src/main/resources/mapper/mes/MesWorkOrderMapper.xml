@@ -55,6 +55,15 @@
         GROUP BY material_id
     </select>
 
+    <select id="selectOpenOutputLines" resultType="java.util.Map">
+        SELECT material_id AS "materialId", plan_end AS "date", qty - finished_qty - scrap_qty AS "qty", wo_no AS "docNo"
+        FROM mes_work_order
+        WHERE qty - finished_qty - scrap_qty &gt; 0
+          AND status IN <foreach collection="statuses" item="s" open="(" separator="," close=")">#{s}</foreach>
+          AND material_id IN <foreach collection="materialIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY id
+    </select>
+
     <select id="selectAtpLines" resultType="java.util.Map">
         SELECT o.plan_end AS "date", 'WO' AS "type", o.wo_no AS "docNo", o.qty - o.finished_qty - o.scrap_qty AS "qty"
         FROM mes_work_order o
@@ -93,19 +102,35 @@
         WHERE m.id IN <foreach collection="materialIds" item="id" open="(" separator="," close=")">#{id}</foreach>
     </select>
 
-    <!-- 完工入库满数量，或已有完工入库且 完工 + 报工报废 达到工单数量（报废的不会再生产出来） -->
+    <!-- 完工入库满数量，或已有完工入库且 完工 + 报工报废 达到工单数量（报废的不会再生产出来）；还有在制品在加工商处或收回待检的不完工 -->
     <update id="markCompleted">
         UPDATE mes_work_order SET status = 'COMPLETED', finish_time = NOW(), update_time = NOW()
         WHERE id = #{id} AND status IN ('RELEASED', 'STARTED') AND finished_qty &gt; 0 AND finished_qty + scrap_qty &gt;= qty
+          AND NOT EXISTS (SELECT 1 FROM mes_wo_op p WHERE p.wo_id = #{id} AND p.outsource_open_qty &gt; 0)
+    </update>
+
+    <insert id="insertQtyChange">
+        INSERT INTO mes_wo_qty_change (wo_id, change_date, before_qty, after_qty)
+        VALUES (#{woId}, #{changeDate}, #{beforeQty}, #{afterQty})
+    </insert>
+
+    <update id="lock">
+        UPDATE mes_work_order SET update_time = update_time WHERE id = #{id}
+    </update>
+
+    <update id="lockExecutable">
+        UPDATE mes_work_order SET update_time = NOW() WHERE id = #{id} AND status IN ('RELEASED', 'STARTED')
     </update>
 
     <update id="addScrap">
-        UPDATE mes_work_order SET scrap_qty = scrap_qty + #{qty}, update_time = NOW() WHERE id = #{id}
+        UPDATE mes_work_order SET scrap_qty = scrap_qty + #{qty}, update_time = NOW()
+        WHERE id = #{id} AND status IN ('RELEASED', 'STARTED') AND scrap_qty + #{qty} &gt;= 0
+          AND (#{qty} &lt; 0 OR finished_qty + scrap_qty + #{qty} &lt;= qty)
     </update>
 
     <update id="addFinished">
         UPDATE mes_work_order SET finished_qty = finished_qty + #{qty}, update_time = NOW()
-        WHERE id = #{id} AND finished_qty + #{qty} &lt;= qty
+        WHERE id = #{id} AND status IN ('RELEASED', 'STARTED') AND finished_qty + scrap_qty + #{qty} &lt;= qty
     </update>
 
     <!-- 工作中心设置所属车间后，第一道工序在该工作中心的未结束工单改为该车间（数据权限部门） -->

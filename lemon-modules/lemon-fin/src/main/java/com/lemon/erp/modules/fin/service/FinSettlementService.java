@@ -29,7 +29,6 @@ import com.lemon.erp.modules.fin.mapper.FinBillMapper;
 import com.lemon.erp.modules.fin.mapper.FinSettlementItemMapper;
 import com.lemon.erp.modules.fin.mapper.FinSettlementMapper;
 import com.lemon.erp.modules.fin.mapper.FinAdvanceApplyMapper;
-import com.lemon.erp.modules.fin.mapper.FinAdvanceMapper;
 import com.lemon.erp.modules.fin.mapper.FinSettlementAdvanceMapper;
 import com.lemon.erp.modules.fin.entity.FinAdvance;
 import com.lemon.erp.modules.fin.entity.FinAdvanceApply;
@@ -42,6 +41,7 @@ import com.lemon.erp.modules.wms.service.DocNoService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -85,7 +85,6 @@ public class FinSettlementService {
     private final com.lemon.erp.framework.finance.ExchangeRateProvider rateProvider;
     private final ApprovalSupport approvalSupport;
     private final FinAdvanceService advanceService;
-    private final FinAdvanceMapper advanceMapper;
     private final FinAdvanceApplyMapper applyMapper;
     private final FinSettlementAdvanceMapper settlementAdvanceMapper;
     private final BizRules bizRules;
@@ -168,9 +167,9 @@ public class FinSettlementService {
      * 修改草稿或已拒绝的付款单（重新录入核销明细、冲抵的预收预付），保存后为草稿；业务参数「收付款先存草稿」关闭时
      * 或 {@code req.confirm()} 为 true 时保存并确认（已拒绝的付款再次提交审批）
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void update(Long id, SettlementRequest req) {
-        FinSettlement old = settlementMapper.selectById(id);
+        FinSettlement old = settlementMapper.selectForUpdate(id);
         if (old == null || old.getKind() != req.kind()) {
             throw new BizException("fin.error.receiptPaymentDocumentNotFound");
         }
@@ -189,9 +188,9 @@ public class FinSettlementService {
     }
 
     /** 确认草稿：核销单据、冲抵预收预付、多收转预收预付；付款发布了审批流程时提交审批（审批通过后才核销） */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void confirm(Long id) {
-        FinSettlement s = settlementMapper.selectById(id);
+        FinSettlement s = settlementMapper.selectForUpdate(id);
         if (s == null) {
             throw new BizException("fin.error.receiptPaymentDocumentNotFound");
         }
@@ -362,8 +361,7 @@ public class FinSettlementService {
         if (list.isEmpty()) {
             return BigDecimal.ZERO;
         }
-        Map<Long, FinAdvance> advances = advanceMapper.selectByIds(list.stream().map(SettlementAdvanceRequest::advanceId).toList())
-                .stream().collect(Collectors.toMap(FinAdvance::getId, Function.identity()));
+        Map<Long, FinAdvance> advances = advanceService.lockAll(list.stream().map(SettlementAdvanceRequest::advanceId).toList());
         Set<Long> seen = new HashSet<>();
         BigDecimal total = BigDecimal.ZERO;
         for (SettlementAdvanceRequest r : list) {
@@ -519,6 +517,7 @@ public class FinSettlementService {
         if (advances.isEmpty()) {
             return;
         }
+        Map<Long, FinAdvance> locked = advanceService.lockAll(advances.stream().map(FinSettlementAdvance::getAdvanceId).toList());
         Map<Long, BigDecimal> need = new java.util.LinkedHashMap<>();
         items.stream().filter(i -> Decimals.nz(i.getAdvanceOffset()).signum() > 0)
                 .forEach(i -> need.put(i.getBillId(), i.getAdvanceOffset()));
@@ -538,7 +537,7 @@ public class FinSettlementService {
                 left = left.subtract(v);
             }
             if (!lines.isEmpty()) {
-                advanceService.applyForSettlement(sa.getAdvanceId(), s.getSettleDate(), lines, s.getId());
+                advanceService.applyForSettlement(locked.get(sa.getAdvanceId()), s.getSettleDate(), lines, s.getId());
             }
         }
     }
@@ -555,7 +554,7 @@ public class FinSettlementService {
     }
 
     private void onPaymentFinished(Long id, boolean approved) {
-        FinSettlement s = settlementMapper.selectById(id);
+        FinSettlement s = settlementMapper.selectForUpdate(id);
         if (s == null || s.getStatus() != ApproveStatus.APPROVING) {
             return;
         }
@@ -623,7 +622,7 @@ public class FinSettlementService {
     }
 
     /** 删除（未生成凭证的），恢复单据的核销金额；票据结算的收付款单须在票据管理中删除 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void delete(List<Long> ids) {
         doDelete(ids, false);
     }
@@ -635,8 +634,9 @@ public class FinSettlementService {
     }
 
     private void doDelete(List<Long> ids, boolean forNote) {
-        for (Long id : ids) {
-            FinSettlement s = settlementMapper.selectById(id);
+        for (Long id : ids.stream().distinct().sorted().toList()) {
+            // 与生成凭证、确认互斥：取得主单锁后再检查状态和凭证
+            FinSettlement s = settlementMapper.selectForUpdate(id);
             if (s == null) {
                 continue;
             }
@@ -654,15 +654,19 @@ public class FinSettlementService {
             if (s.getStatus() == ApproveStatus.APPROVED) {
                 // 多收转的预收预付一并删除（已冲抵或凭证已审核时不能删除）
                 if (s.getAdvanceId() != null) {
-                    advanceService.delete(s.getAdvanceId());
+                    advanceService.deleteForSettlement(s.getAdvanceId());
                 }
+                advanceService.lockAll(settlementAdvanceMapper.selectList(Wrappers.<FinSettlementAdvance>lambdaQuery()
+                        .eq(FinSettlementAdvance::getSettlementId, id)).stream().map(FinSettlementAdvance::getAdvanceId).toList());
                 for (FinSettlementItem item : itemsOf(id)) {
                     BigDecimal discount = Decimals.nz(item.getDiscount());
                     BigDecimal fc = (item.getAmountFc() == null ? item.getAmount() : item.getAmountFc()).add(discountFc(item));
                     if (item.getAmount().add(discount).signum() == 0 && fc.signum() == 0) {
                         continue;
                     }
-                    billMapper.addSettled(item.getBillId(), item.getAmount().add(discount).negate());
+                    if (billMapper.addSettled(item.getBillId(), item.getAmount().add(discount).negate()) == 0) {
+                        throw new BizException("fin.error.dataChangedRefresh");
+                    }
                     billMapper.addSettledFc(item.getBillId(), fc.negate());
                     if (discount.signum() != 0) {
                         billMapper.addDiscount(item.getBillId(), discount.negate());
@@ -673,15 +677,22 @@ public class FinSettlementService {
             }
             itemMapper.delete(Wrappers.<FinSettlementItem>lambdaQuery().eq(FinSettlementItem::getSettlementId, id));
             settlementAdvanceMapper.delete(Wrappers.<FinSettlementAdvance>lambdaQuery().eq(FinSettlementAdvance::getSettlementId, id));
-            settlementMapper.deleteById(id);
+            if (settlementMapper.delete(Wrappers.<FinSettlement>lambdaQuery().eq(FinSettlement::getId, id)
+                    .eq(FinSettlement::getStatus, s.getStatus()).isNull(FinSettlement::getVoucherId)) != 1) {
+                throw new BizException("fin.error.dataChangedRefresh");
+            }
         }
     }
 
     /** @return 生成的凭证数 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public int generateVouchers(List<Long> ids) {
         int count = 0;
-        for (FinSettlement s : settlementMapper.selectByIds(ids)) {
+        for (Long id : ids.stream().distinct().sorted().toList()) {
+            FinSettlement s = settlementMapper.selectForUpdate(id);
+            if (s == null) {
+                continue;
+            }
             // 审批中、已拒绝的付款不生成凭证
             if (s.getVoucherId() != null || s.getStatus() != ApproveStatus.APPROVED) {
                 continue;
@@ -731,7 +742,10 @@ public class FinSettlementService {
             }
             Long voucherId = voucherService.createGenerated(s.getSettleDate(), receipt ? VoucherSource.RECEIPT : VoucherSource.PAYMENT,
                     s.getSettleNo(), lines);
-            settlementMapper.update(Wrappers.<FinSettlement>lambdaUpdate().set(FinSettlement::getVoucherId, voucherId).eq(FinSettlement::getId, s.getId()));
+            if (settlementMapper.update(Wrappers.<FinSettlement>lambdaUpdate().set(FinSettlement::getVoucherId, voucherId)
+                    .eq(FinSettlement::getId, s.getId()).eq(FinSettlement::getStatus, ApproveStatus.APPROVED).isNull(FinSettlement::getVoucherId)) != 1) {
+                throw new BizException("fin.error.dataChangedRefresh");
+            }
             if (!applies.isEmpty()) {
                 applyMapper.update(Wrappers.<FinAdvanceApply>lambdaUpdate().set(FinAdvanceApply::getVoucherId, voucherId)
                         .eq(FinAdvanceApply::getSettlementId, s.getId()));

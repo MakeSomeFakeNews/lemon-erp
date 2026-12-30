@@ -25,10 +25,12 @@
         FROM wms_stock_flow f
         JOIN wms_warehouse wh ON wh.id = f.warehouse_id
         JOIN wms_stock_doc d ON d.id = f.doc_id
-        JOIN pm_project p ON p.code = d.source_no
+        LEFT JOIN pm_cost pc ON pc.source = 'ISSUE' AND pc.source_no = d.doc_no
+        JOIN pm_project p ON (p.id = pc.project_id OR (pc.project_id IS NULL AND p.code = d.source_no))
         WHERE f.biz_type IN ('IN', 'OUT') AND d.biz_type = 'PROJECT' AND wh.type &lt;&gt; 'CONSIGN_IN'
           AND d.biz_date &gt;= #{begin} AND d.biz_date &lt;= #{end}
         GROUP BY f.material_id, p.id
+        ORDER BY f.material_id, p.id
     </select>
 
     <!-- 按收发类别汇总的其他出入库数量（成本凭证按类别取对方科目） -->
@@ -70,13 +72,13 @@
     </select>
 
     <!-- 采购订单关闭的尾差调整：按应付调整单的日期归属期间，不含税金额按订单明细记录的本位币金额；
-         调整单生成时为小规模纳税人（small_scale = 1）的按含税金额折算本位币（进项税额计入成本，与凭证一致） -->
+         调整单生成时为小规模纳税人（small_scale = 1）的按已落账的含税本位币金额（旧数据没有时按汇率折算；进项税额计入成本，与凭证一致） -->
     <select id="selectPurchaseAdjusts" resultType="java.util.Map">
         SELECT i.material_id AS "materialId",
-               SUM(CASE WHEN b.small_scale = 1 THEN ROUND(i.close_adjust * o.exchange_rate, 2) ELSE i.close_adjust_net END) AS "net"
+               SUM(CASE WHEN b.small_scale = 1 THEN COALESCE(i.close_adjust_base, ROUND(i.close_adjust * o.exchange_rate, 2)) ELSE i.close_adjust_net END) AS "net"
         FROM fin_bill b
         JOIN scm_order o ON o.id = b.source_id
-        JOIN scm_order_item i ON i.order_id = b.source_id AND i.close_adjust_net &lt;&gt; 0
+        JOIN scm_order_item i ON i.order_id = b.source_id AND (i.close_adjust_net &lt;&gt; 0 OR i.close_adjust_base &lt;&gt; 0)
         WHERE b.source_type = 'ORDER_ADJUST' AND b.kind = 'AP'
           AND b.bill_date &gt;= #{begin} AND b.bill_date &lt;= #{end}
         GROUP BY i.material_id
@@ -98,9 +100,11 @@
         GROUP BY d.wo_id, i.material_id, d.kind
     </select>
 
+    <!-- outsource 为工序委外收回合格的加工费（计入成本的金额），与应付单同时产生 -->
     <select id="selectReportCosts" resultType="java.util.Map">
         SELECT r.wo_id AS "woId", SUM(r.hours) AS "hours",
-               SUM(r.hours * COALESCE(w.labor_rate, 0)) AS "labor", SUM(r.hours * COALESCE(w.overhead_rate, 0)) AS "overhead"
+               SUM(r.hours * COALESCE(w.labor_rate, 0)) AS "labor", SUM(r.hours * COALESCE(w.overhead_rate, 0)) AS "overhead",
+               SUM(COALESCE(r.outsource_cost, 0)) AS "outsource"
         FROM mes_report r
         JOIN mes_wo_op op ON op.id = r.op_id
         LEFT JOIN mes_work_center w ON w.id = op.work_center_id
@@ -108,37 +112,83 @@
         GROUP BY r.wo_id
     </select>
 
-    <!-- qty 为应完工数量 = 工单数量 − 报工报废：完工达到它时取全部成本（报废品的成本由合格品承担），与实时成本一致 -->
+    <!-- 期末计划量取期末以后第一次改量或拆分前的数量，没有后续变更时取工单数量。
+         普通和委外报工撤销时均删除原记录，只扣截至期末仍有效的累计报废。 -->
     <select id="selectWorkOrders" resultType="java.util.Map">
-        SELECT o.id AS "id", o.wo_no AS "woNo", o.material_id AS "materialId", o.qty - o.scrap_qty AS "qty", o.status AS "status",
-               o.close_time AS "closeTime",
+        SELECT o.id AS "id", o.wo_no AS "woNo", o.material_id AS "materialId",
+               COALESCE((SELECT h.before_qty FROM mes_wo_qty_change h
+                         WHERE h.wo_id = o.id AND h.change_date &gt; #{end}
+                         ORDER BY h.change_date, h.id LIMIT 1), o.qty)
+                   - (SELECT COALESCE(SUM(r.scrap_qty), 0) FROM mes_report r
+                      WHERE r.wo_id = o.id AND r.report_date &lt;= #{end}) AS "qty",
+               o.status AS "status", o.close_time AS "closeTime",
                (SELECT COALESCE(SUM(d.total_qty), 0) FROM mes_wo_doc d
                 WHERE d.wo_id = o.id AND d.kind = 'FINISH' AND d.biz_date &lt; #{begin}) AS "finishedBefore"
         FROM mes_work_order o
         WHERE o.id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
     </select>
 
+    <!-- 工单在期初之前各日的完工数量 -->
+    <select id="selectPriorFinishes" resultType="java.util.Map">
+        SELECT d.wo_id AS "woId", d.biz_date AS "bizDate", SUM(d.total_qty) AS "qty"
+        FROM mes_wo_doc d
+        WHERE d.kind = 'FINISH' AND d.biz_date &lt; #{begin}
+          AND d.wo_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        GROUP BY d.wo_id, d.biz_date
+        ORDER BY d.wo_id, d.biz_date
+    </select>
+
     <!-- 移动加权平均、先进先出物料的出入库明细（按单据 + 物料汇总），按业务日期、发生顺序排列。
-         qty 带正负号（入库为正、出库为负，红字单相反）；采购入库 / 退货带出不含税金额，完工入库带出工单 -->
+         qty 带正负号（入库为正、出库为负，红字单相反）；采购入库 / 退货的金额口径与 selectTradeSums 相同（含分摊的运费）并带出采购订单，完工入库、领退料带出工单，项目领料带出项目 -->
     <select id="selectCostEvents" resultType="java.util.Map">
-        SELECT f.material_id AS "materialId", COALESCE(d.biz_date, c.biz_date) AS "bizDate", MIN(f.id) AS "seq",
+        SELECT f.material_id AS "materialId", f.doc_id AS "docId", COALESCE(d.biz_date, c.biz_date) AS "bizDate", MIN(f.id) AS "seq",
                COALESCE(d.biz_type, f.biz_type) AS "bizType", MAX(d.kind) AS "docKind", MAX(d.source_no) AS "sourceNo", SUM(f.qty) AS "qty",
-               MAX(t.qty) AS "tradeQty", MAX(t.net) AS "tradeNet", MAX(w.wo_id) AS "woId"
+               MAX(t.qty) AS "tradeQty", MAX(t.net) AS "tradeNet", MAX(t.order_id) AS "orderId",
+               MAX(CASE WHEN w.kind = 'FINISH' THEN w.wo_id END) AS "woId",
+               MAX(CASE WHEN w.kind IN ('ISSUE', 'SUPPLEMENT', 'RETURN') THEN w.wo_id END) AS "issueWoId",
+               MAX(COALESCE(pc.project_id, p.id)) AS "projectId", MAX(d.io_category) AS "ioCategory"
         FROM wms_stock_flow f
         JOIN wms_warehouse wh ON wh.id = f.warehouse_id
         LEFT JOIN wms_stock_doc d ON f.biz_type IN ('IN', 'OUT') AND d.id = f.doc_id
         LEFT JOIN wms_check c ON f.biz_type = 'CHECK' AND c.id = f.doc_id
-        LEFT JOIN (SELECT td.wms_doc_id, ti.material_id, SUM(ti.qty) AS qty, SUM(ti.amount - CASE WHEN td.tax_in_cost = 1 THEN 0 ELSE ti.tax_amount END) AS net
+        LEFT JOIN (SELECT td.wms_doc_id, ti.material_id, MAX(td.order_id) AS order_id, SUM(ti.qty) AS qty, SUM(ti.amount - CASE WHEN td.tax_in_cost = 1 THEN 0 ELSE ti.tax_amount END + ti.freight_share) AS net
                    FROM scm_trade_doc td
                    JOIN scm_trade_doc_item ti ON ti.doc_id = td.id
                    WHERE td.biz_date &gt;= #{begin} AND td.biz_date &lt;= #{end} AND td.wms_doc_id IS NOT NULL
                    GROUP BY td.wms_doc_id, ti.material_id) t ON t.wms_doc_id = d.id AND t.material_id = f.material_id
-        LEFT JOIN mes_wo_doc w ON w.wms_doc_id = d.id AND w.kind = 'FINISH'
+        LEFT JOIN mes_wo_doc w ON w.wms_doc_id = d.id
+        LEFT JOIN (SELECT source_no, MAX(project_id) AS project_id FROM pm_cost
+                   WHERE source = 'ISSUE' GROUP BY source_no) pc ON d.biz_type = 'PROJECT' AND pc.source_no = d.doc_no
+        LEFT JOIN pm_project p ON d.biz_type = 'PROJECT' AND p.code = d.source_no
         WHERE f.biz_type &lt;&gt; 'TRANSFER' AND wh.type &lt;&gt; 'CONSIGN_IN'
           AND COALESCE(d.biz_date, c.biz_date) &gt;= #{begin} AND COALESCE(d.biz_date, c.biz_date) &lt;= #{end}
           AND f.material_id IN <foreach collection="materialIds" item="id" open="(" separator="," close=")">#{id}</foreach>
         GROUP BY f.material_id, f.biz_type, f.doc_id, COALESCE(d.biz_date, c.biz_date), COALESCE(d.biz_type, f.biz_type)
         ORDER BY COALESCE(d.biz_date, c.biz_date), MIN(f.id)
+    </select>
+
+    <!-- 采购入库 / 退货单据中各订单行的数量和金额（口径同 selectTradeSums），先进先出按订单行匹配批次 -->
+    <select id="selectTradeParts" resultType="java.util.Map">
+        SELECT td.wms_doc_id AS "docId", ti.material_id AS "materialId", ti.order_item_id AS "orderItemId", SUM(ti.qty) AS "qty",
+               SUM(ti.amount - CASE WHEN td.tax_in_cost = 1 THEN 0 ELSE ti.tax_amount END + ti.freight_share) AS "net"
+        FROM scm_trade_doc td
+        JOIN scm_trade_doc_item ti ON ti.doc_id = td.id
+        WHERE td.biz_date &gt;= #{begin} AND td.biz_date &lt;= #{end} AND td.wms_doc_id IS NOT NULL
+          AND td.kind IN ('PURCHASE_IN', 'PURCHASE_RETURN')
+          AND ti.material_id IN <foreach collection="materialIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        GROUP BY td.wms_doc_id, ti.material_id, ti.order_item_id
+        ORDER BY td.wms_doc_id, ti.material_id, ti.order_item_id
+    </select>
+
+    <!-- 工单在期初之前各日的净领料数量（退料为负），按当时期间的单价还原已计入工单的金额 -->
+    <select id="selectPriorIssues" resultType="java.util.Map">
+        SELECT d.wo_id AS "woId", i.material_id AS "materialId", d.biz_date AS "bizDate",
+               SUM(CASE WHEN d.kind = 'RETURN' THEN -i.qty ELSE i.qty END) AS "qty"
+        FROM mes_wo_doc d
+        JOIN mes_wo_doc_item i ON i.doc_id = d.id
+        WHERE d.kind IN ('ISSUE', 'SUPPLEMENT', 'RETURN') AND d.biz_date &lt; #{begin}
+          AND d.wo_id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        GROUP BY d.wo_id, i.material_id, d.biz_date
     </select>
 
 </mapper>

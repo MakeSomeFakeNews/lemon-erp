@@ -11,7 +11,9 @@ import com.lemon.erp.modules.hr.mapper.HrEmployeeMapper;
 import com.lemon.erp.modules.hr.mapper.HrHolidayMapper;
 import com.lemon.erp.modules.hr.mapper.HrShiftMapper;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -20,6 +22,8 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -37,6 +41,8 @@ public class HrCalendarService {
 
     private final HrShiftMapper shiftMapper;
     private final HrHolidayMapper holidayMapper;
+    private final HrPayrollLock payrollLock;
+    private final ApplicationEventPublisher events;
     private final HrEmployeeMapper employeeMapper;
 
     // ---------------------------------------------------------------- 班次
@@ -120,21 +126,55 @@ public class HrCalendarService {
                 .orderByAsc(HrHoliday::getHolidayDate));
     }
 
+    /** 仅通知实际改变工作日类型的日期，供同事务内重算已有考勤 */
+    record CalendarChanged(Set<LocalDate> dates) {
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void saveHoliday(Long id, HrHoliday holiday) {
+        HrHoliday old = id == null ? null : holidayMapper.selectById(id);
+        if (id != null && old == null) {
+            throw new BizException("hr.error.calendarChanged");
+        }
+        Set<LocalDate> dates = new TreeSet<>();
+        dates.add(holiday.getHolidayDate());
+        if (old != null) {
+            dates.add(old.getHolidayDate());
+        }
+        boolean changed = old == null || dates.size() > 1 || old.getType() != holiday.getType();
+        payrollLock.checkCalendar(dates, changed);
         HrHoliday exist = holidayMapper.selectOne(Wrappers.<HrHoliday>lambdaQuery().eq(HrHoliday::getHolidayDate, holiday.getHolidayDate()));
         if (exist != null && !Objects.equals(exist.getId(), id)) {
             throw new BizException("hr.error.alreadySet", holiday.getHolidayDate(), exist.getName());
         }
         holiday.setId(id);
-        if (id == null) {
+        if (old == null) {
             holidayMapper.insert(holiday);
-        } else {
-            holidayMapper.updateById(holiday);
+        } else if (holidayMapper.update(holiday, Wrappers.<HrHoliday>lambdaUpdate()
+                .eq(HrHoliday::getId, id).eq(HrHoliday::getHolidayDate, old.getHolidayDate()).eq(HrHoliday::getType, old.getType())) != 1) {
+            // 等待月份锁期间记录可能被移到未锁定的月份，不能按旧日期继续修改。
+            throw new BizException("hr.error.calendarChanged");
+        }
+        if (changed) {
+            events.publishEvent(new CalendarChanged(dates));
         }
     }
 
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deleteHoliday(List<Long> ids) {
-        holidayMapper.deleteByIds(ids);
+        List<HrHoliday> holidays = holidayMapper.selectList(Wrappers.<HrHoliday>lambdaQuery().in(HrHoliday::getId, ids).orderByAsc(HrHoliday::getId));
+        if (holidays.size() != ids.stream().distinct().count()) {
+            throw new BizException("hr.error.calendarChanged");
+        }
+        Set<LocalDate> dates = holidays.stream().map(HrHoliday::getHolidayDate).collect(Collectors.toCollection(TreeSet::new));
+        payrollLock.checkCalendar(dates, true);
+        for (HrHoliday old : holidays) {
+            if (holidayMapper.delete(Wrappers.<HrHoliday>lambdaQuery().eq(HrHoliday::getId, old.getId())
+                    .eq(HrHoliday::getHolidayDate, old.getHolidayDate()).eq(HrHoliday::getType, old.getType())) != 1) {
+                throw new BizException("hr.error.calendarChanged");
+            }
+        }
+        events.publishEvent(new CalendarChanged(dates));
     }
 
     /** 区间内设置过的节假日 / 调休上班日 */

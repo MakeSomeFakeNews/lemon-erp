@@ -107,7 +107,7 @@
       </template>
       <template v-if="detail">
         <a-descriptions :column="{ xs: 1, sm: 3 }" size="small" bordered class="block">
-          <a-descriptions-item :label="$t('qms.capa.source')"><DictTag type="qms_capa_source" :value="detail.source" /> {{ detail.ncrNo || '' }}</a-descriptions-item>
+          <a-descriptions-item :label="$t('qms.capa.source')"><DictTag type="qms_capa_source" :value="detail.source" /> {{ detail.ncrNo || detail.ticketNo || '' }}</a-descriptions-item>
           <a-descriptions-item :label="$t('qms.capa.owner')">{{ detail.ownerName }}</a-descriptions-item>
           <a-descriptions-item :label="$t('qms.capa.due')">
             <span :class="{ danger: overdue(detail) }">{{ detail.dueDate }}</span>
@@ -143,6 +143,8 @@
             </template>
           </a-timeline-item>
         </a-timeline>
+        <div class="section-title">{{ $t('mes.wo.tab.attachment') }}</div>
+        <AttachmentPanel biz-type="qms_capa" :biz-id="detail.id" :editable="userStore.hasPerm(['qms:capa:add', 'qms:capa:edit'])" thumbnails />
       </template>
     </SubPage>
 
@@ -163,12 +165,13 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { message } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import { PlusOutlined } from '@ant-design/icons-vue'
 import { useI18n } from 'vue-i18n'
+import AttachmentPanel from '@/components/AttachmentPanel.vue'
 import DictTag from '@/components/DictTag.vue'
 import FormDrawer from '@/components/FormDrawer.vue'
 import SubPage from '@/components/SubPage.vue'
@@ -284,6 +287,9 @@ async function openDetail(id) {
   detail.value = await getCapa(id)
   detailOpen.value = true
 }
+// 从服务工单等页面带 ?id= 打开详情
+const path = route.path
+watch(() => route.query.id, (id) => id && route.path === path && openDetail(Number(id)), { immediate: true })
 async function refreshDetail() {
   if (detailOpen.value && detail.value) detail.value = await getCapa(detail.value.id)
 }
@@ -338,6 +344,10 @@ async function submitVerify() {
 </script>
 
 <style scoped>
+.section-title {
+  margin: 16px 0 8px;
+  font-weight: 600;
+}
 .filter {
   width: 140px;
 }

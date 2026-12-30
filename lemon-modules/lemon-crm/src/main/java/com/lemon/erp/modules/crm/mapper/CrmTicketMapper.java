@@ -21,6 +21,12 @@ public interface CrmTicketMapper extends BaseMapper<CrmTicket> {
 
     CrmTicket selectDetail(@Param("id") Long id);
 
+    /** 工单的收费、备件、编辑、删除和状态流转均先锁定主记录 */
+    CrmTicket selectForUpdate(@Param("id") Long id);
+
+    /** 兼顾历史收费单已生成但工单关联缺失的情况 */
+    long countFeeBills(@Param("id") Long id);
+
     /** 序列号最近一次销售出库（物料、出库单、日期、客户） */
     List<Map<String, Object>> selectSerialSales(@Param("serialNo") String serialNo);
 }

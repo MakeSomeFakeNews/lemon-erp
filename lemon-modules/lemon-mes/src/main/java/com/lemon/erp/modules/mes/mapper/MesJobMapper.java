@@ -17,4 +17,6 @@ public interface MesJobMapper {
     List<Map<String, Object>> selectMaintainDue(@Param("before") LocalDate before);
 
     List<Map<String, Object>> selectOverdueWorkOrders(@Param("today") LocalDate today);
+
+    List<Map<String, Object>> selectOverdueOpOutsources(@Param("today") LocalDate today);
 }

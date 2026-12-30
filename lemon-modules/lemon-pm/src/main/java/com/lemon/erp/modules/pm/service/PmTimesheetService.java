@@ -142,8 +142,8 @@ public class PmTimesheetService {
             timesheetMapper.insert(ts);
             return new TimesheetSaved(ts.getId(), warning);
         }
-        getEditable(id);
-        timesheetMapper.update(Wrappers.<PmTimesheet>lambdaUpdate()
+        PmTimesheet old = getEditable(id);
+        int changed = timesheetMapper.update(Wrappers.<PmTimesheet>lambdaUpdate()
                 .set(PmTimesheet::getProjectId, ts.getProjectId())
                 .set(PmTimesheet::getTaskId, ts.getTaskId())
                 .set(PmTimesheet::getWorkDate, ts.getWorkDate())
@@ -157,7 +157,10 @@ public class PmTimesheetService {
                 .set(PmTimesheet::getCost, BigDecimal.ZERO)
                 .set(PmTimesheet::getRejectReason, null)
                 .set(PmTimesheet::getUpdateTime, LocalDateTime.now())
-                .eq(PmTimesheet::getId, id));
+                .eq(PmTimesheet::getId, id).eq(PmTimesheet::getStatus, old.getStatus()).isNull(PmTimesheet::getVoucherId));
+        if (changed != 1) {
+            throw new BizException("pm.error.closeDetailsChanged");
+        }
         return new TimesheetSaved(id, warning);
     }
 
@@ -167,8 +170,11 @@ public class PmTimesheetService {
 
     @Transactional
     public void delete(Long id) {
-        getEditable(id);
-        timesheetMapper.deleteById(id);
+        PmTimesheet old = getEditable(id);
+        if (timesheetMapper.delete(Wrappers.<PmTimesheet>lambdaQuery().eq(PmTimesheet::getId, id)
+                .eq(PmTimesheet::getStatus, old.getStatus()).isNull(PmTimesheet::getVoucherId)) != 1) {
+            throw new BizException("pm.error.closeDetailsChanged");
+        }
     }
 
     /**

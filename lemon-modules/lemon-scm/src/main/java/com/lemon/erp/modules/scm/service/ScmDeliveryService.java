@@ -1,5 +1,7 @@
 package com.lemon.erp.modules.scm.service;
 
+import org.springframework.beans.factory.ObjectProvider;
+import com.lemon.erp.framework.quality.ShipmentInspection;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
@@ -32,6 +34,7 @@ import com.lemon.erp.modules.wms.service.WmsStockQueryService;
 import com.lemon.erp.modules.wms.service.WmsWarehouseService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -44,11 +47,11 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import static com.lemon.erp.modules.wms.model.WmsConstants.batchOrNone;
+import static com.lemon.erp.modules.wms.model.WmsConstants.NO_BATCH;
 
 /**
  * 发货通知与拣货：通知数量不超过订单未出库数量（扣除其他未完成通知）；新建时按先到期先出生成拣货建议，
- * 仓库确认实际拣货（库位、批次、序列号）后生成销售出库单
+ * 仓库确认实际拣货（库位、批次、序列号）后生成销售出库单；设置了「出货需检验」的物料拣货后生成检验任务，合格才能出库
  */
 @Service
 @RequiredArgsConstructor
@@ -65,6 +68,7 @@ public class ScmDeliveryService {
     private final WmsStockQueryService stockQueryService;
     private final WmsWarehouseService warehouseService;
     private final DocNoService docNoService;
+    private final ObjectProvider<ShipmentInspection> inspections;
 
     @DataPermission(table = "scm_delivery", deptColumn = "dept_id", userColumn = "create_by")
     public PageResult<ScmDelivery> page(long current, long size, String keyword, DeliveryStatus status, Long warehouseId, Long orderId) {
@@ -78,6 +82,7 @@ public class ScmDeliveryService {
         ScmDelivery d = deliveryMapper.selectDetail(id);
         d.setItems(deliveryMapper.selectItems(id));
         d.setPicks(deliveryMapper.selectPicks(id));
+        inspections.ifAvailable(i -> d.setInspections(i.results(d.getDeliveryNo())));
         return d;
     }
 
@@ -135,17 +140,19 @@ public class ScmDeliveryService {
     }
 
     /** 重新生成拣货建议（库存变化后） */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void resuggest(Long id) {
+        deliveryMapper.lockById(id);
         ScmDelivery d = getStatus(id, DeliveryStatus.PENDING);
         suggest(id, d.getWarehouseId());
     }
 
     /** 确认拣货：按实际拣货的库位、批次、序列号保存，每个通知明细的拣货合计须等于通知数量 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void confirmPick(Long id, PickRequest req) {
+        deliveryMapper.lockById(id);
         ScmDelivery d = getStatus(id, DeliveryStatus.PENDING, DeliveryStatus.PICKED);
-        Map<Long, ScmDeliveryItem> items = itemMapper.selectList(Wrappers.<ScmDeliveryItem>lambdaQuery().eq(ScmDeliveryItem::getDeliveryId, id))
+        Map<Long, ScmDeliveryItem> items = deliveryMapper.selectItems(id)
                 .stream().collect(Collectors.toMap(ScmDeliveryItem::getId, Function.identity()));
         Map<Long, BigDecimal> picked = new HashMap<>();
         List<ScmDeliveryPick> picks = new ArrayList<>();
@@ -155,12 +162,12 @@ public class ScmDeliveryService {
                 throw new BizException("scm.error.pickingLineDoesNotBelongDelivery");
             }
             picked.merge(item.getId(), l.qty(), BigDecimal::add);
-            picks.add(pick(id, item, l.locationId(), batchOrNone(l.batchNo()), l.qty(), l.serialNos()));
+            String batch = pickBatch(d, item, l.locationId(), l.batchNo());
+            picks.add(pick(id, item, l.locationId(), batch, l.qty(), l.serialNos()));
         }
         for (ScmDeliveryItem item : items.values()) {
             if (picked.getOrDefault(item.getId(), BigDecimal.ZERO).compareTo(item.getQty()) != 0) {
-                ScmDeliveryItem view = deliveryMapper.selectItems(id).stream().filter(i -> i.getId().equals(item.getId())).findFirst().orElse(item);
-                throw new BizException("scm.error.pickedQuantityDoesNotMatchNotice", view.getMaterialCode(), view.getMaterialName(),
+                throw new BizException("scm.error.pickedQuantityDoesNotMatchNotice", item.getMaterialCode(), item.getMaterialName(),
                         plain(picked.getOrDefault(item.getId(), BigDecimal.ZERO)), plain(item.getQty()));
             }
         }
@@ -168,6 +175,7 @@ public class ScmDeliveryService {
         picks.forEach(pickMapper::insert);
         StatusTransitions.tryChange(deliveryMapper, ScmDelivery::getId, id, ScmDelivery::getStatus, d.getStatus(), DeliveryStatus.PICKED,
                 w -> w.set(ScmDelivery::getPickBy, SecurityUtils.getUserIdOrNull()).set(ScmDelivery::getPickTime, LocalDateTime.now()));
+        inspections.ifAvailable(i -> i.onPicked(d.getDeliveryNo(), lots(picks)));
     }
 
     /**
@@ -175,17 +183,28 @@ public class ScmDeliveryService {
      *
      * @return 销售出库单 ID
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long ship(Long id, LocalDate bizDate, DeliveryShipRequest req) {
+        deliveryMapper.lockById(id);
         ScmDelivery d = getStatus(id, DeliveryStatus.PICKED);
-        Map<Long, ScmDeliveryItem> items = itemMapper.selectList(Wrappers.<ScmDeliveryItem>lambdaQuery().eq(ScmDeliveryItem::getDeliveryId, id))
+        Map<Long, ScmDeliveryItem> items = deliveryMapper.selectItems(id)
                 .stream().collect(Collectors.toMap(ScmDeliveryItem::getId, Function.identity()));
-        List<TradeDocItemRequest> lines = pickMapper.selectList(Wrappers.<ScmDeliveryPick>lambdaQuery().eq(ScmDeliveryPick::getDeliveryId, id)
-                        .orderByAsc(ScmDeliveryPick::getId)).stream()
+        List<ScmDeliveryPick> picks = pickMapper.selectList(Wrappers.<ScmDeliveryPick>lambdaQuery().eq(ScmDeliveryPick::getDeliveryId, id)
+                .orderByAsc(ScmDeliveryPick::getId));
+        // 升级前的异常拣货不能按旧批号沿用放行结果，也不能在此处改批后直接出库。
+        for (ScmDeliveryPick pick : picks) {
+            ScmDeliveryItem item = items.get(pick.getDeliveryItemId());
+            if (item == null || !item.getMaterialId().equals(pick.getMaterialId())
+                    || !pickBatch(d, item, pick.getLocationId(), pick.getBatchNo()).equals(pick.getBatchNo())) {
+                throw new BizException("wms.error.pickBatchChanged");
+            }
+        }
+        inspections.ifAvailable(i -> i.checkShip(d.getDeliveryNo(), lots(picks)));
+        List<TradeDocItemRequest> lines = picks.stream()
                 .map(p -> new TradeDocItemRequest(items.get(p.getDeliveryItemId()).getOrderItemId(), p.getLocationId(), p.getBatchNo(),
                         null, null, p.getQty(), p.getSerialNos(), null))
                 .toList();
-        Long docId = tradeDocService.create(TradeKind.SALES_OUT, new TradeDocRequest(d.getOrderId(), d.getWarehouseId(),
+        Long docId = tradeDocService.createChecked(TradeKind.SALES_OUT, new TradeDocRequest(d.getOrderId(), d.getWarehouseId(),
                 bizDate == null ? LocalDate.now() : bizDate, "发货通知 " + d.getDeliveryNo(), null, lines, // i18n-ignore
                 null, null, null, req.freight(), req.freightBearer(), req.carrierSupplierId(), null, null,
                 req.freightSettle(), req.freightAccountId()));
@@ -196,9 +215,11 @@ public class ScmDeliveryService {
         return docId;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void cancel(Long id) {
-        getStatus(id, DeliveryStatus.PENDING, DeliveryStatus.PICKED);
+        deliveryMapper.lockById(id);
+        ScmDelivery d = getStatus(id, DeliveryStatus.PENDING, DeliveryStatus.PICKED);
+        inspections.ifAvailable(i -> i.onCancelled(d.getDeliveryNo()));
         deliveryMapper.update(Wrappers.<ScmDelivery>lambdaUpdate().set(ScmDelivery::getStatus, DeliveryStatus.CANCELLED)
                 .eq(ScmDelivery::getId, id).in(ScmDelivery::getStatus, DeliveryStatus.PENDING, DeliveryStatus.PICKED));
     }
@@ -227,6 +248,16 @@ public class ScmDeliveryService {
                 pickMapper.insert(pick(id, item, ((Number) slot.get("locationId")).longValue(), (String) slot.get("batchNo"), take, null));
             }
         }
+    }
+
+    /** 非批次物料和销售出库均以空串表示无批次。批次物料把库存行上的批号传递给检验、冻结和出库。 */
+    private String pickBatch(ScmDelivery delivery, ScmDeliveryItem item, Long locationId, String batchNo) {
+        return Integer.valueOf(1).equals(item.getBatchEnabled())
+                ? stockQueryService.pickBatch(delivery.getWarehouseId(), locationId, item.getMaterialId(), batchNo) : NO_BATCH;
+    }
+
+    private static List<ShipmentInspection.Lot> lots(List<ScmDeliveryPick> picks) {
+        return picks.stream().map(p -> new ShipmentInspection.Lot(p.getMaterialId(), p.getBatchNo(), p.getQty())).toList();
     }
 
     private static ScmDeliveryPick pick(Long deliveryId, ScmDeliveryItem item, Long locationId, String batchNo, BigDecimal qty, String serials) {

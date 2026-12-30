@@ -6,6 +6,7 @@ import com.lemon.erp.framework.data.Queries;
 import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.common.i18n.Messages;
 import com.lemon.erp.framework.security.SecurityUtils;
+import com.lemon.erp.framework.tenant.TenantContext;
 import com.lemon.erp.modules.wms.dto.SerialLog;
 import com.lemon.erp.modules.wms.dto.StockFlow;
 import com.lemon.erp.modules.wms.entity.WmsBatch;
@@ -27,6 +28,7 @@ import com.lemon.erp.modules.wms.model.SerialStatus;
 import com.lemon.erp.modules.wms.model.StockBizType;
 import com.lemon.erp.modules.wms.model.StockChange;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -36,14 +38,13 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -60,14 +61,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class StockService {
 
-    /** 先扣减后增加（调拨的序列号要先从调出位置出库）；同类变动按库存位置排序，减少并发确认时的死锁 */
-    private static final Comparator<StockChange> APPLY_ORDER = Comparator
-            .comparing(StockChange::increase)
-            .thenComparing(StockChange::materialId)
-            .thenComparing(StockChange::warehouseId)
-            .thenComparingLong(StockChange::locationId)
-            .thenComparing(StockChange::batchNo);
-
     private final ConcurrentInsert concurrentInsert;
     private final WmsStockMapper stockMapper;
     private final WmsMaterialMapper materialMapper;
@@ -79,6 +72,8 @@ public class StockService {
     private final WmsCheckMapper checkMapper;
     private final WmsWarehouseMapper warehouseMapper;
     private final StockCostService costService;
+    private final ObjectProvider<StockHoldGuard> holdGuards;
+    private final StockHoldService holdService;
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void apply(StockBizType bizType, Long docId, String docNo, List<StockChange> changes) {
@@ -92,7 +87,13 @@ public class StockService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void apply(StockBizType bizType, Long docId, String docNo, List<StockChange> changes, LocalDate bizDate) {
-        List<StockChange> sorted = changes.stream().filter(c -> c.qty().signum() != 0).sorted(APPLY_ORDER).toList();
+        apply(bizType, docId, docNo, changes, bizDate, null);
+    }
+
+    /** 业务来源只在扣减库存后、校验预留余额前核销自己的预留，与其他出库保持库存 → 预留的锁顺序 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void apply(StockBizType bizType, Long docId, String docNo, List<StockChange> changes, LocalDate bizDate, Runnable consumeReservations) {
+        List<StockChange> sorted = StockChange.inPostingOrder(changes);
         if (sorted.isEmpty()) {
             return;
         }
@@ -110,6 +111,12 @@ public class StockService {
         LocalDateTime now = LocalDateTime.now();
         List<StockFlow> flows = new ArrayList<>(sorted.size());
         List<SerialLog> serialLogs = new ArrayList<>();
+        // 按单据一次校验，先锁定涉及的实物，再锁定成本、库存。库位可用数量不能代替序列号校验。
+        List<StockChange> outgoing = sorted.stream().filter(c -> !c.increase() && !c.serialNos().isEmpty()).toList();
+        if (!outgoing.isEmpty()) {
+            holdGuards.forEach(g -> g.checkSerialOutbound(outgoing));
+            holdService.checkSerialOutbound(outgoing);
+        }
         // 先计价（按物料 ID 顺序锁定成本记录，初始化取变动前的库存），再更新库存
         List<StockCostService.Priced> prices = costService.price(bizType, sorted, materials);
 
@@ -130,14 +137,17 @@ public class StockService {
             }
             flows.add(new StockFlow(bizType, docId, docNo, change.warehouseId(), change.locationId(), change.materialId(),
                     change.batchNo(), change.qty(), change.bizPrice(), price.unitCost(), price.amount(),
-                    change.partnerId(), change.partnerName(), userId, now, bizDate));
+                    change.partnerId(), change.partnerName(), userId, now, bizDate, price.rounding()));
         }
         if (bizType != StockBizType.CHECK) {
             // 盘亏是实物事实，不受预留限制；其余扣减不能占用已预留的库存
-            Map<Long, Set<Long>> decreased = new HashMap<>();
+            Map<Long, Set<Long>> decreased = new TreeMap<>();
             sorted.stream().filter(c -> !c.increase())
                     .forEach(c -> decreased.computeIfAbsent(c.warehouseId(), k -> new HashSet<>()).add(c.materialId()));
             if (!decreased.isEmpty()) {
+                if (consumeReservations != null) {
+                    consumeReservations.run();
+                }
                 reservationService.checkAfterDecrease(decreased);
             }
         }
@@ -160,7 +170,10 @@ public class StockService {
     }
 
     private void increase(StockChange c) {
-        if (stockMapper.increase(c.warehouseId(), c.locationId(), c.materialId(), c.batchNo(), c.qty()) > 0) {
+        // 首次入库不对缺失键做 UPDATE，避免 MySQL 的间隙锁阻塞其他物料插入。
+        // 普通读仅决定先尝试更新还是插入，数量始终通过原子累加或唯一键插入变更。
+        Long tenantId = TenantContext.currentOrPlatform();
+        if (stockMapper.findStockId(c, tenantId) != null && stockMapper.increase(c, tenantId) == 1) {
             return;
         }
         WmsStock stock = new WmsStock();
@@ -174,7 +187,9 @@ public class StockService {
             concurrentInsert.execute(stock, stockMapper::insert);
         } catch (DuplicateKeyException e) {
             // 并发确认的另一张单据刚好插入了同一库存记录，改为累加
-            stockMapper.increase(c.warehouseId(), c.locationId(), c.materialId(), c.batchNo(), c.qty());
+            if (stockMapper.increase(c, tenantId) != 1) {
+                throw e;
+            }
         }
     }
 

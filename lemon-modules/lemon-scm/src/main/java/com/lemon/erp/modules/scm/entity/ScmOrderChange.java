@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.lemon.erp.common.base.BaseEntity;
 import com.lemon.erp.modules.scm.model.OrderChangeStatus;
 import lombok.Data;
@@ -46,6 +47,10 @@ public class ScmOrderChange extends BaseEntity {
 
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime approveTime;
+
+    /** 1 为生效时已处理待补回余额（改了数量、单价的行并入未履约部分，其他行保留），0 为旧版生效的，升级脚本据此更正 */
+    @JsonIgnore
+    private Integer replenishTracked;
 
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private Long createBy;

@@ -7,7 +7,6 @@ import com.lemon.erp.framework.data.SortParam;
 import com.lemon.erp.framework.data.Sorts;
 import com.lemon.erp.framework.security.PermissionService;
 import com.lemon.erp.modules.fin.model.AccountRole;
-import com.lemon.erp.modules.fin.model.FinConstants;
 import com.lemon.erp.modules.fin.model.SettleKind;
 import com.lemon.erp.modules.fin.model.BillKind;
 import com.lemon.erp.modules.fin.model.BillSource;
@@ -27,7 +26,8 @@ import com.lemon.erp.modules.fin.mapper.FinBillMapper;
 import com.lemon.erp.modules.fin.mapper.FinSettlementItemMapper;
 import com.lemon.erp.modules.fin.model.VoucherLine;
 import com.lemon.erp.modules.fin.model.VoucherSource;
-import com.lemon.erp.modules.fin.model.VoucherStatus;
+import com.lemon.erp.modules.mes.event.OpOutsourceAcceptedEvent;
+import com.lemon.erp.modules.mes.event.OpOutsourceRevokedEvent;
 import com.lemon.erp.modules.mes.event.SupplierClaimCancelledEvent;
 import com.lemon.erp.modules.mes.event.SupplierClaimConfirmedEvent;
 import com.lemon.erp.modules.mes.service.QmsClaimService;
@@ -247,7 +247,11 @@ public class FinBillService {
             throw new BizException("fin.error.voucherHasGeneratedDeleteVoucherFinance", bill.getBillNo());
         }
         periodGuard.checkOpen(bill.getBillDate(), "fin.label.receivablePayable");
-        billMapper.deleteById(id);
+        // 检查之后可能已生成凭证或核销
+        if (billMapper.delete(Wrappers.<FinBill>lambdaQuery().eq(FinBill::getId, id).isNull(FinBill::getVoucherId)
+                .eq(FinBill::getSettledAmount, BigDecimal.ZERO)) != 1) {
+            throw new BizException("fin.error.dataChangedRefresh");
+        }
     }
 
     /**
@@ -264,7 +268,7 @@ public class FinBillService {
             throw new BizException("fin.error.hasSettledCannotCanceled", bill.getBillNo());
         }
         if (bill.getVoucherId() != null) {
-            if (voucherService.statusOf(bill.getVoucherId()) == VoucherStatus.POSTED) {
+            if (voucherService.isPostedEffective(bill.getVoucherId())) {
                 throw new BizException("fin.error.offsetVoucherPosted", bill.getBillNo());
             }
             voucherService.deleteOwned(bill.getVoucherId());
@@ -385,6 +389,23 @@ public class FinBillService {
         deleteSourceBill(e.billId());
     }
 
+    /**
+     * 工序委外收回合格：生成加工费应付单，与收回同一事务。凭证 借 生产成本、进项税额 / 贷 应付账款（小规模纳税人税额计入生产成本），
+     * 与工单成本中的委外加工费一致，成本结转凭证不再重复计入
+     */
+    @EventListener
+    public void onOpOutsourceAccepted(OpOutsourceAcceptedEvent e) {
+        createFromSource(BillKind.AP, e.supplierId(), BillSource.OP_OUTSOURCE, e.reportId(), e.orderNo(), e.date(), e.amount(), e.tax(),
+                e.remark(), null);
+    }
+
+    /** 撤销收回：删除加工费应付单，已核销或已生成凭证的报错，收回不能撤销 */
+    @EventListener
+    public void onOpOutsourceRevoked(OpOutsourceRevokedEvent e) {
+        billMapper.selectList(Wrappers.<FinBill>lambdaQuery().eq(FinBill::getSourceType, BillSource.OP_OUTSOURCE)
+                .eq(FinBill::getSourceId, e.reportId())).forEach(b -> deleteSourceBill(b.getId()));
+    }
+
     /** 出入库确认后生成应收 / 应付单，与出入库在同一事务 */
     @EventListener
     public void onTradeDocConfirmed(TradeDocConfirmedEvent e) {
@@ -409,7 +430,12 @@ public class FinBillService {
     @EventListener
     public void onOrderCloseAdjusted(OrderCloseAdjustedEvent e) {
         BillKind billKind = e.kind() == OrderKind.SALES ? BillKind.AR : BillKind.AP;
-        periodGuard.checkOpen(e.date(), billKind == BillKind.AR ? "fin.label.receivable" : "fin.label.payable");
+        if (billKind == BillKind.AP) {
+            // 采购尾差也计入本期存货成本，和采购入库共用核算截止点。
+            periodGuard.checkStockOpen(e.date(), "fin.label.payable");
+        } else {
+            periodGuard.checkOpen(e.date(), "fin.label.receivable");
+        }
         FinBill bill = newBill(billKind, e.partnerId(), BillSource.ORDER_ADJUST, e.orderId(), e.orderNo(), e.date(),
                 e.date().plusDays(paymentDays(billKind, e.partnerId())), e.amount(), e.taxAmount());
         if (e.currency() != null && !baseCurrency.code().equals(e.currency())) {
@@ -465,7 +491,10 @@ public class FinBillService {
         for (FinBill bill : pendingVouchers(kind, ids)) {
             Long voucherId = voucherService.createGenerated(bill.getBillDate(),
                     bill.getKind().voucherSource(), bill.getBillNo(), lines(bill));
-            billMapper.update(Wrappers.<FinBill>lambdaUpdate().set(FinBill::getVoucherId, voucherId).eq(FinBill::getId, bill.getId()));
+            if (billMapper.update(Wrappers.<FinBill>lambdaUpdate().set(FinBill::getVoucherId, voucherId)
+                    .eq(FinBill::getId, bill.getId()).isNull(FinBill::getVoucherId)) != 1) {
+                throw new BizException("fin.error.dataChangedRefresh");
+            }
             count++;
         }
         return count;
@@ -587,7 +616,7 @@ public class FinBillService {
                     .withCustomer(bill.getPartnerId()).withProject(bill.getProjectId()));
             if (isTradeDoc(bill) || bill.getSourceType() == BillSource.ORDER_ADJUST) {
                 // 销售出库 / 退货、订单尾差调整：主营业务收入按物料分类取科目
-                byCategory(bill, net).forEach((category, amount) -> lines.add(
+                byCategory(bill, net, "net").forEach((category, amount) -> lines.add(
                         VoucherLine.credit(summary, accountRules.accountId(AccountRole.REVENUE, category), null, amount)));
             } else {
                 // 项目开票计入合同负债，按完工百分比确认收入时再转入主营业务收入（项目月结）
@@ -628,7 +657,7 @@ public class FinBillService {
         if (bill.getSourceType() == BillSource.ORDER_ADJUST) {
             // 采购订单尾差调整：借 存货（按物料分类）、进项税额 / 贷 应付账款（红字时自动反向）
             String summary = "订单尾差调整 " + bill.getSourceNo() + " " + partner; // i18n-ignore
-            byCategory(bill, small ? bill.getAmount() : bill.getAmount().subtract(bill.getTaxAmount())).forEach((category, amount) -> lines.add(
+            byCategory(bill, small ? bill.getAmount() : bill.getAmount().subtract(bill.getTaxAmount()), small ? "gross" : "net").forEach((category, amount) -> lines.add(
                     VoucherLine.debit(summary, accountRules.accountId(AccountRole.INVENTORY, category), null, amount)));
             if (!small) {
                 lines.add(VoucherLine.debit(summary, accountRules.accountId(AccountRole.INPUT_VAT), null, bill.getTaxAmount()));
@@ -654,7 +683,10 @@ public class FinBillService {
                     .withSupplier(bill.getPartnerId()));
             return lines;
         }
-        if (bill.getExpenseAccountId() != null) {
+        // 工序委外的加工费计入生产成本
+        Long expenseAccount = bill.getSourceType() == BillSource.OP_OUTSOURCE ? accountRules.accountId(AccountRole.PRODUCTION_COST)
+                : bill.getExpenseAccountId();
+        if (expenseAccount != null) {
             // 费用类应付（运费等）：借 费用科目、进项税额 / 贷 应付账款
             // 销售运费（月结的承运商应付）借 销售运费或代垫运费 / 贷 应付账款；
             // 采购退货运费：给供应商的红字应付 借 应付账款 / 贷 代垫运费，月结的承运商应付 借 代垫运费 / 贷 应付账款
@@ -663,11 +695,12 @@ public class FinBillService {
                     : bill.getSourceType() == BillSource.SALES_FREIGHT ? "销售运费 " + bill.getSourceNo() + " " + partner // i18n-ignore
                     : bill.getSourceType() == BillSource.PURCHASE_RETURN_FREIGHT ? "退货运费 " + bill.getSourceNo() + " " + partner // i18n-ignore
                     : bill.getSourceType() == BillSource.TRANSFER_FEE ? "调拨费用 " + bill.getSourceNo() + " " + partner // i18n-ignore
+                    : bill.getSourceType() == BillSource.OP_OUTSOURCE ? "工序委外加工费 " + bill.getSourceNo() + " " + partner // i18n-ignore
                     : bill.getSourceNo() + " " + partner;
             if (small) {
-                lines.add(VoucherLine.debit(summary, bill.getExpenseAccountId(), bill.getDeptId(), bill.getAmount()));
+                lines.add(VoucherLine.debit(summary, expenseAccount, bill.getDeptId(), bill.getAmount()));
             } else {
-                lines.add(VoucherLine.debit(summary, bill.getExpenseAccountId(), bill.getDeptId(), bill.getAmount().subtract(bill.getTaxAmount())));
+                lines.add(VoucherLine.debit(summary, expenseAccount, bill.getDeptId(), bill.getAmount().subtract(bill.getTaxAmount())));
                 lines.add(VoucherLine.debit(summary, accountRules.accountId(AccountRole.INPUT_VAT), null, bill.getTaxAmount()));
             }
             lines.add(VoucherLine.credit(summary, accountRules.accountId(AccountRole.PAYABLE), null, bill.getAmount())
@@ -693,23 +726,32 @@ public class FinBillService {
         return bill.getSourceType() != null && bill.getSourceType().isTrade();
     }
 
-    /** 不含税金额按来源单据（出入库单 / 订单尾差调整）各物料分类的金额比例分摊，尾差计入最后一类 */
-    private Map<String, BigDecimal> byCategory(FinBill bill, BigDecimal net) {
+    /**
+     * 金额按来源单据（出入库单 / 订单尾差调整）各物料分类拆分：各分类已落账的金额合计与单据一致时直接采用
+     * （正负相抵时也不合并），否则（旧数据）按比例分摊，尾差计入最后一类
+     *
+     * @param field net 不含税，gross 含税（小规模纳税人的采购尾差，进项税额计入存货）
+     */
+    private Map<String, BigDecimal> byCategory(FinBill bill, BigDecimal amount, String field) {
         List<Map<String, Object>> rows = bill.getSourceType() == BillSource.ORDER_ADJUST
                 ? billMapper.selectOrderAdjustByCategory(bill.getSourceId()) : billMapper.selectSourceByCategory(bill.getSourceId());
-        BigDecimal total = Decimals.sum(rows, r -> new BigDecimal(r.get("net").toString()));
+        BigDecimal total = Decimals.sum(rows, r -> new BigDecimal(r.get(field).toString()));
+        // 退货单据的明细为正数、单据为红字
+        boolean reversed = total.signum() != 0 && total.negate().compareTo(amount) == 0;
+        boolean exact = reversed || total.compareTo(amount) == 0;
         Map<String, BigDecimal> result = new LinkedHashMap<>();
-        if (rows.isEmpty() || total.signum() == 0) {
-            result.put(null, net);
+        if (rows.isEmpty() || total.signum() == 0 && !exact) {
+            result.put(null, amount);
             return result;
         }
         BigDecimal allocated = BigDecimal.ZERO;
         for (int i = 0; i < rows.size(); i++) {
-            String category = (String) rows.get(i).get("category");
-            BigDecimal amount = i == rows.size() - 1 ? net.subtract(allocated)
-                    : net.multiply(new BigDecimal(rows.get(i).get("net").toString())).divide(total, Decimals.MONEY_SCALE, Decimals.ROUNDING);
-            result.merge(category, amount, BigDecimal::add);
-            allocated = allocated.add(amount);
+            BigDecimal value = new BigDecimal(rows.get(i).get(field).toString());
+            BigDecimal part = exact ? reversed ? value.negate() : value
+                    : i == rows.size() - 1 ? amount.subtract(allocated)
+                    : amount.multiply(value).divide(total, Decimals.MONEY_SCALE, Decimals.ROUNDING);
+            result.merge((String) rows.get(i).get("category"), part, BigDecimal::add);
+            allocated = allocated.add(part);
         }
         return result;
     }

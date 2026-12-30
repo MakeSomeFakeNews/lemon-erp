@@ -19,6 +19,7 @@ import org.flowable.task.api.TaskQuery;
 import org.flowable.task.api.history.HistoricTaskInstance;
 import org.flowable.task.api.history.HistoricTaskInstanceQuery;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -101,7 +102,11 @@ public class WfTaskService {
         }).toList();
     }
 
-    @Transactional
+    /**
+     * 流程结束事件在本事务内同步执行业务处置。取得业务锁后须能读到等待期间提交的新记录，
+     * 例如出货报废、返工需要再次核对发货通知范围。范围变化时审批和业务变更一起回滚。
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void approve(String taskId, String comment) {
         Task task = getMyTask(taskId);
         complete(task, ApprovalAction.APPROVE, comment, Map.of());

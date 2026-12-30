@@ -8,6 +8,7 @@ import com.lemon.erp.framework.period.BizPeriodGuard;
 import com.lemon.erp.framework.security.SecurityUtils;
 import com.lemon.erp.framework.security.datascope.DataScopes;
 import com.lemon.erp.modules.wms.dto.StockDocItemRequest;
+import com.lemon.erp.modules.wms.dto.StockFlowView;
 import com.lemon.erp.modules.wms.dto.StockDocRequest;
 import com.lemon.erp.modules.wms.dto.TransferReceiveRequest;
 import com.lemon.erp.modules.wms.dto.TransferResolveRequest;
@@ -30,10 +31,14 @@ import com.lemon.erp.modules.wms.model.StockOutType;
 import com.lemon.erp.modules.wms.model.TransferDiffType;
 import com.lemon.erp.modules.wms.model.TransferResolution;
 import lombok.RequiredArgsConstructor;
+import org.apache.ibatis.session.SqlSessionFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -72,6 +77,10 @@ public class WmsTransferTransitService {
     /** 调拨验收单号的编码规则标识 */
     public static final String RECEIPT_NO = "DR";
 
+    /** MySQL 的 wms_transfer_diff.serial_nos 为 TEXT，按 UTF-8 编码后的字节数限制单行。 */
+    private static final int MYSQL_TEXT_BYTES = 65_535;
+
+    private final SqlSessionFactory sqlSessionFactory;
     private final WmsStockDocMapper docMapper;
     private final WmsStockDocItemMapper itemMapper;
     private final WmsTransferReceiptMapper receiptMapper;
@@ -99,7 +108,9 @@ public class WmsTransferTransitService {
         List<WmsStockDoc> supplements = docMapper.selectByOrigin(doc.getId());
         Map<Long, List<String>> serials = new LinkedHashMap<>();
         if (doc.transit()) {
-            availableSerials(id, items(id).values()).forEach((itemId, set) -> {
+            List<WmsStockDocItem> items = itemMapper.selectList(Wrappers.<WmsStockDocItem>lambdaQuery()
+                    .eq(WmsStockDocItem::getDocId, id).orderByAsc(WmsStockDocItem::getId));
+            transferSerials(id, items).available().forEach((itemId, set) -> {
                 if (!set.isEmpty()) {
                     serials.put(itemId, new ArrayList<>(set));
                 }
@@ -113,14 +124,14 @@ public class WmsTransferTransitService {
      *
      * @return 验收单 ID
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long receive(Long id, TransferReceiveRequest req) {
         WmsStockDoc doc = lockReceiving(id);
         LocalDate date = bizDate(doc, req.receiveDate(), false);
         validator.checkReceiveWarehouse(doc);
-        Map<Long, WmsStockDocItem> items = items(id);
+        Map<Long, WmsStockDocItem> items = lockedItems(id);
         Map<Long, WmsMaterial> materials = refs.materials(items.values().stream().map(WmsStockDocItem::getMaterialId).toList(), false);
-        Map<Long, Set<String>> available = availableSerials(id, items.values());
+        TransferSerials serials = transferSerials(id, items.values());
         List<TransferReceiveRequest.Line> lines = req.lines() == null || req.lines().isEmpty()
                 ? items.values().stream().filter(i -> i.getRemainingQty().signum() > 0)
                         .map(i -> new TransferReceiveRequest.Line(i.getId(), i.getRemainingQty(), null, null, null, null, null)).toList()
@@ -138,11 +149,12 @@ public class WmsTransferTransitService {
                 throw new BizException("wms.error.transferLineDuplicated", lineName(item, materials));
             }
             try {
-                checkLine(item, line, materials.get(item.getMaterialId()), available.get(item.getId()), accepted, diffs);
+                checkLine(item, line, materials.get(item.getMaterialId()), serials, accepted, diffs);
             } catch (BizException e) {
                 throw new BizException("wms.error.transferLine", lineName(item, materials), e.getLocalizedMessage());
             }
         }
+        checkOverSerials(serials, diffs);
         BigDecimal totalQty = Decimals.sum(accepted, Part::qty);
         BigDecimal diffQty = Decimals.sum(diffs, WmsTransferDiff::getQty);
         if (totalQty.signum() == 0 && diffQty.signum() == 0) {
@@ -183,7 +195,7 @@ public class WmsTransferTransitService {
         Set<Long> touched = new HashSet<>(diffByItem.keySet());
         touched.addAll(acceptedByItem.keySet());
         for (Long itemId : touched) {
-            itemMapper.addTransitQty(itemId, acceptedByItem.getOrDefault(itemId, BigDecimal.ZERO), diffByItem.getOrDefault(itemId, BigDecimal.ZERO),
+            addTransitQty(itemId, acceptedByItem.getOrDefault(itemId, BigDecimal.ZERO), diffByItem.getOrDefault(itemId, BigDecimal.ZERO),
                     BigDecimal.ZERO, BigDecimal.ZERO);
         }
         toTarget(doc, accepted, date);
@@ -201,7 +213,7 @@ public class WmsTransferTransitService {
      *
      * @return 处理生成的单据（确认损耗的报废出库单、多发让步接收的调拨单草稿），没有时为空
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long resolve(Long diffId, TransferResolveRequest req) {
         WmsTransferDiff found = diffMapper.selectById(diffId);
         if (found == null) {
@@ -218,15 +230,22 @@ public class WmsTransferTransitService {
         if (over && action == TransferResolution.LOSS) {
             throw new BizException("wms.error.overShipmentCannotLoss");
         }
-        WmsStockDocItem item = itemMapper.selectById(diff.getItemId());
+        WmsStockDocItem item = lockedItems(doc.getId()).get(diff.getItemId());
         WmsMaterial material = refs.materials(List.of(item.getMaterialId()), false).get(item.getMaterialId());
         BigDecimal qty = req.qty() == null ? diff.getQty() : req.qty();
         if (qty.compareTo(diff.getQty()) > 0) {
             throw new BizException("wms.error.resolveQtyExceedsDiff", plain(qty), plain(diff.getQty()));
         }
+        if (material.isSerialManaged() && qty.stripTrailingZeros().scale() > 0) {
+            throw new BizException("wms.error.quantitySerialManagedMaterialsMustInteger");
+        }
         List<String> diffSerials = splitSerials(diff.getSerialNos());
-        List<String> serials = material.isSerialManaged() && !diffSerials.isEmpty()
-                ? pickSerials(req.serialNos(), qty, new LinkedHashSet<>(diffSerials)) : List.of();
+        List<String> serials = List.of();
+        if (material.isSerialManaged()) {
+            Set<String> pool = new LinkedHashSet<>(diffSerials);
+            List<String> given = splitSerials(req.serialNos());
+            serials = over ? pickOverSerials(given, qty, diff.getQty(), pool) : pickSerials(given, qty, pool);
+        }
         LocalDate date = bizDate(doc, req.bizDate(), action == TransferResolution.LOSS && !over);
 
         // 部分处理：剩余的另存一条待处理
@@ -240,12 +259,13 @@ public class WmsTransferTransitService {
             rest.setQty(diff.getQty().subtract(qty));
             List<String> left = new ArrayList<>(diffSerials);
             left.removeAll(serials);
-            rest.setSerialNos(joinSerials(serials.isEmpty() ? List.of() : left));
+            rest.setSerialNos(joinSerials(left));
             rest.setRemark(diff.getRemark());
             diffMapper.insert(rest);
         }
         Part part = new Part(item, qty, serials);
         Long refDocId = null;
+        BigDecimal backCost = null;
         if (over) {
             // 多发不在本单的实发中：退回为实物退回（不变动库存），让步接收生成调拨单草稿由调出方确认
             if (action == TransferResolution.ACCEPT) {
@@ -254,32 +274,39 @@ public class WmsTransferTransitService {
         } else {
             switch (action) {
                 case RETURN -> {
-                    toSource(doc, List.of(part), date);
-                    itemMapper.addTransitQty(item.getId(), BigDecimal.ZERO, qty.negate(), qty, BigDecimal.ZERO);
+                    backCost = toSource(doc, List.of(part), date).get(item.getId());
+                    addTransitQty(item.getId(), BigDecimal.ZERO, qty.negate(), qty, BigDecimal.ZERO);
                 }
                 case LOSS -> {
-                    refDocId = loss(doc, List.of(part), date, req.remark());
-                    itemMapper.addTransitQty(item.getId(), BigDecimal.ZERO, qty.negate(), BigDecimal.ZERO, qty);
+                    Map<Long, BigDecimal> amounts = toSource(doc, List.of(part), date);
+                    backCost = amounts.get(item.getId());
+                    refDocId = loss(doc, List.of(part), date, req.remark(), amounts);
+                    addTransitQty(item.getId(), BigDecimal.ZERO, qty.negate(), BigDecimal.ZERO, qty);
                 }
                 case ACCEPT -> {
                     validator.checkReceiveWarehouse(doc);
                     toTarget(doc, List.of(part), date);
-                    itemMapper.addTransitQty(item.getId(), qty, qty.negate(), BigDecimal.ZERO, BigDecimal.ZERO);
+                    addTransitQty(item.getId(), qty, qty.negate(), BigDecimal.ZERO, BigDecimal.ZERO);
                 }
                 default -> throw new IllegalArgumentException(action.name());
             }
         }
-        diffMapper.update(Wrappers.<WmsTransferDiff>lambdaUpdate()
+        int changed = diffMapper.update(Wrappers.<WmsTransferDiff>lambdaUpdate()
                 .set(WmsTransferDiff::getQty, qty)
-                .set(WmsTransferDiff::getSerialNos, serials.isEmpty() ? diff.getSerialNos() : joinSerials(serials))
+                .set(WmsTransferDiff::getSerialNos, joinSerials(serials))
                 .set(WmsTransferDiff::getResolution, action)
                 .set(WmsTransferDiff::getResolveDate, date)
                 .set(WmsTransferDiff::getResolveBy, SecurityUtils.getUserId())
                 .set(WmsTransferDiff::getResolveTime, LocalDateTime.now())
                 .set(WmsTransferDiff::getResolveRemark, trim(req.remark()))
                 .set(WmsTransferDiff::getRefDocId, refDocId)
+                .set(WmsTransferDiff::getBackCost, backCost)
                 .set(WmsTransferDiff::getUpdateTime, LocalDateTime.now())
-                .eq(WmsTransferDiff::getId, diffId));
+                .eq(WmsTransferDiff::getId, diffId)
+                .isNull(WmsTransferDiff::getResolution));
+        if (changed != 1) {
+            throw new BizException("wms.error.transferDiffResolved");
+        }
         refreshStatus(doc);
         return refDocId;
     }
@@ -290,7 +317,7 @@ public class WmsTransferTransitService {
      *
      * @return 确认损耗生成的报废出库单，退回时为空
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long closeRemaining(Long id, TransferResolveRequest req) {
         TransferResolution action = req.action();
         if (action == TransferResolution.ACCEPT) {
@@ -298,23 +325,25 @@ public class WmsTransferTransitService {
         }
         WmsStockDoc doc = lockReceiving(id);
         LocalDate date = bizDate(doc, req.bizDate(), action == TransferResolution.LOSS);
-        Map<Long, WmsStockDocItem> items = items(id);
-        Map<Long, Set<String>> available = availableSerials(id, items.values());
+        Map<Long, WmsStockDocItem> items = lockedItems(id);
+        Map<Long, Set<String>> available = transferSerials(id, items.values()).available();
         List<Part> parts = new ArrayList<>();
         for (WmsStockDocItem item : items.values()) {
             BigDecimal rest = item.getRemainingQty();
             if (rest.signum() > 0) {
-                List<String> serials = new ArrayList<>(available.getOrDefault(item.getId(), Set.of()));
-                parts.add(new Part(item, rest, serials.size() > rest.intValue() ? serials.subList(0, rest.intValue()) : serials));
+                // 关闭全部未到量，调出时记录的序列号应恰好剩余这么多。普通物料的数量可以有小数或超过 int 范围。
+                Set<String> serials = available.getOrDefault(item.getId(), Set.of());
+                if (item.getSerialNos() != null && !item.getSerialNos().isBlank() && rest.compareTo(BigDecimal.valueOf(serials.size())) != 0) {
+                    throw new BizException("wms.error.numberSerialNumbersDoesNotMatch", serials.size(), plain(rest));
+                }
+                parts.add(new Part(item, rest, List.copyOf(serials)));
             }
         }
         if (parts.isEmpty()) {
             throw new BizException("wms.error.transferNoRemaining", doc.getDocNo());
         }
-        Long refDocId = action == TransferResolution.LOSS ? loss(doc, parts, date, req.remark()) : null;
-        if (action == TransferResolution.RETURN) {
-            toSource(doc, parts, date);
-        }
+        Map<Long, BigDecimal> amounts = toSource(doc, parts, date);
+        Long refDocId = action == TransferResolution.LOSS ? loss(doc, parts, date, req.remark(), amounts) : null;
         LocalDateTime now = LocalDateTime.now();
         for (Part p : parts) {
             WmsTransferDiff d = new WmsTransferDiff();
@@ -330,9 +359,10 @@ public class WmsTransferTransitService {
             d.setResolveTime(now);
             d.setResolveRemark(trim(req.remark()));
             d.setRefDocId(refDocId);
+            d.setBackCost(amounts.get(p.item().getId()));
             diffMapper.insert(d);
             boolean lost = action == TransferResolution.LOSS;
-            itemMapper.addTransitQty(p.item().getId(), BigDecimal.ZERO, BigDecimal.ZERO,
+            addTransitQty(p.item().getId(), BigDecimal.ZERO, BigDecimal.ZERO,
                     lost ? BigDecimal.ZERO : p.qty(), lost ? p.qty() : BigDecimal.ZERO);
         }
         refreshStatus(doc);
@@ -344,7 +374,7 @@ public class WmsTransferTransitService {
     /**
      * 校验一行验收：验收 + 差异（多发除外）不超过未到量，序列号从未到的序列号中选择（不填按顺序取）
      */
-    private void checkLine(WmsStockDocItem item, TransferReceiveRequest.Line line, WmsMaterial material, Set<String> available,
+    private void checkLine(WmsStockDocItem item, TransferReceiveRequest.Line line, WmsMaterial material, TransferSerials transfer,
                            List<Part> accepted, List<WmsTransferDiff> diffs) {
         BigDecimal qty = line.qty() == null ? BigDecimal.ZERO : line.qty();
         BigDecimal diffQty = line.diffQty() == null ? BigDecimal.ZERO : line.diffQty();
@@ -365,9 +395,9 @@ public class WmsTransferTransitService {
         if (serial && (qty.stripTrailingZeros().scale() > 0 || diffQty.stripTrailingZeros().scale() > 0)) {
             throw new BizException("wms.error.quantitySerialManagedMaterialsMustInteger");
         }
-        Set<String> pool = new LinkedHashSet<>(available == null ? Set.of() : available);
+        Set<String> pool = transfer.available().get(item.getId());
         if (qty.signum() > 0) {
-            List<String> serials = serial ? pickSerials(line.serialNos(), qty, pool) : List.of();
+            List<String> serials = serial ? pickSerials(splitSerials(line.serialNos()), qty, pool) : List.of();
             serials.forEach(pool::remove);
             accepted.add(new Part(item, qty, serials));
         }
@@ -376,17 +406,10 @@ public class WmsTransferTransitService {
             if (!serial) {
                 serials = List.of();
             } else if (over) {
-                // 多发的序列号不在调拨单上，可不填；填写的不能是本单的序列号
-                serials = splitSerials(line.diffSerialNos());
-                Set<String> own = new HashSet<>(splitSerials(item.getSerialNos()));
-                serials.stream().filter(own::contains).findFirst().ifPresent(sn -> {
-                    throw new BizException("wms.error.overSerialInDoc", sn);
-                });
-                if (serials.size() > diffQty.intValue() || new HashSet<>(serials).size() != serials.size()) {
-                    throw new BizException("wms.error.numberSerialNumbersDoesNotMatch", serials.size(), diffQty.intValue());
-                }
+                // 多发允许只登记部分序列号。实发、历次多发及本次其他行都不能重复使用同一物料的序列号。
+                serials = StockDocRules.checkSerials(line.diffSerialNos(), diffQty, material, false, new HashSet<>());
             } else {
-                serials = pickSerials(line.diffSerialNos(), diffQty, pool);
+                serials = pickSerials(splitSerials(line.diffSerialNos()), diffQty, pool);
             }
             WmsTransferDiff d = new WmsTransferDiff();
             d.setDocId(item.getDocId());
@@ -394,18 +417,52 @@ public class WmsTransferTransitService {
             d.setMaterialId(item.getMaterialId());
             d.setDiffType(type);
             d.setQty(diffQty);
-            d.setSerialNos(joinSerials(serials));
+            String serialText = joinSerials(serials);
+            if (over && serialText != null && "mysql".equals(sqlSessionFactory.getConfiguration().getDatabaseId())
+                    && serialText.getBytes(StandardCharsets.UTF_8).length > MYSQL_TEXT_BYTES) {
+                throw new BizException("wms.error.overSerialLineTooLong");
+            }
+            d.setSerialNos(serialText);
             d.setRemark(trim(line.diffRemark()));
             diffs.add(d);
         }
     }
 
+    /** 每条查重语句最多比较两组序列号，避免大量 UNION ALL 超出解析器栈深。 */
+    private static final int SERIAL_CHECK_BATCH = 512;
+
+    /** 同一物料合并校验，既比较本次各行，也按库存唯一键的排序规则比较已登记的多发号和实发号。 */
+    private void checkOverSerials(TransferSerials serials, List<WmsTransferDiff> diffs) {
+        Map<Long, List<String>> proposed = new LinkedHashMap<>();
+        for (WmsTransferDiff diff : diffs) {
+            if (diff.getDiffType().isOver() && diff.getSerialNos() != null) {
+                proposed.computeIfAbsent(diff.getMaterialId(), k -> new ArrayList<>()).addAll(splitSerials(diff.getSerialNos()));
+            }
+        }
+        proposed.forEach((materialId, incoming) -> {
+            List<String> registered = new ArrayList<>(serials.registered().get(materialId));
+            for (int i = 0; i < incoming.size(); i += SERIAL_CHECK_BATCH) {
+                List<String> part = incoming.subList(i, Math.min(i + SERIAL_CHECK_BATCH, incoming.size()));
+                // 即使没有历史号，也要检查当前分组内部的重复。
+                int start = 0;
+                do {
+                    int end = Math.min(start + SERIAL_CHECK_BATCH, registered.size());
+                    String duplicate = diffMapper.duplicateOverSerial(registered.subList(start, end), part);
+                    if (duplicate != null) {
+                        throw new BizException("wms.error.overSerialInDoc", duplicate);
+                    }
+                    start = end;
+                } while (start < registered.size());
+                registered.addAll(part);
+            }
+        });
+    }
+
     /**
      * 从可选的序列号中选出 qty 个：填写了的须个数一致、都在可选范围内且不重复；没填的按顺序取
      */
-    private static List<String> pickSerials(String text, BigDecimal qty, Set<String> pool) {
-        int count = qty.intValue();
-        List<String> given = splitSerials(text);
+    private static List<String> pickSerials(List<String> given, BigDecimal qty, Set<String> pool) {
+        long count = qty.longValueExact();
         if (given.isEmpty()) {
             if (pool.size() < count) {
                 throw new BizException("wms.error.numberSerialNumbersDoesNotMatch", pool.size(), count);
@@ -424,27 +481,44 @@ public class WmsTransferTransitService {
         return given;
     }
 
-    /**
-     * 各明细还在途、可验收或登记差异的序列号：调出的序列号去掉已验收的和登记差异的（多发的除外），保持调出时的顺序
-     */
-    private Map<Long, Set<String>> availableSerials(Long docId, java.util.Collection<WmsStockDocItem> items) {
+    /** 只有多发可含未登记序列号的实物。按顺序优先处理已知号，指定时须保证剩余数量容得下未选的已知号。 */
+    private static List<String> pickOverSerials(List<String> given, BigDecimal qty, BigDecimal total, Set<String> pool) {
+        BigDecimal known = BigDecimal.valueOf(pool.size());
+        BigDecimal count = given.isEmpty() ? qty.min(known) : BigDecimal.valueOf(given.size());
+        if (count.compareTo(qty) > 0 || known.subtract(count).compareTo(total.subtract(qty)) > 0) {
+            throw new BizException("wms.error.numberSerialNumbersDoesNotMatch", plain(count), plain(qty));
+        }
+        return pickSerials(given, count, pool);
+    }
+
+    /** 实发序列号按行跟踪剩余可验收数量；多发查重按物料覆盖整张单据，包含已经处理的差异。 */
+    private record TransferSerials(Map<Long, Set<String>> available, Map<Long, Set<String>> registered) {}
+
+    private TransferSerials transferSerials(Long docId, java.util.Collection<WmsStockDocItem> items) {
         Map<Long, Set<String>> used = new HashMap<>();
+        Map<Long, Set<String>> registered = new HashMap<>();
         receiptItemMapper.selectList(Wrappers.<WmsTransferReceiptItem>lambdaQuery()
                         .select(WmsTransferReceiptItem::getItemId, WmsTransferReceiptItem::getSerialNos)
                         .eq(WmsTransferReceiptItem::getDocId, docId))
                 .forEach(r -> used.computeIfAbsent(r.getItemId(), k -> new HashSet<>()).addAll(splitSerials(r.getSerialNos())));
         diffMapper.selectList(Wrappers.<WmsTransferDiff>lambdaQuery()
-                        .select(WmsTransferDiff::getItemId, WmsTransferDiff::getDiffType, WmsTransferDiff::getSerialNos)
+                        .select(WmsTransferDiff::getItemId, WmsTransferDiff::getMaterialId, WmsTransferDiff::getDiffType, WmsTransferDiff::getSerialNos)
                         .eq(WmsTransferDiff::getDocId, docId))
-                .stream().filter(d -> !d.getDiffType().isOver())
-                .forEach(d -> used.computeIfAbsent(d.getItemId(), k -> new HashSet<>()).addAll(splitSerials(d.getSerialNos())));
+                .forEach(d -> {
+                    if (d.getDiffType().isOver()) {
+                        registered.computeIfAbsent(d.getMaterialId(), k -> new HashSet<>()).addAll(splitSerials(d.getSerialNos()));
+                    } else {
+                        used.computeIfAbsent(d.getItemId(), k -> new HashSet<>()).addAll(splitSerials(d.getSerialNos()));
+                    }
+                });
         Map<Long, Set<String>> map = new HashMap<>();
         for (WmsStockDocItem item : items) {
             Set<String> set = new LinkedHashSet<>(splitSerials(item.getSerialNos()));
+            registered.computeIfAbsent(item.getMaterialId(), k -> new HashSet<>()).addAll(set);
             set.removeAll(used.getOrDefault(item.getId(), Set.of()));
             map.put(item.getId(), set);
         }
-        return map;
+        return new TransferSerials(map, registered);
     }
 
     /**
@@ -471,21 +545,95 @@ public class WmsTransferTransitService {
     }
 
     /** 退回调出仓库：调出库位、调出的批次，按调出成本计价 */
-    private void toSource(WmsStockDoc doc, List<Part> parts, LocalDate date) {
-        move(doc, parts, date, doc.getWarehouseId(), false);
+    private Map<Long, BigDecimal> toSource(WmsStockDoc doc, List<Part> parts, LocalDate date) {
+        return move(doc, parts, date, doc.getWarehouseId(), false);
     }
 
-    private void move(WmsStockDoc doc, List<Part> parts, LocalDate date, Long warehouseId, boolean target) {
+    private Map<Long, BigDecimal> move(WmsStockDoc doc, List<Part> parts, LocalDate date, Long warehouseId, boolean target) {
         if (parts.isEmpty()) {
-            return;
+            return Map.of();
         }
-        Map<Long, BigDecimal> costs = costService.transferOutCosts(doc.getId(),
+        Map<Long, BigDecimal> costs = costService.transferOutUnits(doc.getId(),
                 parts.stream().map(p -> p.item().getMaterialId()).collect(Collectors.toSet()));
+        Map<Long, BigDecimal> amounts = partAmounts(doc.getId(), parts);
         stockService.apply(TRANSFER, doc.getId(), doc.getDocNo(), parts.stream()
                 .map(p -> StockChange.of(warehouseId, target ? p.item().getToLocationId() : p.item().getLocationId(),
                                 p.item().getMaterialId(), p.item().getBatchNo(), p.qty(), p.serials())
-                        .withCost(costs.get(p.item().getMaterialId()), p.item().getTransferPrice(), null, null))
+                        .withCost(costs.get(p.item().getMaterialId()), p.item().getTransferPrice(), null, null)
+                        .withCostAmount(amounts.get(p.item().getId())))
                 .toList(), date);
+        return amounts;
+    }
+
+    /**
+     * 各明细本次处理的数量应转出的在途成本：调出金额按累计已处理（验收、退回、损耗）数量分摊，取本次前后之差，
+     * 全部处理完时合计正好等于调出金额。须在回写明细进度之前调用，明细为本次处理前的数量
+     *
+     * @return 明细 ID → 金额，没有计价的不在结果中
+     */
+    private Map<Long, BigDecimal> partAmounts(Long docId, List<Part> parts) {
+        List<StockFlowView> flows = costService.docFlows(TRANSFER, docId);
+        List<StockFlowView> out = new ArrayList<>(flows.stream().filter(f -> f.getQty().signum() < 0).toList());
+        Map<Long, BigDecimal> dispatched = new HashMap<>();
+        for (WmsStockDocItem item : itemMapper.selectList(Wrappers.<WmsStockDocItem>lambdaQuery()
+                .eq(WmsStockDocItem::getDocId, docId).orderByAsc(WmsStockDocItem::getId))) {
+            out.stream().filter(f -> f.getMaterialId().equals(item.getMaterialId()) && f.getLocationId().equals(item.getLocationId())
+                    && f.getBatchNo().equals(item.getBatchNo()) && f.getQty().negate().compareTo(item.getQty()) == 0).findFirst().ifPresent(f -> {
+                out.remove(f);
+                if (f.getCostAmount() != null) {
+                    dispatched.put(item.getId(), f.getCostAmount().negate());
+                }
+            });
+        }
+        Map<Long, BigDecimal> result = new HashMap<>();
+        for (Part p : parts) {
+            WmsStockDocItem item = p.item();
+            BigDecimal total = dispatched.get(item.getId());
+            if (total != null) {
+                BigDecimal before = item.getReceivedQty().add(item.getReturnedQty()).add(item.getLostQty());
+                result.put(item.getId(), upTo(total, before.add(p.qty()), item.getQty()).subtract(upTo(total, before, item.getQty())));
+            }
+        }
+        settleLegacyRounding(flows, parts, result);
+        return result;
+    }
+
+    /**
+     * 旧版每次验收、退回都按单价独立舍入，实际冲回的金额可能与按累计数量重算的不同。
+     * 老流水没有明细 ID，按原单的物料和批次核对在途余额，最后一笔结清，不能把尾差转给其他批次或冲回负数。
+     */
+    private static void settleLegacyRounding(List<StockFlowView> flows, List<Part> parts, Map<Long, BigDecimal> amounts) {
+        record Batch(Long materialId, String batchNo) {}
+        Set<Batch> legacy = flows.stream()
+                .filter(f -> f.getQty().signum() > 0 && f.getCostAmount() != null && f.getCostRounding() == null)
+                .map(f -> new Batch(f.getMaterialId(), f.getBatchNo())).collect(Collectors.toSet());
+        if (legacy.isEmpty()) {
+            return;
+        }
+        Map<Batch, BigDecimal> qty = new HashMap<>();
+        Map<Batch, BigDecimal> cost = new HashMap<>();
+        for (StockFlowView flow : flows) {
+            Batch batch = new Batch(flow.getMaterialId(), flow.getBatchNo());
+            if (legacy.contains(batch) && flow.getCostAmount() != null) {
+                qty.merge(batch, flow.getQty().negate(), BigDecimal::add);
+                cost.merge(batch, flow.getCostAmount().negate(), BigDecimal::add);
+            }
+        }
+        for (Part part : parts) {
+            WmsStockDocItem item = part.item();
+            Batch batch = new Batch(item.getMaterialId(), item.getBatchNo());
+            if (legacy.contains(batch) && amounts.containsKey(item.getId())) {
+                BigDecimal remaining = qty.merge(batch, part.qty().negate(), BigDecimal::add);
+                BigDecimal balance = cost.get(batch).max(BigDecimal.ZERO);
+                BigDecimal amount = remaining.signum() == 0 ? balance : amounts.get(item.getId()).min(balance);
+                amounts.put(item.getId(), amount);
+                cost.put(batch, balance.subtract(amount));
+            }
+        }
+    }
+
+    private static BigDecimal upTo(BigDecimal total, BigDecimal qty, BigDecimal all) {
+        return total.multiply(qty).divide(all, 2, RoundingMode.HALF_UP);
     }
 
     /**
@@ -493,16 +641,17 @@ public class WmsTransferTransitService {
      *
      * @return 报废出库单 ID
      */
-    private Long loss(WmsStockDoc doc, List<Part> parts, LocalDate date, String remark) {
-        toSource(doc, parts, date);
+    private Long loss(WmsStockDoc doc, List<Part> parts, LocalDate date, String remark, Map<Long, BigDecimal> amounts) {
         Map<Long, BigDecimal> costs = costService.transferOutCosts(doc.getId(),
                 parts.stream().map(p -> p.item().getMaterialId()).collect(Collectors.toSet()));
+        // 报废出库与退回调出仓的金额一致
         List<StockDocItemRequest> lines = parts.stream().map(p -> new StockDocItemRequest(p.item().getMaterialId(),
                 p.item().getLocationId(), null, p.item().getBatchNo(), null, null, p.qty(), joinSerials(p.serials()), null, null,
                 costs.get(p.item().getMaterialId()), null)).toList();
         String text = "调拨损耗 " + doc.getDocNo() + (remark == null || remark.isBlank() ? "" : " " + remark.trim()); // i18n-ignore 存入单据备注
         WmsStockDoc out = docService.createConfirmed(StockBizType.OUT, new StockDocRequest(StockOutType.SCRAP, doc.getWarehouseId(), null,
-                date, text.length() > 255 ? text.substring(0, 255) : text, lines), doc.getDocNo());
+                date, text.length() > 255 ? text.substring(0, 255) : text, lines), doc.getDocNo(), null,
+                parts.stream().map(p -> amounts.get(p.item().getId())).toList());
         return out.getId();
     }
 
@@ -555,10 +704,16 @@ public class WmsTransferTransitService {
         return doc;
     }
 
-    private Map<Long, WmsStockDocItem> items(Long docId) {
-        return itemMapper.selectList(Wrappers.<WmsStockDocItem>lambdaQuery()
-                        .eq(WmsStockDocItem::getDocId, docId).orderByAsc(WmsStockDocItem::getId)).stream()
+    private Map<Long, WmsStockDocItem> lockedItems(Long docId) {
+        return itemMapper.selectTransitForUpdate(docId).stream()
                 .collect(Collectors.toMap(WmsStockDocItem::getId, Function.identity(), (a, b) -> a, LinkedHashMap::new));
+    }
+
+    /** 验收、登记差异、处理差异、结清未到量共用同一数量约束，冲突时回滚验收记录和库存变动 */
+    private void addTransitQty(Long id, BigDecimal received, BigDecimal diff, BigDecimal returned, BigDecimal lost) {
+        if (itemMapper.addTransitQty(id, received, diff, returned, lost) != 1) {
+            throw new BizException("wms.error.transitQuantityChanged");
+        }
     }
 
     private static String lineName(WmsStockDocItem item, Map<Long, WmsMaterial> materials) {

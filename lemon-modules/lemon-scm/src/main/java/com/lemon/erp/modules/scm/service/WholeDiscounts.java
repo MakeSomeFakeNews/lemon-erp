@@ -52,7 +52,7 @@ public final class WholeDiscounts {
         BigDecimal allocated = BigDecimal.ZERO;
         for (int i = 0; i < amounts.size(); i++) {
             BigDecimal lineOff = i == largest ? BigDecimal.ZERO
-                    : off.multiply(amounts.get(i)).divide(total, 2, RoundingMode.HALF_UP).min(amounts.get(i));
+                    : off.multiply(amounts.get(i)).divide(total, 2, RoundingMode.HALF_UP).min(amounts.get(i)).min(off.subtract(allocated));
             allocated = allocated.add(lineOff);
             result.add(amounts.get(i).subtract(lineOff));
         }
@@ -62,12 +62,18 @@ public final class WholeDiscounts {
             BigDecimal lack = rest.negate();
             rest = BigDecimal.ZERO;
             for (int i = 0; i < result.size() && lack.signum() > 0; i++) {
+                if (i == largest) {
+                    continue;
+                }
                 BigDecimal take = result.get(i).min(lack);
                 result.set(i, result.get(i).subtract(take));
                 lack = lack.subtract(take);
             }
         }
         result.set(largest, rest);
+        if (Decimals.sum(result).compareTo(total.subtract(off)) != 0) {
+            throw new BizException("scm.error.discountAllocationMismatch");
+        }
         return result;
     }
 

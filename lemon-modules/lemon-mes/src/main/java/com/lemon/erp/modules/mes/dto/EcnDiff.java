@@ -21,6 +21,6 @@ public record EcnDiff(List<ItemDiff> items, List<OpDiff> ops) {
 
     public record OpDiff(Action action, Integer seq, String oldName, String newName, String oldWorkCenter, String newWorkCenter,
                          BigDecimal oldStdHours, BigDecimal newStdHours, BigDecimal oldPieceRate, BigDecimal newPieceRate,
-                         Integer oldFirstArticle, Integer newFirstArticle) {
+                         Integer oldFirstArticle, Integer newFirstArticle, String oldOutsource, String newOutsource) {
     }
 }

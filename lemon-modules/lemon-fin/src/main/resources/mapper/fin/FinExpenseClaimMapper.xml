@@ -68,4 +68,8 @@
         </choose>
     </select>
 
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.fin.entity.FinExpenseClaim" flushCache="true">
+        SELECT * FROM fin_expense_claim WHERE id = #{id} FOR UPDATE
+    </select>
+
 </mapper>

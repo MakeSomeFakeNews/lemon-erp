@@ -35,8 +35,14 @@ public class ScmTradeDraftItem extends BaseEntity {
 
     private BigDecimal qty;
 
-    /** 直接开单：含税单价 */
+    /** 直接开单为录入含税单价，引用订单为保存草稿时的本位币成交单价 */
     private BigDecimal price;
+
+    /** 引用订单时核对的本位币净额，含整单优惠的分摊与尾差。历史草稿为空 */
+    private BigDecimal quotedAmount;
+
+    /** 引用订单时本行的实际分摊优惠（本位币）。与报价净额相加即优惠前金额 */
+    private BigDecimal quotedDiscountShare;
 
     /** 直接开单：税率（%） */
     private BigDecimal taxRate;

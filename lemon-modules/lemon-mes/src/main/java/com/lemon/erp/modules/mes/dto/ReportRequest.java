@@ -14,6 +14,7 @@ import java.time.LocalDate;
  * @param operatorId  操作员（登录用户），不填为报工人本人；工序设置了计件单价时计入其计件工资
  * @param equipmentId 生产设备（设备 OEE 的产量和性能），可不填
  * @param moldId      使用的模具（须已领用到该工单），按 ⌈(合格 + 报废) / 模穴数⌉ 累计模次
+ * @param shiftId     班次，不填时取派工的班次或当前班次
  */
 public record ReportRequest(
         @NotNull(message = "{mes.valid.selectOperation}") Long opId,
@@ -25,5 +26,6 @@ public record ReportRequest(
         @Size(max = 255, message = "{mes.valid.remarkCannotExceedCharacters}") String remark,
         Long operatorId,
         Long equipmentId,
-        Long moldId) {
+        Long moldId,
+        Long shiftId) {
 }

@@ -18,6 +18,8 @@ import java.util.List;
  *
  * @param supplyType  为空表示自动：有默认 BOM 为自制，否则为采购
  * @param fqcRequired 1 完工需成品检验
+ * @param oqcRequired 1 出货需检验
+ * @param backflush   1 倒冲：完工入库时从 backflushWarehouseId（必填）自动扣料
  */
 public record MaterialPlanRequest(
         SupplyType supplyType,
@@ -30,5 +32,8 @@ public record MaterialPlanRequest(
         @DecimalMax(value = "100", message = "{mes.valid.overIssueAllowanceCannotExceed}") BigDecimal overIssueRate,
         @Size(max = 64, message = "{mes.valid.plannerCannotExceedCharacters}") String planner,
         Integer fqcRequired,
+        Integer oqcRequired,
+        Integer backflush,
+        Long backflushWarehouseId,
         @Size(max = 20, message = "{mes.valid.mostSubstitutes}") List<@Valid @NotNull SubstituteRequest> substitutes) {
 }

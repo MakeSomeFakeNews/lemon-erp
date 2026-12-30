@@ -44,6 +44,9 @@
       <div class="section-title">
         {{ $t('wms.transit.diffs', { n: data.diffs.length }) }}
         <a-tag v-if="pendingCount" color="red" :bordered="false">{{ $t('wms.transit.pendingN', { n: pendingCount }) }}</a-tag>
+        <a-button v-if="canContinueOver" v-perm="'wms:transfer:receive'" size="small" @click="emit('continueOver')">
+          <template #icon><PlusOutlined /></template>{{ $t('wms.transit.continueOver') }}
+        </a-button>
       </div>
       <a-table
         row-key="id"
@@ -92,7 +95,6 @@
         </a-space>
       </template>
     </a-spin>
-    <TransferResolveModal ref="resolveRef" @done="onResolved" />
   </div>
 </template>
 
@@ -100,31 +102,31 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { ToolOutlined } from '@ant-design/icons-vue'
+import { PlusOutlined, ToolOutlined } from '@ant-design/icons-vue'
 import DictTag from '@/components/DictTag.vue'
 import TableActions from '@/components/common/TableActions.vue'
 import { actionColumn } from '@/components/common/tableActions'
 import SerialTags from './SerialTags.vue'
-import TransferResolveModal from './TransferResolveModal.vue'
 import { getTransferTransit } from '@/api/wms/doc'
 import { materialColumns, printDocs } from '@/utils/print'
 import { printName } from '@/utils/printTemplates'
-import { formatQty, locationText } from './wms'
+import { formatQty, locationText, pendingOverItems } from './wms'
 
 import { WmsDocStatus } from '@/constants/enums'
 /**
- * 在途调拨的验收记录与差异处理。doc 为调拨单详情；处理差异后触发 changed（详情重新加载），点击补发单触发 open（调拨单 ID）
+ * 在途调拨的验收记录与差异处理。doc 为调拨单详情；处理差异触发 resolve，点击补发单触发 open（调拨单 ID）
  */
 const props = defineProps({ doc: { type: Object, required: true } })
-const emit = defineEmits(['changed', 'open'])
+const emit = defineEmits(['resolve', 'open', 'continueOver'])
 const { t } = useI18n()
 const router = useRouter()
 const receiving = computed(() => [WmsDocStatus.TRANSIT, WmsDocStatus.PARTIAL, WmsDocStatus.EXCEPTION].includes(props.doc.status))
 
 const loading = ref(false)
-const data = ref({ receipts: [], diffs: [], supplements: [], availableSerials: {} })
+const emptyTransit = () => ({ receipts: [], diffs: [], supplements: [], availableSerials: {} })
+const data = ref(emptyTransit())
 const pendingCount = computed(() => data.value.diffs.filter((d) => !d.resolution).length)
-const resolveRef = ref()
+const canContinueOver = computed(() => receiving.value && pendingOverItems(props.doc, data.value.diffs).length > 0)
 
 const receiptColumns = computed(() => [
   { title: t('wms.transit.receiptNo'), dataIndex: 'receiptNo', width: 160 },
@@ -161,28 +163,34 @@ const diffActions = (record) => [
     icon: ToolOutlined,
     show: !record.resolution && receiving.value,
     perm: 'wms:transfer:resolve',
-    onClick: () => resolveRef.value.openDiff(record)
+    onClick: () => emit('resolve', record)
   }
 ]
 
+let loadSequence = 0
 async function load() {
+  const sequence = ++loadSequence
   loading.value = true
   try {
-    data.value = await getTransferTransit(props.doc.id)
+    const result = await getTransferTransit(props.doc.id)
+    if (sequence === loadSequence) data.value = result
   } finally {
-    loading.value = false
+    if (sequence === loadSequence) loading.value = false
   }
 }
 
 watch(
-  () => props.doc && `${props.doc.id}-${props.doc.status}-${props.doc.updateTime}`,
-  (v) => v && load(),
+  [() => props.doc.id, () => props.doc.status, () => props.doc.updateTime],
+  ([id], [previousId], onCleanup) => {
+    if (id !== previousId) data.value = emptyTransit()
+    onCleanup(() => {
+      loadSequence++
+      loading.value = false
+    })
+    return load()
+  },
   { immediate: true }
 )
-
-function onResolved() {
-  emit('changed')
-}
 
 /** 处理生成的单据：报废出库单、多发补调的调拨单 */
 function openRef(record) {

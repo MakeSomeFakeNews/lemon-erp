@@ -43,7 +43,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 费用报销：草稿 → 提交（预算控制；发布了「费用报销审批」时审批）→ 待付款 → 付款（借 费用科目（部门、项目）/ 贷 其他应收款（冲借款）、结算账户）
+ * 费用报销：草稿 → 提交（预算控制；发布了「费用报销审批」时审批）→ 待付款 → 付款（借 费用科目（部门、项目）/ 贷 其他应收款（冲借款）、结算账户）。
+ * 付错的可以撤销付款恢复为待付款，待付款的可以退回草稿
  */
 @Service
 @RequiredArgsConstructor
@@ -187,6 +188,32 @@ public class FinClaimService {
         claimMapper.update(Wrappers.<FinExpenseClaim>lambdaUpdate().set(FinExpenseClaim::getLoanOffset, offset)
                 .set(FinExpenseClaim::getPayAccountId, cash.signum() > 0 ? accountId : null).set(FinExpenseClaim::getPayDate, d)
                 .set(FinExpenseClaim::getVoucherId, voucherId).eq(FinExpenseClaim::getId, id));
+    }
+
+    /**
+     * 撤销付款：删除付款凭证（须未审核；已记账的须已在同一期间红字冲销并记账），退回冲抵的借款，恢复为待付款，
+     * 可以重新付款，或退回草稿修改
+     */
+    @Transactional
+    public void revokePay(Long id) {
+        claimMapper.selectForUpdate(id);
+        FinExpenseClaim c = requireStatus(id, ExpenseClaimStatus.PAID);
+        periodGuard.checkOpen(c.getPayDate(), "fin.label.expenseClaimPayment");
+        loanService.revokeClaimOffset(id);
+        if (c.getVoucherId() != null) {
+            voucherService.deleteOwned(c.getVoucherId());
+        }
+        transit(id, ExpenseClaimStatus.PAID, ExpenseClaimStatus.APPROVED);
+        claimMapper.update(Wrappers.<FinExpenseClaim>lambdaUpdate().set(FinExpenseClaim::getLoanOffset, BigDecimal.ZERO)
+                .set(FinExpenseClaim::getPayAccountId, null).set(FinExpenseClaim::getPayDate, null).set(FinExpenseClaim::getVoucherId, null)
+                .eq(FinExpenseClaim::getId, id));
+    }
+
+    /** 待付款的退回草稿，修改后重新提交（启用审批的重新审批），或删除 */
+    @Transactional
+    public void reopen(Long id) {
+        requireStatus(id, ExpenseClaimStatus.APPROVED);
+        transit(id, ExpenseClaimStatus.APPROVED, ExpenseClaimStatus.DRAFT);
     }
 
     private List<String> checkBudget(FinExpenseClaim c) {

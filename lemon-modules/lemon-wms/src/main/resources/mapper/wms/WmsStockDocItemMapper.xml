@@ -28,11 +28,19 @@
         </foreach>
     </insert>
 
+    <select id="selectTransitForUpdate" resultType="com.lemon.erp.modules.wms.entity.WmsStockDocItem" flushCache="true">
+        SELECT * FROM wms_stock_doc_item WHERE doc_id = #{docId} ORDER BY id FOR UPDATE
+    </select>
+
     <update id="addTransitQty">
         UPDATE wms_stock_doc_item
         SET received_qty = received_qty + #{received}, diff_qty = diff_qty + #{diff},
             returned_qty = returned_qty + #{returned}, lost_qty = lost_qty + #{lost}, update_time = NOW()
         WHERE id = #{id}
+          AND received_qty + #{received} &gt;= 0 AND diff_qty + #{diff} &gt;= 0
+          AND returned_qty + #{returned} &gt;= 0 AND lost_qty + #{lost} &gt;= 0
+          AND received_qty + diff_qty + returned_qty + lost_qty
+              + #{received} + #{diff} + #{returned} + #{lost} &lt;= qty
     </update>
 
     <update id="updateCostPrice">

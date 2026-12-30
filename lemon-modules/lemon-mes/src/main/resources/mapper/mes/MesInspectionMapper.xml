@@ -43,7 +43,7 @@
     <select id="selectSummaryByType" resultType="com.lemon.erp.modules.mes.dto.QualitySummary">
         SELECT i.type AS group_key, i.type AS group_name, <include refid="summaryColumns"/>
         FROM mes_inspection i
-        WHERE 1 = 1 <include refid="dateFilter"/>
+        WHERE i.status &lt;&gt; 'PENDING' <include refid="dateFilter"/>
         GROUP BY i.type
         ORDER BY i.type
     </select>
@@ -52,7 +52,7 @@
         SELECT s.id AS supplier_id, s.code AS group_key, s.name AS group_name, <include refid="summaryColumns"/>
         FROM mes_inspection i
         JOIN scm_supplier s ON s.id = i.supplier_id
-        WHERE i.type = 'IQC' <include refid="dateFilter"/>
+        WHERE i.type = 'IQC' AND i.status &lt;&gt; 'PENDING' <include refid="dateFilter"/>
         GROUP BY s.id, s.name
         ORDER BY total_count DESC
     </select>
@@ -68,10 +68,35 @@
         GROUP BY supplier_id
     </select>
 
-    <select id="sumFqcPassed" resultType="java.math.BigDecimal">
-        SELECT COALESCE(SUM(inspect_qty), 0)
-        FROM mes_inspection
-        WHERE type = 'FQC' AND status = 'CONFIRMED' AND result &lt;&gt; 'FAIL' AND wo_id = #{woId}
+    <select id="selectOpenIqc" resultType="com.lemon.erp.modules.mes.entity.MesInspection" flushCache="true">
+        SELECT * FROM mes_inspection
+        WHERE type = 'IQC' AND source_no = #{sourceNo} AND material_id = #{materialId}
+          AND COALESCE(batch_no, '') = #{batchNo} AND status IN ('PENDING', 'DRAFT')
+        ORDER BY id FOR UPDATE
+    </select>
+
+    <select id="selectOpenOqc" resultType="com.lemon.erp.modules.mes.entity.MesInspection" flushCache="true">
+        SELECT * FROM mes_inspection
+        WHERE type = 'OQC' AND source_no = #{deliveryNo} AND status IN ('PENDING', 'DRAFT')
+        ORDER BY id FOR UPDATE
+    </select>
+
+    <select id="selectOqcForms" resultType="com.lemon.erp.modules.mes.entity.MesInspection" flushCache="true">
+        SELECT id, source_no, batch_no, status, inspect_serials, pick_snapshot FROM mes_inspection
+        WHERE type = 'OQC' AND material_id = #{materialId}
+          AND ((status = 'DRAFT' AND pick_snapshot IS NOT NULL
+                <choose>
+                    <when test="quantity">AND inspect_serials IS NULL</when>
+                    <otherwise>AND inspect_serials IS NOT NULL</otherwise>
+                </choose>
+                <if test="!withdraw">AND result &lt;&gt; 'FAIL'</if>)
+               <if test="withdraw">OR status = 'PENDING'</if>)
+          AND source_no IN <foreach collection="deliveries" item="no" open="(" separator="," close=")">#{no}</foreach>
+        ORDER BY source_no, id FOR UPDATE
+    </select>
+
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.mes.entity.MesInspection" flushCache="true">
+        SELECT * FROM mes_inspection WHERE id = #{id} FOR UPDATE
     </select>
 
 </mapper>

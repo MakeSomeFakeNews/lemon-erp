@@ -573,5 +573,24 @@ export default {
       onTime: '按时解决率',
       satisfaction: '平均满意度'
     }
+  },
+  ticketQuality: {
+    title: '质量处理',
+    toNcr: '转不合格品',
+    toCapa: '发起 8D',
+    empty: '产品质量问题可以转不合格品处理或发起 8D，处理进度显示在这里',
+    batchNo: '批次号',
+    woNo: '生产工单号',
+    woNoExtra: '需要返工时填写',
+    defectType: '不良类型',
+    capaTitle: '问题标题',
+    owner: '负责人',
+    dueDate: '要求完成日期',
+    no: '单号',
+    content: '内容',
+    progress: '进度',
+    capaProgress: '{n}/8 步 · {owner} · {due} 前',
+    ncrRequired: '请填写产品、数量和问题描述',
+    capaRequired: '请填写问题标题、负责人和完成日期'
   }
 }

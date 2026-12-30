@@ -60,6 +60,15 @@ public class QmsNcrController {
         return R.ok(ncrService.review(id, req));
     }
 
+    /** 录入挑选结果：合格的放行，不合格的重新评审 */
+    @PostMapping("/{id}/sort-result")
+    @PreAuthorize("@ss.hasPerm('qms:ncr:edit')")
+    @OperLog(title = "不合格品处理-挑选结果", type = OperType.UPDATE) // i18n-ignore
+    public R<Void> sortResult(@PathVariable Long id, @Valid @RequestBody QmsRequests.NcrSortResult req) {
+        ncrService.sortResult(id, req.goodQty(), req.goodSerialNos());
+        return R.ok();
+    }
+
     @PostMapping("/{id}/cancel")
     @PreAuthorize("@ss.hasPerm('qms:ncr:edit')")
     @OperLog(title = "不合格品处理-取消", type = OperType.UPDATE) // i18n-ignore

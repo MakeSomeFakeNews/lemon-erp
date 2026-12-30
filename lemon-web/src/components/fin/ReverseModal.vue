@@ -10,12 +10,13 @@
       <a-form-item :label="$t('fin.reverseModal.date')" :extra="$t('fin.reverseModal.dateExtra')">
         <a-date-picker v-model:value="date" value-format="YYYY-MM-DD" :allow-clear="false" class="full" />
       </a-form-item>
+      <a-alert v-if="crossPeriod" type="warning" show-icon :message="$t('fin.reverseModal.crossPeriod')" />
     </a-form>
   </a-modal>
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { useI18n } from 'vue-i18n'
 import { reverseVoucher } from '@/api/fin'
@@ -31,6 +32,8 @@ const emit = defineEmits(['update:open', 'success'])
 const { t } = useI18n()
 const date = ref(today())
 const saving = ref(false)
+/** 冲销日期与原凭证不在同一期间：来源单据不能重新生成凭证 */
+const crossPeriod = computed(() => !!props.voucher && String(date.value).slice(0, 7).replace('-', '') !== String(props.voucher.period))
 watch(
   () => props.open,
   (v) => v && (date.value = today())

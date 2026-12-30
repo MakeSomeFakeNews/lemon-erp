@@ -27,6 +27,35 @@ public interface CacheService {
 
     void delete(String key);
 
+    /** 同一缓存对象上的本地租约。共享存储必须覆盖这三个操作，在存储端原子判断并写入 */
+    default boolean acquireLease(String key, String owner, Duration ttl) {
+        synchronized (this) {
+            if (keys(key).contains(key)) {
+                return false;
+            }
+            set(key, owner, ttl);
+            return true;
+        }
+    }
+
+    default boolean renewLease(String key, String owner, Duration ttl) {
+        synchronized (this) {
+            if (!owner.equals(get(key, String.class))) {
+                return false;
+            }
+            set(key, owner, ttl);
+            return true;
+        }
+    }
+
+    default void releaseLease(String key, String owner) {
+        synchronized (this) {
+            if (owner.equals(get(key, String.class))) {
+                delete(key);
+            }
+        }
+    }
+
     /** 列出指定前缀的所有 key */
     Set<String> keys(String prefix);
 

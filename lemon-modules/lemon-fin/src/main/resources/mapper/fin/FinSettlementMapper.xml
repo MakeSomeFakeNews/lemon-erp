@@ -14,6 +14,11 @@
         LEFT JOIN fin_advance ad ON ad.id = t.advance_id
     </sql>
 
+    <!-- 确认、删除、生成凭证共用的主单锁 -->
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.fin.entity.FinSettlement" flushCache="true">
+        SELECT * FROM fin_settlement WHERE id = #{id} FOR UPDATE
+    </select>
+
     <select id="selectPageList" resultType="com.lemon.erp.modules.fin.entity.FinSettlement">
         <include refid="viewSelect"/>
         WHERE t.kind = #{kind}

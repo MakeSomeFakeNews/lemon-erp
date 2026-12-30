@@ -160,6 +160,15 @@ async function act(action, label) {
   emit('changed')
 }
 
+/** 记账不可撤销，先确认 */
+function confirmPost() {
+  Modal.confirm({
+    title: t('fin.voucherDetail.confirmPost', { no: v.value.voucherNo }),
+    content: t('fin.voucher.postTip'),
+    onOk: () => act('post', t('fin.voucherDetail.post'))
+  })
+}
+
 const actions = computed(() => {
   const d = v.value
   if (!d) return []
@@ -190,10 +199,7 @@ const actions = computed(() => {
   }
   if (d.status === VoucherStatus.AUDITED) {
     if (can('audit')) list.push({ key: 'unaudit', label: t('common.action.unaudit'), run: () => act('unaudit', t('common.action.unaudit')) })
-    if (can('post')) list.push({ key: 'post', label: t('fin.voucherDetail.post'), primary: true, run: () => act('post', t('fin.voucherDetail.post')) })
-  }
-  if (d.status === VoucherStatus.POSTED && d.sourceType !== VoucherSource.CLOSE && can('post')) {
-    list.push({ key: 'unpost', label: t('fin.voucherDetail.unpost'), run: () => act('unpost', t('fin.voucherDetail.unpost')) })
+    if (can('post')) list.push({ key: 'post', label: t('fin.voucherDetail.post'), primary: true, run: confirmPost })
   }
   if (canReverse(d) && can('reverse')) {
     list.push({ key: 'reverse', label: t('fin.voucherDetail.reverse'), danger: true, run: () => (reverseOpen.value = true) })

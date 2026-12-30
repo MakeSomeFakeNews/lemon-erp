@@ -1,5 +1,6 @@
 package com.lemon.erp.modules.mes.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -44,6 +45,26 @@ public class MesReport extends BaseEntity {
     /** 使用的模具工装 */
     private Long moldId;
 
+    /** 班次，工作中心不分班次时为空 */
+    private Long shiftId;
+
+    /** 对应的派工，没有派工时为空 */
+    private Long dispatchId;
+
+    /** 工序委外收回生成的报工：收发记录，没有工时、操作员和计件工资 */
+    private Long outsourceLogId;
+
+    /** 工序委外的含税加工费（合格数 × 含税单价），应付单以本记录为来源 */
+    @JsonIgnore
+    private BigDecimal outsourceAmount;
+
+    @JsonIgnore
+    private BigDecimal outsourceTax;
+
+    /** 计入工单成本的加工费：不含税金额，小规模纳税人为含税金额 */
+    @JsonIgnore
+    private BigDecimal outsourceCost;
+
     /** 模次，累计到模具的使用次数 */
     private Integer shots;
 
@@ -58,6 +79,9 @@ public class MesReport extends BaseEntity {
 
     @TableField(exist = false)
     private String workCenterName;
+
+    @TableField(exist = false)
+    private String shiftName;
 
     @TableField(exist = false)
     private String createByName;

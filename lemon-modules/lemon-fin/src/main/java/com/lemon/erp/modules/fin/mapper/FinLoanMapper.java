@@ -21,4 +21,10 @@ public interface FinLoanMapper extends BaseMapper<FinLoan> {
 
     /** 还款：累计不超过借款金额，还清时状态变为已还清；返回 0 表示超出 */
     int addRepaid(@Param("id") Long id, @Param("amount") BigDecimal amount);
+
+    /** 撤销还款：减少已还金额，已还清的恢复为未还清 */
+    int revokeRepaid(@Param("id") Long id, @Param("amount") BigDecimal amount);
+
+    /** 锁定并读取最新的记录，只含本表字段 */
+    FinLoan selectForUpdate(@Param("id") Long id);
 }

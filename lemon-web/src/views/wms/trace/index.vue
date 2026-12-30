@@ -73,7 +73,10 @@
           </template>
           <template v-else-if="column.key === 'batchNo'">{{ record.batchNo || '-' }}</template>
           <template v-else-if="column.key === 'action'">
-            <TableActions :actions="[{ key: 'trace', label: $t('wms.trace.trace'), icon: NodeIndexOutlined, onClick: () => openTrace(record) }]" />
+            <TableActions :actions="[
+              { type: 'view', key: 'trace', label: $t('wms.trace.trace'), onClick: () => openTrace(record) },
+              { key: 'fullTrace', label: $t('wms.trace.fullTrace'), icon: NodeIndexOutlined, show: tab === 'batch', perm: 'qms:trace:list', onClick: () => router.push({ path: '/qms/trace', query: { materialId: record.materialId, batchNo: record.batchNo } }) }
+            ]" />
           </template>
         </template>
       </a-table>
@@ -142,6 +145,7 @@
 <script setup>
 import SubPage from '@/components/SubPage.vue'
 import { onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { NodeIndexOutlined } from '@ant-design/icons-vue'
 import TableActions from '@/components/common/TableActions.vue'
@@ -159,6 +163,7 @@ import { toOptions } from '@/utils/dict'
 
 import { SerialStatus } from '@/constants/enums'
 const { t } = useI18n()
+const router = useRouter()
 
 const dict = useDict('wms_serial_status')
 
@@ -169,7 +174,7 @@ const batchColumns = [
   { title: t('wms.common.expiryDate'), key: 'expiryDate', width: 190 },
   { title: t('wms.trace.inStockQty'), key: 'qty', width: 120, align: 'right' },
   { title: t('wms.trace.firstIn'), dataIndex: 'createTime', width: 170 },
-  actionColumn(1, [t('wms.trace.trace')])
+  actionColumn(2, [t('wms.trace.trace')])
 ]
 const serialColumns = [
   { title: t('wms.common.serialNo'), dataIndex: 'serialNo', width: 180 },

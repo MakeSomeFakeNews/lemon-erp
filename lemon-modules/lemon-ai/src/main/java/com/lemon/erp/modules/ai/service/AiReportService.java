@@ -33,6 +33,7 @@ import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import tools.jackson.core.JacksonException;
@@ -247,6 +248,11 @@ public class AiReportService {
             }
             AiReportPeriod period = type.last(LocalDate.now());
             String title = AiReportPrompts.title(type, period);
+            // 回收上一实例异常退出时留下的认领。与正常写回按 GENERATING 状态互斥。
+            reportMapper.update(Wrappers.<AiReport>lambdaUpdate().set(AiReport::getStatus, AiReportStatus.FAILED)
+                    .set(AiReport::getAutoSlot, null).set(AiReport::getError, Messages.get("ai.text.reportInterrupted"))
+                    .isNull(AiReport::getUserId).eq(AiReport::getPeriodType, type).eq(AiReport::getPeriodStart, period.start())
+                    .eq(AiReport::getStatus, AiReportStatus.GENERATING).lt(AiReport::getCreateTime, LocalDateTime.now().minus(STALE)));
             boolean exists = reportMapper.exists(Wrappers.<AiReport>lambdaQuery().isNull(AiReport::getUserId)
                     .eq(AiReport::getPeriodType, type).eq(AiReport::getPeriodStart, period.start())
                     .ne(AiReport::getStatus, AiReportStatus.FAILED));
@@ -256,8 +262,17 @@ public class AiReportService {
             return asSystem(() -> {
                 List<AiReportSource> sources = registry.available();
                 ObjectNode data = collector.collect(period, sources);
-                AiReport report = save(type, period, null, sources, data);
-                write(report.getId(), request(type, period, data));
+                LlmRequest request = request(type, period, data);
+                AiReport report;
+                try {
+                    // 多实例同时通过前面的检查时，只有成功插入期间唯一键的实例才调用模型。
+                    report = save(type, period, null, sources, data);
+                } catch (DuplicateKeyException e) {
+                    return Messages.get("ai.text.reportExists", title);
+                }
+                if (!write(report.getId(), request)) {
+                    return Messages.get("ai.text.reportFailedLog", title, Messages.get("ai.text.reportInterrupted"));
+                }
                 AiReport done = reportMapper.selectById(report.getId());
                 if (done.getStatus() != AiReportStatus.DONE) {
                     return Messages.get("ai.text.reportFailedLog", title, done.getError());
@@ -296,6 +311,7 @@ public class AiReportService {
         r.setPeriodEnd(period.end());
         r.setTitle(AiReportPrompts.title(type, period));
         r.setUserId(userId);
+        r.setAutoSlot(userId == null ? 1 : null);
         r.setSources(String.join(",", sources.stream().map(AiReportSource::key).toList()));
         r.setSnapshot(objectMapper.writeValueAsString(data));
         r.setStatus(AiReportStatus.GENERATING);
@@ -309,7 +325,7 @@ public class AiReportService {
     }
 
     /** 模型撰写报告并保存结果（流式读取，避免长回答超过等待时间）；失败时记录原因 */
-    private void write(Long id, LlmRequest request) {
+    private boolean write(Long id, LlmRequest request) {
         AiReport u = new AiReport();
         u.setId(id);
         try {
@@ -327,7 +343,10 @@ public class AiReportService {
             u.setStatus(AiReportStatus.FAILED);
             u.setError(truncate(Messages.get("ai.error.unexpected")));
         }
-        reportMapper.updateById(u);
+        // 超时后即使旧调用迟到，也不能覆盖已失败的记录或重复通知。
+        return reportMapper.update(u, Wrappers.<AiReport>lambdaUpdate().eq(AiReport::getId, id)
+                .eq(AiReport::getStatus, AiReportStatus.GENERATING)
+                .set(u.getStatus() == AiReportStatus.FAILED, AiReport::getAutoSlot, null)) == 1;
     }
 
     private void fail(Long id, String error) {

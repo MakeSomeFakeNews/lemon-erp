@@ -22,6 +22,10 @@ public class MesStatQuery {
     private Long workCenterId;
     /** 穿透：工作中心为空的工序 */
     private Boolean noWorkCenter;
+
+    /** 班次；noShift 为 true 时只看没有班次的 */
+    private Long shiftId;
+    private Boolean noShift;
     /** 工序名称 */
     private String opName;
     /** 产品 */
@@ -39,4 +43,6 @@ public class MesStatQuery {
     private WorkOrderStatus status;
     /** 产品编码 / 名称、工单号 */
     private String keyword;
+    /** 只统计本厂报工（人员计件），由服务设置 */
+    private boolean ownOnly;
 }

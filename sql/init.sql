@@ -51,6 +51,7 @@ DROP TABLE IF EXISTS hr_perf_indicator;
 DROP TABLE IF EXISTS hr_perf_plan;
 DROP TABLE IF EXISTS hr_payroll_item;
 DROP TABLE IF EXISTS hr_payroll;
+DROP TABLE IF EXISTS hr_payroll_month;
 DROP TABLE IF EXISTS hr_salary_history;
 DROP TABLE IF EXISTS hr_tax_deduction;
 DROP TABLE IF EXISTS hr_social_scheme;
@@ -111,7 +112,9 @@ DROP TABLE IF EXISTS scm_purchase_contract;
 DROP TABLE IF EXISTS qms_supplier_claim;
 DROP TABLE IF EXISTS qms_capa_step;
 DROP TABLE IF EXISTS qms_capa;
+DROP TABLE IF EXISTS qms_ncr_line;
 DROP TABLE IF EXISTS qms_ncr;
+DROP TABLE IF EXISTS qms_inspection_defect;
 DROP TABLE IF EXISTS qms_inspection_item;
 DROP TABLE IF EXISTS qms_inspection_plan_item;
 DROP TABLE IF EXISTS qms_inspection_plan;
@@ -119,6 +122,7 @@ DROP TABLE IF EXISTS fin_note;
 DROP TABLE IF EXISTS fin_fund_transfer;
 DROP TABLE IF EXISTS fin_fund_plan_item;
 DROP TABLE IF EXISTS fin_wo_cost;
+DROP TABLE IF EXISTS fin_wo_material_cost;
 DROP TABLE IF EXISTS fin_cost_layer;
 DROP TABLE IF EXISTS fin_material_cost;
 DROP TABLE IF EXISTS fin_cost_run;
@@ -149,6 +153,7 @@ DROP TABLE IF EXISTS fin_ledger_note;
 DROP TABLE IF EXISTS fin_bill;
 DROP TABLE IF EXISTS fin_voucher_entry;
 DROP TABLE IF EXISTS fin_voucher;
+DROP TABLE IF EXISTS fin_book_control;
 DROP TABLE IF EXISTS fin_period;
 DROP TABLE IF EXISTS fin_account_opening;
 DROP TABLE IF EXISTS fin_exchange_rate;
@@ -163,13 +168,22 @@ DROP TABLE IF EXISTS mes_mold_product;
 DROP TABLE IF EXISTS mes_mold;
 DROP TABLE IF EXISTS mes_equipment_stop;
 DROP TABLE IF EXISTS mes_maintenance;
+DROP TABLE IF EXISTS mes_check_item;
+DROP TABLE IF EXISTS mes_equipment_check;
+DROP TABLE IF EXISTS mes_equipment_check_item;
 DROP TABLE IF EXISTS mes_equipment;
 DROP TABLE IF EXISTS mes_inspection;
 DROP TABLE IF EXISTS mes_wo_doc_item;
 DROP TABLE IF EXISTS mes_wo_doc;
+DROP TABLE IF EXISTS mes_op_outsource_log;
+DROP TABLE IF EXISTS mes_op_outsource_item;
+DROP TABLE IF EXISTS mes_op_outsource;
+DROP TABLE IF EXISTS mes_report_inspection;
 DROP TABLE IF EXISTS mes_report;
+DROP TABLE IF EXISTS mes_dispatch;
 DROP TABLE IF EXISTS mes_wo_op;
 DROP TABLE IF EXISTS mes_wo_material;
+DROP TABLE IF EXISTS mes_wo_qty_change;
 DROP TABLE IF EXISTS mes_work_order;
 DROP TABLE IF EXISTS mes_mrp_result;
 DROP TABLE IF EXISTS mes_outsource_consume;
@@ -182,6 +196,7 @@ DROP TABLE IF EXISTS mes_bom_item;
 DROP TABLE IF EXISTS mes_bom;
 DROP TABLE IF EXISTS mes_calendar;
 DROP TABLE IF EXISTS mes_work_center;
+DROP TABLE IF EXISTS mes_shift;
 DROP TABLE IF EXISTS scm_delivery;
 DROP TABLE IF EXISTS scm_delivery_item;
 DROP TABLE IF EXISTS scm_delivery_pick;
@@ -1081,7 +1096,7 @@ CREATE TABLE wms_stock (
 CREATE TABLE wms_stock_hold (
     id           BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
     tenant_id    BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
-    status       VARCHAR(16)    NOT NULL COMMENT '状态(字典 wms_hold_status) PENDING待检 REJECTED不合格 RELEASED已放行 RETURNED已退货',
+    status       VARCHAR(16)    NOT NULL COMMENT '状态(字典 wms_hold_status) PENDING待检 REJECTED不合格 SCRAPPING待报废 RELEASED已放行 RETURNED已退货',
     warehouse_id BIGINT         NOT NULL COMMENT '仓库',
     location_id  BIGINT         NOT NULL DEFAULT 0 COMMENT '库位，0 为未指定',
     material_id  BIGINT         NOT NULL COMMENT '物料',
@@ -1092,7 +1107,11 @@ CREATE TABLE wms_stock_hold (
     order_id     BIGINT                  DEFAULT NULL COMMENT '采购订单',
     partner_id   BIGINT                  DEFAULT NULL COMMENT '供应商',
     insp_no      VARCHAR(32)             DEFAULT NULL COMMENT '检验单号',
+    serial_nos   TEXT                    COMMENT '仍冻结的序列号，逗号分隔：来料，或与来料冻结重叠的出货判退',
+    covered      TINYINT        NOT NULL DEFAULT 0 COMMENT '1 为同一实物已由来料冻结占用冻结数，本行不重复计入库存冻结数',
+    scrap_doc_id BIGINT                  DEFAULT NULL COMMENT '解除待报废冻结的报废出库单',
     remark       VARCHAR(255)            DEFAULT NULL COMMENT '说明',
+    release_qty  DECIMAL(18, 4)          DEFAULT NULL COMMENT '放行时的数量，重新冻结后减少，升级前放行的为空',
     release_by   BIGINT                  DEFAULT NULL COMMENT '放行人',
     release_time DATETIME                DEFAULT NULL COMMENT '放行时间',
     create_time  DATETIME                DEFAULT NULL COMMENT '创建时间',
@@ -1100,7 +1119,8 @@ CREATE TABLE wms_stock_hold (
     PRIMARY KEY (id),
     KEY idx_hold_source (source_no, material_id),
     KEY idx_hold_order (order_id, material_id),
-    KEY idx_hold_status (status)
+    KEY idx_hold_status (status),
+    KEY idx_hold_scrap_doc (scrap_doc_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '库存冻结（来料待检、不合格）';
 
 CREATE TABLE wms_reservation (
@@ -1161,6 +1181,7 @@ CREATE TABLE wms_stock_flow (
     biz_date     DATE                    DEFAULT NULL COMMENT '业务日期：在途调拨的验收入库、退回、让步接收按操作日期，为空取单据的业务日期',
     create_by    BIGINT                  DEFAULT NULL COMMENT '操作人',
     create_time  DATETIME                DEFAULT NULL COMMENT '发生时间',
+    cost_rounding DECIMAL(20, 8)         DEFAULT NULL COMMENT '调拨的舍入误差：成本金额 − 数量 × 未舍入的均价，其他业务、升级前的流水为空',
     PRIMARY KEY (id),
     -- 批次追踪、物料台账
     KEY idx_flow_material (material_id, batch_no),
@@ -1216,6 +1237,7 @@ CREATE TABLE wms_stock_doc (
     total_qty       DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '合计数量',
     remark          VARCHAR(255)            DEFAULT NULL COMMENT '备注',
     source_no       VARCHAR(32)             DEFAULT NULL COMMENT '来源单号：由采购入库、销售出库、工单领料等业务单据自动生成时填写',
+    hold_source_no  VARCHAR(32)             DEFAULT NULL COMMENT '不合格品处理单生成的报废出库单：处理单号，确认时只解除该处理单的待报废冻结',
     in_transit      TINYINT        NOT NULL DEFAULT 0 COMMENT '在途调拨 1是：确认时只调出，调入仓库分批验收入库（wms_transfer_receipt）',
     expected_date   DATE                    DEFAULT NULL COMMENT '预计到达日期（在途调拨，可不填），超过仍未完结时提醒',
     origin_id       BIGINT                  DEFAULT NULL COMMENT '原调拨单：补发、多发补调的调拨单关联在途调拨原单',
@@ -1334,6 +1356,7 @@ CREATE TABLE wms_transfer_diff (
     resolve_time   DATETIME                DEFAULT NULL COMMENT '处理时间',
     resolve_remark VARCHAR(255)            DEFAULT NULL COMMENT '处理说明',
     ref_doc_id     BIGINT                  DEFAULT NULL COMMENT '处理生成的单据：确认损耗的报废出库单、多发让步接收的调拨单草稿',
+    back_cost      DECIMAL(18, 2)          DEFAULT NULL COMMENT '在途退回或损耗实际冲回的成本金额',
     create_by      BIGINT                  DEFAULT NULL COMMENT '登记人',
     create_time    DATETIME                DEFAULT NULL COMMENT '创建时间',
     update_time    DATETIME                DEFAULT NULL COMMENT '更新时间',
@@ -1826,6 +1849,7 @@ CREATE TABLE scm_order_change (
     new_whole_discount DECIMAL(18, 2)       DEFAULT NULL COMMENT '变更后的整单优惠（按变更后未出入库部分重新分摊）',
     flow_instance_id VARCHAR(64)           DEFAULT NULL COMMENT '审批流程实例',
     approve_time     DATETIME              DEFAULT NULL COMMENT '生效时间',
+    replenish_tracked TINYINT    NOT NULL DEFAULT 1 COMMENT '1 生效时已处理待补回余额 0 旧版生效',
     create_by        BIGINT                DEFAULT NULL COMMENT '申请人',
     create_time      DATETIME              DEFAULT NULL COMMENT '创建时间',
     update_time      DATETIME              DEFAULT NULL COMMENT '更新时间',
@@ -1869,11 +1893,20 @@ CREATE TABLE scm_order_item (
     done_qty      DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '已入库 / 已出库数量',
     return_qty    DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '已退货数量',
     replenish_qty DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '退货后需要补发（补收）的数量，计入未完成数量',
+    replenish_open_qty    DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '其中尚未补回的数量',
+    replenish_open_amount DECIMAL(18, 2) DEFAULT 0 COMMENT '尚未补回部分退货时冲减的金额（订单币种），升级前退货的为空',
+    replenish_open_share  DECIMAL(18, 2) DEFAULT 0 COMMENT '尚未补回部分退货时冲减的整单优惠（订单币种），升级前退货的为空',
     done_amount   DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '已出入库金额（订单币种，补发的退货扣减）：最后一批取 行金额 − 已出入库金额',
+    pricing_base_qty     DECIMAL(18, 4) DEFAULT NULL COMMENT '最近一次重新计价时已履约的数量',
+    pricing_base_amount  DECIMAL(18, 2) DEFAULT NULL COMMENT '最近一次重新计价时已履约的金额（订单币种）',
+    pricing_base_doc_id  BIGINT         DEFAULT NULL COMMENT '最近一次重新计价时订单最后一张出入库单，升级前改价的为空',
     return_amount DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '已退款的退货金额（订单币种，不补发的退货）',
+    return_share         DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '已退款不补发的合同优惠（订单币种）',
+    return_share_status  TINYINT NOT NULL DEFAULT 1 COMMENT '退款优惠核对状态 1已核对 0升级中 -1待核对',
     discount_share DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '分摊到本行的整单优惠（行金额已扣除）',
     done_share    DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '已出入库部分已分摊的整单优惠（订单变更时不变，剩余的重新分摊）',
     close_adjust  DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '订单关闭时本行的尾差调整（订单币种，已计入已出入库金额）',
+    close_adjust_base    DECIMAL(18, 2) DEFAULT NULL COMMENT '关单含税尾差（本位币）',
     close_adjust_net DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '尾差调整的不含税金额（本位币）：采购订单计入调整单所在期间的月末成本核算，凭证按物料分类取数',
     orig_price    DECIMAL(18, 4)          DEFAULT NULL COMMENT '原价（行折扣、促销、返利抵扣前的含税单价），没有优惠时为空',
     discount_rate DECIMAL(5, 2)           DEFAULT NULL COMMENT '行折扣率（%，如 10 表示优惠 10%），没有行折扣时为空',
@@ -2071,13 +2104,16 @@ CREATE TABLE scm_trade_doc_item (
     price           DECIMAL(18, 4) NOT NULL COMMENT '含税单价（取订单，已扣除整单优惠的分摊）',
     tax_rate        DECIMAL(5, 2)  NOT NULL DEFAULT 0 COMMENT '税率（%）',
     amount          DECIMAL(18, 2) NOT NULL COMMENT '价税合计',
+    amount_fc            DECIMAL(18, 2) DEFAULT NULL COMMENT '成交净额（订单币种）',
     tax_amount      DECIMAL(18, 2) NOT NULL COMMENT '税额',
     gross_price     DECIMAL(18, 4)          DEFAULT NULL COMMENT '优惠前含税单价（整单优惠分摊前，本位币），为空同单价',
     discount_share  DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '本行分摊的整单优惠（本位币，含税）',
+    discount_share_fc    DECIMAL(18, 2) DEFAULT NULL COMMENT '实际分摊优惠（订单币种）',
     freight_share   DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '本行分摊的采购运费（本位币，计入存货成本）',
     orig_price      DECIMAL(18, 4)          DEFAULT NULL COMMENT '行折扣前的含税单价（本位币），没有行折扣时为空',
     discount_rate   DECIMAL(5, 2)           DEFAULT NULL COMMENT '行折扣率（%），取订单明细',
     discount_amount DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '本行的行折扣额（本位币，含税），按本次数量占订单行数量的比例',
+    line_discount_fc     DECIMAL(18, 2) DEFAULT NULL COMMENT '行折扣额（订单币种）',
     weight          DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '重量（千克）= 数量 × 物料单位重量',
     serial_nos      TEXT COMMENT '序列号，逗号分隔',
     remark          VARCHAR(255)            DEFAULT NULL COMMENT '备注',
@@ -2104,6 +2140,8 @@ CREATE TABLE scm_trade_draft (
     whole_discount DECIMAL(18, 2)        DEFAULT NULL COMMENT '直接开单的整单优惠（含税）',
     invoice_kind   VARCHAR(16)           DEFAULT NULL COMMENT '直接开单的发票类型(业务字典 scm_invoice_kind)，审核时记在隐式订单上；引用订单时为空（取订单的）',
     order_discount DECIMAL(18, 2)        DEFAULT NULL COMMENT '引用订单的采购入库：本单的订单优惠（含税，订单币种），为空按订单分摊',
+    order_discount_base  DECIMAL(18, 2) DEFAULT NULL COMMENT '采购入库手工指定的本单优惠（含税，本位币）',
+    revision             BIGINT NOT NULL DEFAULT 0 COMMENT '草稿修订号',
     freight      DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '运费',
     freight_bearer VARCHAR(16)           DEFAULT NULL COMMENT '运费承担(字典 scm_freight_bearer)，含义同出入库单',
     carrier_supplier_id BIGINT           DEFAULT NULL COMMENT '运费的承运商（供应商）',
@@ -2139,6 +2177,8 @@ CREATE TABLE scm_trade_draft_item (
     expiry_date     DATE                    DEFAULT NULL COMMENT '有效期至，仅采购入库',
     qty             DECIMAL(18, 4) NOT NULL COMMENT '数量',
     price           DECIMAL(18, 4)          DEFAULT NULL COMMENT '直接开单：含税单价',
+    quoted_amount        DECIMAL(18, 2) DEFAULT NULL COMMENT '引用订单时本行含税成交报价（本位币）',
+    quoted_discount_share DECIMAL(18, 2) DEFAULT NULL COMMENT '报价分摊优惠（本位币）',
     tax_rate        DECIMAL(5, 2)           DEFAULT NULL COMMENT '直接开单：税率（%）',
     discount_rate   DECIMAL(5, 2)           DEFAULT NULL COMMENT '直接开单：行折扣率（%）',
     discount_amount DECIMAL(18, 2)          DEFAULT NULL COMMENT '直接开单：行折扣额（含税，填了折扣率时为空）',
@@ -2317,6 +2357,7 @@ CREATE TABLE mes_work_center (
     daily_hours   DECIMAL(6, 2)  NOT NULL DEFAULT 8 COMMENT '每个资源每个工作日的可用工时',
     resources     INT            NOT NULL DEFAULT 1 COMMENT '资源数（设备台数 / 班组人数），日产能 = 每日工时 × 资源数',
     work_days     VARCHAR(16)    NOT NULL DEFAULT '1,2,3,4,5' COMMENT '工作日（1 周一 … 7 周日，逗号分隔），工厂日历可按日期调整',
+    shift_ids VARCHAR(255) DEFAULT NULL COMMENT '班次ID，逗号分隔，为空不分班次；有班次时每日工时为各班次工时之和',
     dept_id       BIGINT                  DEFAULT NULL COMMENT '所属车间（部门）：工单的数据权限部门取第一道工序工作中心的所属车间',
     status        TINYINT        NOT NULL DEFAULT 1 COMMENT '状态 1启用 0停用',
     remark        VARCHAR(255)            DEFAULT NULL COMMENT '备注',
@@ -2325,6 +2366,20 @@ CREATE TABLE mes_work_center (
     PRIMARY KEY (id),
     UNIQUE KEY uk_work_center_code (code, tenant_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '工作中心';
+
+-- 生产班次：在工作中心上勾选
+CREATE TABLE mes_shift (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
+    name VARCHAR(32) NOT NULL COMMENT '班次名称，如 早班',
+    start_time TIME NOT NULL COMMENT '开始时间',
+    end_time TIME NOT NULL COMMENT '结束时间，不晚于开始时间时跨零点',
+    hours DECIMAL(5, 2) NOT NULL COMMENT '每个资源的可用工时（扣除休息）',
+    sort INT NOT NULL DEFAULT 0 COMMENT '排序',
+    create_time DATETIME DEFAULT NULL COMMENT '创建时间',
+    update_time DATETIME DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '生产班次';
 
 CREATE TABLE mes_calendar (
     id             BIGINT        NOT NULL AUTO_INCREMENT COMMENT '主键',
@@ -2382,6 +2437,11 @@ CREATE TABLE mes_bom_op (
     std_hours      DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '标准工时（小时 / 个）',
     piece_rate     DECIMAL(18, 4)          DEFAULT NULL COMMENT '计件单价（元 / 合格品），为空不计件',
     first_article  TINYINT        NOT NULL DEFAULT 0 COMMENT '首件检验：工单该工序须首件检验合格后才能继续报工',
+    outsource TINYINT NOT NULL DEFAULT 0 COMMENT '委外工序 1是：发给加工商加工，排程按加工天数、不占用工作中心',
+    outsource_supplier_id BIGINT DEFAULT NULL COMMENT '默认加工商',
+    outsource_price DECIMAL(18, 4) DEFAULT NULL COMMENT '默认含税加工单价（元 / 合格品）',
+    outsource_days INT DEFAULT NULL COMMENT '加工天数（发出到收回）',
+    outsource_qc TINYINT NOT NULL DEFAULT 0 COMMENT '收回检验 1是：收回后先检验，合格才计入工序进度',
     remark         VARCHAR(255)            DEFAULT NULL COMMENT '备注',
     create_time    DATETIME                DEFAULT NULL COMMENT '创建时间',
     update_time    DATETIME                DEFAULT NULL COMMENT '更新时间',
@@ -2416,6 +2476,7 @@ CREATE TABLE mes_mrp_run (
     run_no       VARCHAR(32)  NOT NULL COMMENT '运算号',
     plan_nos     TEXT COMMENT '参与运算的计划号，逗号分隔',
     sources      VARCHAR(64)             DEFAULT NULL COMMENT '需求来源：生产计划、销售订单、销售预测',
+    bucket       VARCHAR(8)   NOT NULL DEFAULT 'NONE' COMMENT '时段 NONE合并计算 DAY按天 WEEK按周',
     result_count INT          NOT NULL DEFAULT 0 COMMENT '结果行数',
     remark       VARCHAR(255)          DEFAULT NULL COMMENT '备注',
     create_by    BIGINT                DEFAULT NULL COMMENT '运算人',
@@ -2484,6 +2545,9 @@ CREATE TABLE mes_mrp_result (
     gross_qty     DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '毛需求',
     on_hand_qty   DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '现有库存',
     scheduled_qty DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '在途：未完成的采购订单 / 生产工单',
+    late_qty      DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '晚于需求到货、需要催交的在途（分时段运算），已抵扣净需求',
+    late_date     DATE                    DEFAULT NULL COMMENT '需催交的在途中最晚的预计到货日期',
+    late_docs     VARCHAR(255)            DEFAULT NULL COMMENT '需催交的采购订单号 / 工单号，逗号分隔',
     allocated_qty DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '已分配：未完成工单尚未领用的数量',
     safety_qty    DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '安全库存',
     net_qty       DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '净需求 = 毛需求 - (库存 + 在途 - 已分配 - 安全库存)，不小于 0',
@@ -2535,6 +2599,17 @@ CREATE TABLE mes_work_order (
     KEY idx_wo_plan_end (plan_end)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '生产工单';
 
+CREATE TABLE mes_wo_qty_change (
+    id          BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id   BIGINT         NOT NULL DEFAULT 1 COMMENT '租户ID',
+    wo_id       BIGINT         NOT NULL COMMENT '工单ID',
+    change_date DATE           NOT NULL COMMENT '改量生效日期',
+    before_qty  DECIMAL(18, 4) NOT NULL COMMENT '变更前计划生产数量',
+    after_qty   DECIMAL(18, 4) NOT NULL COMMENT '变更后计划生产数量',
+    PRIMARY KEY (id),
+    KEY idx_wo_qty_date (wo_id, change_date, id, tenant_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '工单计划数量变更历史';
+
 CREATE TABLE mes_wo_material (
     id           BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
     tenant_id    BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
@@ -2561,6 +2636,12 @@ CREATE TABLE mes_wo_op (
     std_hours      DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '标准工时（小时 / 个）',
     piece_rate     DECIMAL(18, 4)          DEFAULT NULL COMMENT '计件单价（元 / 合格品）',
     first_article  TINYINT        NOT NULL DEFAULT 0 COMMENT '首件检验（来自工艺路线）',
+    outsource TINYINT NOT NULL DEFAULT 0 COMMENT '委外工序 1是：发给加工商加工，排程按加工天数、不占用工作中心',
+    outsource_supplier_id BIGINT DEFAULT NULL COMMENT '默认加工商',
+    outsource_price DECIMAL(18, 4) DEFAULT NULL COMMENT '默认含税加工单价（元 / 合格品）',
+    outsource_days INT DEFAULT NULL COMMENT '加工天数（发出到收回）',
+    outsource_qc TINYINT NOT NULL DEFAULT 0 COMMENT '收回检验 1是：收回后先检验，合格才计入工序进度',
+    outsource_open_qty DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '正在委外的数量（在加工商处 + 收回待检），与本厂报工共用上道工序的合格数',
     good_qty       DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '累计合格数量',
     scrap_qty      DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '累计报废数量',
     hours          DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '累计实际工时',
@@ -2572,6 +2653,71 @@ CREATE TABLE mes_wo_op (
     KEY idx_wo_op_wo (wo_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '工单工序';
 
+CREATE TABLE mes_op_outsource (
+    id               BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id        BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
+    order_no         VARCHAR(32)  NOT NULL COMMENT '工序委外单号',
+    supplier_id      BIGINT       NOT NULL COMMENT '加工商（供应商）',
+    order_date       DATE         NOT NULL COMMENT '委外日期',
+    due_date         DATE                  DEFAULT NULL COMMENT '要求收回日期',
+    status           VARCHAR(16)  NOT NULL COMMENT '状态(字典 mes_op_outsource_status) DRAFT草稿 APPROVING审批中 EXECUTING执行中 DONE已完成 CLOSED已关闭',
+    flow_instance_id VARCHAR(64)           DEFAULT NULL COMMENT '审批流程实例',
+    remark           VARCHAR(255)          DEFAULT NULL COMMENT '备注',
+    dept_id          BIGINT                DEFAULT NULL COMMENT '制单人部门',
+    create_by        BIGINT                DEFAULT NULL COMMENT '制单人',
+    create_time      DATETIME              DEFAULT NULL COMMENT '创建时间',
+    update_time      DATETIME              DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_op_outsource_no (order_no, tenant_id),
+    KEY idx_op_outsource_status (status, due_date),
+    KEY idx_op_outsource_supplier (supplier_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '工序委外单';
+
+CREATE TABLE mes_op_outsource_item (
+    id           BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id    BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
+    order_id     BIGINT         NOT NULL COMMENT '工序委外单',
+    wo_id        BIGINT         NOT NULL COMMENT '生产工单',
+    op_id        BIGINT         NOT NULL COMMENT '工单工序',
+    qty          DECIMAL(18, 4) NOT NULL COMMENT '委外数量',
+    price        DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '含税加工单价（元 / 合格品）',
+    tax_rate     DECIMAL(5, 2)  NOT NULL DEFAULT 0 COMMENT '税率（%）',
+    sent_qty     DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '累计发出，在加工商处 = 发出 - 合格 - 报废 - 未加工退回 - 待检',
+    good_qty     DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '累计收回合格',
+    scrap_qty    DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '累计加工报废',
+    returned_qty DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '累计未加工退回，可以再次发出',
+    checking_qty DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '收回待检',
+    remark       VARCHAR(255)            DEFAULT NULL COMMENT '备注',
+    create_time  DATETIME                DEFAULT NULL COMMENT '创建时间',
+    update_time  DATETIME                DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_op_outsource_item_order (order_id),
+    KEY idx_op_outsource_item_op (op_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '工序委外单明细';
+
+CREATE TABLE mes_op_outsource_log (
+    id            BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id     BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
+    doc_no        VARCHAR(32)    NOT NULL COMMENT '收发单号，同一次收发的各道工序相同',
+    order_id      BIGINT         NOT NULL COMMENT '工序委外单',
+    item_id       BIGINT         NOT NULL COMMENT '工序委外单明细',
+    kind          VARCHAR(16)    NOT NULL COMMENT '种类(字典 mes_op_outsource_move) SEND发出 RECEIVE收回',
+    biz_date      DATE           NOT NULL COMMENT '业务日期',
+    qty           DECIMAL(18, 4) NOT NULL COMMENT '发出数量 / 收回数量合计',
+    good_qty      DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '收回合格（检验后增加）',
+    scrap_qty     DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '加工报废',
+    returned_qty  DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '未加工退回',
+    checking_qty  DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '待检，检验后减少',
+    inspection_id BIGINT                  DEFAULT NULL COMMENT '收回检验单',
+    remark        VARCHAR(255)            DEFAULT NULL COMMENT '备注',
+    create_by     BIGINT                  DEFAULT NULL COMMENT '经办人',
+    create_time   DATETIME                DEFAULT NULL COMMENT '创建时间',
+    update_time   DATETIME                DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_op_outsource_log_order (order_id),
+    KEY idx_op_outsource_log_item (item_id, kind)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '工序委外收发记录';
+
 CREATE TABLE mes_report (
     id          BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
     tenant_id   BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
@@ -2581,6 +2727,12 @@ CREATE TABLE mes_report (
     good_qty    DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '合格数量',
     scrap_qty   DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '报废数量',
     hours       DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '实际工时（小时）',
+    dispatch_id BIGINT DEFAULT NULL COMMENT '对应的派工，没有派工时为空',
+    shift_id BIGINT DEFAULT NULL COMMENT '班次，工作中心不分班次时为空',
+    outsource_log_id BIGINT DEFAULT NULL COMMENT '工序委外的收回记录',
+    outsource_amount DECIMAL(18, 2) DEFAULT NULL COMMENT '工序委外的含税加工费（合格数 × 含税单价），应付单（OP_OUTSOURCE）以本记录为来源',
+    outsource_tax DECIMAL(18, 2) DEFAULT NULL COMMENT '其中税额',
+    outsource_cost DECIMAL(18, 2) DEFAULT NULL COMMENT '计入工单成本的加工费：不含税金额，小规模纳税人为含税金额',
     remark      VARCHAR(255)            DEFAULT NULL COMMENT '备注',
     create_by   BIGINT                  DEFAULT NULL COMMENT '报工人',
     operator_id BIGINT                  DEFAULT NULL COMMENT '操作员（计件工资归属）',
@@ -2594,8 +2746,71 @@ CREATE TABLE mes_report (
     KEY idx_report_wo (wo_id),
     KEY idx_report_date (report_date),
     KEY idx_report_operator (operator_id, report_date),
-    KEY idx_report_equipment (equipment_id, report_date)
+    KEY idx_report_equipment (equipment_id, report_date),
+    KEY idx_report_outsource (outsource_log_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '报工记录';
+
+CREATE TABLE mes_report_inspection (
+    id                   BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id            BIGINT         NOT NULL DEFAULT 1 COMMENT '租户ID',
+    wo_id                BIGINT         NOT NULL COMMENT '工单',
+    report_id            BIGINT                  DEFAULT NULL COMMENT '末道工序的报工，为空表示重复送检、没有对应的产品',
+    inspection_id        BIGINT         NOT NULL COMMENT '检验这部分数量的成品检验单',
+    source_inspection_id BIGINT                  DEFAULT NULL COMMENT '重新检验的（返工、复检）：原来的检验单，不再由它放行',
+    qty                  DECIMAL(18, 4) NOT NULL COMMENT '数量',
+    create_time          DATETIME                DEFAULT NULL COMMENT '创建时间',
+    update_time          DATETIME                DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_report_inspection_wo (wo_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '报工与成品检验单的数量对应';
+
+-- 出货检验的实物台账：按库存位置记录拣出的产品由哪张检验单放行、在哪张处理单中待处置，没有记录的是还没有检验的
+CREATE TABLE mes_oqc_lot (
+    id                BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id         BIGINT         NOT NULL DEFAULT 1 COMMENT '租户ID',
+    delivery_no       VARCHAR(32)    NOT NULL COMMENT '发货通知单号',
+    warehouse_id      BIGINT         NOT NULL COMMENT '仓库',
+    location_id       BIGINT         NOT NULL DEFAULT 0 COMMENT '库位，0 为未指定',
+    material_id       BIGINT         NOT NULL COMMENT '物料',
+    batch_no          VARCHAR(64)    NOT NULL DEFAULT '' COMMENT '批次号',
+    serial_no         VARCHAR(64)    NOT NULL DEFAULT '' COMMENT '序列号，序列号管理的物料每件一行，未启用为空串',
+    candidate_serials MEDIUMTEXT              DEFAULT NULL COMMENT '部分处置未指定实物时，剩余冻结数量可能涉及的序列号',
+    inspection_id     BIGINT                  DEFAULT NULL COMMENT '放行的检验单（合格，或处理单让步接收、挑选合格），为空不能出库',
+    ncr_inspection_id BIGINT                  DEFAULT NULL COMMENT '待处置的处理单来源的检验单，库存由它冻结',
+    qty               DECIMAL(18, 4) NOT NULL COMMENT '数量',
+    create_time       DATETIME                DEFAULT NULL COMMENT '创建时间',
+    update_time       DATETIME                DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_oqc_lot_delivery (delivery_no),
+    KEY idx_oqc_lot_hold (material_id, ncr_inspection_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '出货检验的实物台账';
+
+-- 派工：把工序任务派给人员、班组或设备
+CREATE TABLE mes_dispatch (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
+    wo_id BIGINT NOT NULL COMMENT '生产工单',
+    op_id BIGINT NOT NULL COMMENT '工单工序',
+    user_id BIGINT DEFAULT NULL COMMENT '派给的人员，填写时只有本人能看到',
+    dept_id BIGINT DEFAULT NULL COMMENT '派给的班组（部门），没有填写人员时成员都能看到',
+    equipment_id BIGINT DEFAULT NULL COMMENT '使用的设备',
+    qty DECIMAL(18, 4) NOT NULL COMMENT '派工数量',
+    good_qty DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '已报工合格数量',
+    scrap_qty DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '已报工报废数量',
+    hours DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '已报工工时',
+    plan_date DATE DEFAULT NULL COMMENT '计划日期',
+    shift_id BIGINT DEFAULT NULL COMMENT '班次，不指定为空',
+    status VARCHAR(16) NOT NULL COMMENT '状态(字典 mes_dispatch_status) PENDING待完成 DONE已完成 CLOSED已取消',
+    remark VARCHAR(255) DEFAULT NULL COMMENT '备注',
+    create_by BIGINT DEFAULT NULL COMMENT '派工人',
+    create_time DATETIME DEFAULT NULL COMMENT '创建时间',
+    update_time DATETIME DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_dispatch_op (op_id, status),
+    KEY idx_dispatch_wo (wo_id),
+    KEY idx_dispatch_user (user_id, status),
+    KEY idx_dispatch_dept (dept_id, status)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '派工';
 
 CREATE TABLE mes_wo_doc (
     id           BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
@@ -2612,7 +2827,10 @@ CREATE TABLE mes_wo_doc (
     material_cost DECIMAL(18, 2)         DEFAULT NULL COMMENT '转入产品的材料成本：完工入库为本次分摊的净领料成本；退料为冲减已完工产品的成本（负数）',
     labor_cost   DECIMAL(18, 2)          DEFAULT NULL COMMENT '完工入库的直接人工',
     overhead_cost DECIMAL(18, 2)         DEFAULT NULL COMMENT '完工入库的制造费用',
+    outsource_cost DECIMAL(18, 2) DEFAULT NULL COMMENT '完工入库的工序委外加工费',
     stock_cost_adjust DECIMAL(18, 2)     DEFAULT NULL COMMENT '退料冲减已完工产品成本中计入库存的部分（负数），其余对应已出库的产品',
+    returned_cost DECIMAL(18, 2) DEFAULT NULL COMMENT '完工入库单：之后退料已冲减的材料成本',
+    backflush_doc_id BIGINT DEFAULT NULL COMMENT '倒冲领料：自动生成它的完工入库单，手工领料为空',
     remark       VARCHAR(255)            DEFAULT NULL COMMENT '备注',
     create_by    BIGINT                  DEFAULT NULL COMMENT '制单人',
     create_time  DATETIME                DEFAULT NULL COMMENT '创建时间',
@@ -2652,6 +2870,9 @@ CREATE TABLE mes_material_plan (
     over_issue_rate DECIMAL(5, 2)  NOT NULL DEFAULT 0 COMMENT '允许超领比例（%），超出部分须走补料申请',
     planner         VARCHAR(64)             DEFAULT NULL COMMENT '计划员',
     fqc_required    TINYINT        NOT NULL DEFAULT 0 COMMENT '完工需成品检验 1是：完工入库累计不超过已确认的成品检验合格数',
+    oqc_required    TINYINT        NOT NULL DEFAULT 0 COMMENT '出货需检验 1是：发货通知拣货后生成出货检验任务，合格才能出库',
+    backflush TINYINT NOT NULL DEFAULT 0 COMMENT '1 倒冲：作为工单用料时不需要领料，完工入库时从倒冲仓库自动扣减',
+    backflush_warehouse_id BIGINT DEFAULT NULL COMMENT '倒冲仓库（线边仓）',
     create_time     DATETIME                DEFAULT NULL COMMENT '创建时间',
     update_time     DATETIME                DEFAULT NULL COMMENT '更新时间',
     PRIMARY KEY (id),
@@ -2713,26 +2934,34 @@ CREATE TABLE mes_inspection (
     id            BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
     tenant_id     BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
     insp_no       VARCHAR(32)    NOT NULL COMMENT '检验单号',
-    type          VARCHAR(16)    NOT NULL COMMENT '检验类型(字典 mes_qc_type) IQC来料 IPQC过程 FQC成品 FAI首件',
+    type          VARCHAR(16)    NOT NULL COMMENT '检验类型(字典 mes_qc_type) IQC来料 IPQC过程 FQC成品 FAI首件 OQC出货',
     source_no     VARCHAR(32)             DEFAULT NULL COMMENT '来源单号：采购入库单 / 生产工单',
     supplier_id   BIGINT                  DEFAULT NULL COMMENT '供应商（来料检验）',
     wo_id         BIGINT                  DEFAULT NULL COMMENT '生产工单（过程、成品、首件检验）',
     wo_op_id      BIGINT                  DEFAULT NULL COMMENT '工单工序（首件检验）',
+    outsource_log_id BIGINT DEFAULT NULL COMMENT '工序委外的收回记录',
     plan_id       BIGINT                  DEFAULT NULL COMMENT '检验方案',
+    plan_revision    BIGINT DEFAULT NULL COMMENT '送检时的检验方案规则版本号',
     sample_code   VARCHAR(4)              DEFAULT NULL COMMENT '样本量字码（AQL 抽样）',
     accept_qty    INT                     DEFAULT NULL COMMENT '允收不良数 Ac',
     reject_qty    INT                     DEFAULT NULL COMMENT '拒收不良数 Re',
     material_id   BIGINT         NOT NULL COMMENT '物料',
     batch_no      VARCHAR(64)             DEFAULT NULL COMMENT '批次号',
+    pick_snapshot TEXT                    DEFAULT NULL COMMENT '出货检验录入时该批次各库位的拣货数量（库位:数量，逗号分隔），与现在的拣货不一致时检验单失效',
+    inspect_serials MEDIUMTEXT            DEFAULT NULL COMMENT '出货检验实际送检的序列号',
+    revision      BIGINT         NOT NULL DEFAULT 0 COMMENT '检验单版本号',
+    legacy_entry         TINYINT NOT NULL DEFAULT 0 COMMENT '旧版未传版本号的首次检验录入',
     inspect_qty   DECIMAL(18, 4) NOT NULL COMMENT '送检数量',
+    revoked_qty   DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '成品检验对应的报工已撤销的数量，不再用于完工入库',
+    unfrozen_qty  DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '出货检验不合格、但没有冻结的数量（库存已被占用，或已不在拣货中）',
     sample_qty    DECIMAL(18, 4) NOT NULL COMMENT '抽检数量',
     defect_qty    DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '不良数量',
-    result        VARCHAR(16)    NOT NULL COMMENT '检验结论(字典 mes_qc_result) PASS合格 FAIL不合格 CONCESSION让步接收',
+    result        VARCHAR(16)             DEFAULT NULL COMMENT '检验结论(字典 mes_qc_result) PASS合格 FAIL不合格 CONCESSION让步接收，待检为空',
     defect_type   VARCHAR(32)             DEFAULT NULL COMMENT '主要不良类型(字典 mes_defect_type)',
     defect_desc   VARCHAR(255)            DEFAULT NULL COMMENT '不良描述',
     inspect_date  DATE           NOT NULL COMMENT '检验日期',
     remark        VARCHAR(255)            DEFAULT NULL COMMENT '备注',
-    status        VARCHAR(16)    NOT NULL DEFAULT 'DRAFT' COMMENT '状态 DRAFT草稿 CONFIRMED已确认（不能修改删除）',
+    status        VARCHAR(16)    NOT NULL DEFAULT 'DRAFT' COMMENT '状态 PENDING待检（自动生成，还没有录入结果） DRAFT草稿 CONFIRMED已确认（不能修改删除）',
     confirm_by    BIGINT                  DEFAULT NULL COMMENT '确认人',
     confirm_time  DATETIME                DEFAULT NULL COMMENT '确认时间',
     create_by     BIGINT                  DEFAULT NULL COMMENT '检验员',
@@ -2741,7 +2970,9 @@ CREATE TABLE mes_inspection (
     PRIMARY KEY (id),
     UNIQUE KEY uk_insp_no (insp_no, tenant_id),
     KEY idx_inspection_type_date (type, inspect_date),
-    KEY idx_inspection_supplier (supplier_id)
+    KEY idx_inspection_supplier (supplier_id),
+    KEY idx_inspection_wo (wo_id),
+    KEY idx_inspection_source (source_no)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '质量检验单';
 
 CREATE TABLE mes_equipment (
@@ -2789,6 +3020,60 @@ CREATE TABLE mes_maintenance (
     UNIQUE KEY uk_maintenance_no (order_no, tenant_id),
     KEY idx_maintenance_equipment (equipment_id, id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '设备维修 / 保养单';
+
+-- 设备点检：点检项目、点检记录、逐项结果
+CREATE TABLE mes_check_item (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
+    equipment_id BIGINT NOT NULL COMMENT '设备',
+    seq INT NOT NULL COMMENT '序号',
+    name VARCHAR(64) NOT NULL COMMENT '点检项目',
+    method VARCHAR(16) NOT NULL COMMENT '检查方式 JUDGE判断 NUMBER数值',
+    standard VARCHAR(255) DEFAULT NULL COMMENT '判断标准',
+    lower_limit DECIMAL(18, 4) DEFAULT NULL COMMENT '下限',
+    upper_limit DECIMAL(18, 4) DEFAULT NULL COMMENT '上限',
+    unit VARCHAR(16) DEFAULT NULL COMMENT '单位',
+    create_time DATETIME DEFAULT NULL COMMENT '创建时间',
+    update_time DATETIME DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_check_item_equipment (equipment_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '设备点检项目';
+
+CREATE TABLE mes_equipment_check (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
+    equipment_id BIGINT NOT NULL COMMENT '设备',
+    check_date DATE NOT NULL COMMENT '点检日期',
+    result VARCHAR(16) NOT NULL COMMENT '结果(字典 mes_check_result) NORMAL正常 ABNORMAL异常',
+    remark VARCHAR(255) DEFAULT NULL COMMENT '备注',
+    maintenance_id BIGINT DEFAULT NULL COMMENT '异常报修的维修单',
+    create_by BIGINT DEFAULT NULL COMMENT '点检人',
+    create_time DATETIME DEFAULT NULL COMMENT '创建时间',
+    update_time DATETIME DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_equipment_check_date (check_date, equipment_id),
+    KEY idx_equipment_check_equipment (equipment_id, check_date)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '设备点检记录';
+
+CREATE TABLE mes_equipment_check_item (
+    id BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
+    check_id BIGINT NOT NULL COMMENT '点检记录',
+    seq INT NOT NULL COMMENT '序号',
+    name VARCHAR(64) NOT NULL COMMENT '点检项目',
+    method VARCHAR(16) NOT NULL COMMENT '检查方式 JUDGE判断 NUMBER数值',
+    standard VARCHAR(255) DEFAULT NULL COMMENT '判断标准',
+    lower_limit DECIMAL(18, 4) DEFAULT NULL COMMENT '下限',
+    upper_limit DECIMAL(18, 4) DEFAULT NULL COMMENT '上限',
+    unit VARCHAR(16) DEFAULT NULL COMMENT '单位',
+    check_value DECIMAL(18, 4) DEFAULT NULL COMMENT '数值项目填写的数值',
+    result VARCHAR(16) NOT NULL COMMENT '结果 NORMAL正常 ABNORMAL异常',
+    remark VARCHAR(255) DEFAULT NULL COMMENT '异常说明',
+    create_time DATETIME DEFAULT NULL COMMENT '创建时间',
+    update_time DATETIME DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_equipment_check_item_check (check_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '设备点检逐项结果';
 
 -- 设备停机：手工登记或维护单完成时自动记录；计划停机（保养、无生产计划）从计划时间中扣除，其余计入可用率损失
 CREATE TABLE mes_equipment_stop (
@@ -2917,6 +3202,17 @@ CREATE TABLE fin_account_opening (
     PRIMARY KEY (id),
     UNIQUE KEY uk_account_opening (account_id, tenant_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '科目期初余额';
+
+CREATE TABLE fin_book_control (
+    id          BIGINT      NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id   BIGINT      NOT NULL DEFAULT 1 COMMENT '租户ID',
+    kind        VARCHAR(16) NOT NULL COMMENT '业务类型 CLOSE结账顺序 COST成本核算',
+    revision    BIGINT      NOT NULL DEFAULT 0 COMMENT '业务数据版本号',
+    create_time DATETIME             DEFAULT NULL COMMENT '创建时间',
+    update_time DATETIME             DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_fin_book_control (kind, tenant_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '账套结账互斥及成本核算版本';
 
 CREATE TABLE fin_period (
     id           BIGINT      NOT NULL AUTO_INCREMENT COMMENT '主键',
@@ -3347,7 +3643,7 @@ CREATE TABLE qms_inspection_plan (
     id                BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
     tenant_id         BIGINT         NOT NULL DEFAULT 1 COMMENT '租户ID',
     name              VARCHAR(64)    NOT NULL COMMENT '方案名称',
-    insp_type         VARCHAR(16)    NOT NULL COMMENT '检验类型(字典 mes_qc_type) IQC来料 IPQC过程 FQC成品 FAI首件',
+    insp_type         VARCHAR(16)    NOT NULL COMMENT '检验类型(字典 mes_qc_type) IQC来料 IPQC过程 FQC成品 FAI首件 OQC出货',
     material_id       BIGINT                  DEFAULT NULL COMMENT '适用物料（与物料分类二选一，物料优先）',
     material_category VARCHAR(32)             DEFAULT NULL COMMENT '适用物料分类编码(wms_material_category.code，含下级分类)',
     sampling_mode     VARCHAR(16)    NOT NULL COMMENT '抽样方式 FULL全检 FIXED固定数量 AQL按GB/T 2828.1',
@@ -3356,6 +3652,8 @@ CREATE TABLE qms_inspection_plan (
     aql               DECIMAL(6, 3)           DEFAULT NULL COMMENT '接收质量限 AQL，如 0.65',
     inspection_level  VARCHAR(8)              DEFAULT NULL COMMENT '检验水平 S1~S4、I、II、III',
     status            TINYINT        NOT NULL DEFAULT 1 COMMENT '状态 1启用 0停用',
+    revision         BIGINT NOT NULL DEFAULT 0 COMMENT '检验方案规则版本号',
+    edit_revision        BIGINT NOT NULL DEFAULT 0 COMMENT '检验方案编辑版本号',
     remark            VARCHAR(255)            DEFAULT NULL COMMENT '备注',
     create_time       DATETIME                DEFAULT NULL COMMENT '创建时间',
     update_time       DATETIME                DEFAULT NULL COMMENT '更新时间',
@@ -3395,7 +3693,7 @@ CREATE TABLE qms_inspection_item (
     upper_limit    DECIMAL(18, 6)          DEFAULT NULL COMMENT '上限',
     unit           VARCHAR(16)             DEFAULT NULL COMMENT '单位',
     critical       TINYINT        NOT NULL DEFAULT 0 COMMENT '关键项目',
-    measured       VARCHAR(2000)           DEFAULT NULL COMMENT '定量项目的实测值，逗号分隔',
+    measured       VARCHAR(4500)           DEFAULT NULL COMMENT '定量项目的实测值，逗号分隔',
     defect_count   INT            NOT NULL DEFAULT 0 COMMENT '不合格样本数（定量项目为超出上下限的个数）',
     result         VARCHAR(16)             DEFAULT NULL COMMENT '项目结论 PASS / FAIL',
     PRIMARY KEY (id),
@@ -3404,6 +3702,18 @@ CREATE TABLE qms_inspection_item (
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '检验项目结果';
 
 -- 不合格品处理单（MRB）：检验不合格自动生成，也可手工登记（生产、客诉）；评审处置后联动库存与工单
+CREATE TABLE qms_inspection_defect (
+    id            BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id     BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
+    inspection_id BIGINT         NOT NULL COMMENT '检验单',
+    defect_type   VARCHAR(32)    NOT NULL COMMENT '不良类型(字典 mes_defect_type)',
+    qty           DECIMAL(18, 4) NOT NULL COMMENT '数量，同一件可能有多种不良，合计可以大于检验单的不良数量',
+    create_time   DATETIME                DEFAULT NULL COMMENT '创建时间',
+    update_time   DATETIME                DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_inspection_defect (inspection_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '检验单不良明细';
+
 CREATE TABLE qms_ncr (
     id               BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
     tenant_id        BIGINT         NOT NULL DEFAULT 1 COMMENT '租户ID',
@@ -3418,22 +3728,44 @@ CREATE TABLE qms_ncr (
     source_no        VARCHAR(32)             DEFAULT NULL COMMENT '来源单号（采购入库单、工单）',
     defect_type      VARCHAR(32)             DEFAULT NULL COMMENT '不良类型(字典 mes_defect_type)',
     description      VARCHAR(500)            DEFAULT NULL COMMENT '不合格描述',
-    disposition      VARCHAR(16)             DEFAULT NULL COMMENT '处置(字典 qms_disposition) RETURN退货 REWORK返工 SCRAP报废 CONCESSION让步接收 SORT挑选',
+    disposition      VARCHAR(16)             DEFAULT NULL COMMENT '主要处置(字典 qms_disposition) RETURN退货 REWORK返工 SCRAP报废 CONCESSION让步接收 SORT挑选，各种处置的数量见 qms_ncr_line',
     responsibility   VARCHAR(16)             DEFAULT NULL COMMENT '责任方(字典 qms_responsibility) SUPPLIER供应商 PRODUCTION生产 DESIGN设计 OTHER其他',
     review_opinion   VARCHAR(500)            DEFAULT NULL COMMENT '评审意见',
-    status           VARCHAR(16)    NOT NULL DEFAULT 'OPEN' COMMENT '状态(字典 qms_ncr_status) OPEN待评审 APPROVING审批中 DONE已处置 CANCELLED已取消',
+    status           VARCHAR(16)    NOT NULL DEFAULT 'OPEN' COMMENT '状态(字典 qms_ncr_status) OPEN待评审 APPROVING审批中 SORTING待挑选 DONE已处置 CANCELLED已取消',
     flow_instance_id VARCHAR(64)             DEFAULT NULL COMMENT '审批流程实例',
     result_note      VARCHAR(255)            DEFAULT NULL COMMENT '处置执行结果（如返工工单号、报废出库单号）',
     rework_wo_id     BIGINT                  DEFAULT NULL COMMENT '返工工单',
     done_time        DATETIME                DEFAULT NULL COMMENT '处置完成时间',
+    ticket_id        BIGINT                  DEFAULT NULL COMMENT '来源服务工单（客户投诉）',
+    ticket_no        VARCHAR(32)             DEFAULT NULL COMMENT '来源服务工单号',
     create_by        BIGINT                  DEFAULT NULL COMMENT '登记人',
     create_time      DATETIME                DEFAULT NULL COMMENT '创建时间',
     update_time      DATETIME                DEFAULT NULL COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_ncr_no (ncr_no, tenant_id),
     KEY idx_ncr_status (status),
-    KEY idx_ncr_inspection (inspection_id)
+    KEY idx_ncr_inspection (inspection_id),
+    KEY idx_ncr_ticket (ticket_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '不合格品处理单';
+
+CREATE TABLE qms_ncr_line (
+    id                  BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id           BIGINT NOT NULL DEFAULT 1 COMMENT '租户ID',
+    ncr_id              BIGINT         NOT NULL COMMENT '不合格品处理单',
+    disposition         VARCHAR(16)    NOT NULL COMMENT '处置(字典 qms_disposition)',
+    qty                 DECIMAL(18, 4) NOT NULL COMMENT '数量',
+    rework_in_place     TINYINT        NOT NULL DEFAULT 0 COMMENT '返工方式 1在原工单内返工 0生成返工工单',
+    rework_warehouse_id BIGINT                  DEFAULT NULL COMMENT '返工工单的完工入库仓库',
+    rework_wo_id        BIGINT                  DEFAULT NULL COMMENT '返工工单',
+    good_qty            DECIMAL(18, 4)          DEFAULT NULL COMMENT '挑选出的合格数量，其余重新评审',
+    held_qty            DECIMAL(18, 4)          DEFAULT NULL COMMENT '来料待挑选时属于本行的冻结数量，录入结果时放行不超过它，升级前评审的为空',
+    executed            TINYINT        NOT NULL DEFAULT 0 COMMENT '1已执行 0未执行（审批中、已拒绝、待录入挑选结果）',
+    result_note         VARCHAR(255)            DEFAULT NULL COMMENT '执行结果',
+    create_time         DATETIME                DEFAULT NULL COMMENT '创建时间',
+    update_time         DATETIME                DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_ncr_line_ncr (ncr_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '不合格品处置明细';
 
 -- 纠正预防措施（8D）：由不合格、客诉、内部发现、审核发起
 CREATE TABLE qms_capa (
@@ -3450,12 +3782,15 @@ CREATE TABLE qms_capa (
     verify_result VARCHAR(500)           DEFAULT NULL COMMENT '效果验证结论',
     verified_by   BIGINT                 DEFAULT NULL COMMENT '验证人',
     verify_time   DATETIME               DEFAULT NULL COMMENT '验证时间',
+    ticket_id        BIGINT                  DEFAULT NULL COMMENT '来源服务工单（客户投诉）',
+    ticket_no        VARCHAR(32)             DEFAULT NULL COMMENT '来源服务工单号',
     create_by     BIGINT                 DEFAULT NULL COMMENT '发起人',
     create_time   DATETIME               DEFAULT NULL COMMENT '创建时间',
     update_time   DATETIME               DEFAULT NULL COMMENT '更新时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_capa_no (capa_no, tenant_id),
-    KEY idx_capa_status (status, due_date)
+    KEY idx_capa_status (status, due_date),
+    KEY idx_capa_ticket (ticket_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '纠正预防措施';
 
 CREATE TABLE qms_capa_step (
@@ -4261,6 +4596,9 @@ CREATE TABLE fin_cost_layer (
     in_date     DATE           NOT NULL COMMENT '入库日期',
     qty         DECIMAL(18, 4) NOT NULL COMMENT '结存数量',
     amount      DECIMAL(18, 2) NOT NULL COMMENT '结存金额',
+    wo_id       BIGINT                  DEFAULT NULL COMMENT '来源的完工工单，0 为其他来源，空为升级前结转、没有记录来源',
+    order_id    BIGINT                  DEFAULT NULL COMMENT '来源的采购订单，采购退货优先冲减',
+    order_item_id BIGINT                DEFAULT NULL COMMENT '来源的采购订单行，采购退货优先冲减同一行的批次',
     create_time DATETIME                DEFAULT NULL COMMENT '创建时间',
     update_time DATETIME                DEFAULT NULL COMMENT '更新时间',
     PRIMARY KEY (id),
@@ -4276,6 +4614,7 @@ CREATE TABLE fin_wo_cost (
     material_cost   DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '本期直接材料',
     labor_cost      DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '本期直接人工 = 工时 × 人工费率',
     overhead_cost   DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '本期制造费用 = 工时 × 制造费用率',
+    outsource_cost DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '本期工序委外加工费',
     hours           DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '本期报工工时',
     finished_qty    DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '本期完工入库数量',
     finished_amount DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '本期完工产品成本',
@@ -4287,6 +4626,23 @@ CREATE TABLE fin_wo_cost (
     PRIMARY KEY (id),
     UNIQUE KEY uk_wo_cost (period, wo_id, tenant_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '工单成本';
+
+CREATE TABLE fin_wo_material_cost (
+    id            BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id     BIGINT         NOT NULL DEFAULT 1 COMMENT '租户ID',
+    period        INT            NOT NULL COMMENT '会计期间',
+    wo_id         BIGINT         NOT NULL COMMENT '生产工单',
+    material_id   BIGINT         NOT NULL COMMENT '领用物料',
+    issued_qty    DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '截至期末的净领料数量',
+    issued_amount DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '截至期末的净领料金额',
+    wip_qty       DECIMAL(18, 4) NOT NULL DEFAULT 0 COMMENT '其中仍在在产品中的数量',
+    wip_amount    DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '其中仍在在产品中的金额',
+    create_time   DATETIME       DEFAULT NULL COMMENT '创建时间',
+    update_time   DATETIME       DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_wo_material_cost (wo_id, material_id, period, tenant_id),
+    KEY idx_wo_material_period (period, tenant_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '工单各物料的累计净领料和在产品余额：以后期间退料按实际金额冲减';
 
 -- 标准成本：按版本保存（生效期间），采购件手工维护单价，自制件按默认 BOM 和工艺路线卷算；成本差异分析取所在期间生效的版本
 CREATE TABLE fin_std_cost_version (
@@ -4316,7 +4672,8 @@ CREATE TABLE fin_std_cost (
     material_cost DECIMAL(18, 6) NOT NULL DEFAULT 0 COMMENT '单位材料成本：采购件为标准单价，自制件为子件标准成本 × 用量（含损耗）',
     labor_cost    DECIMAL(18, 6) NOT NULL DEFAULT 0 COMMENT '单位人工成本 = 标准工时 × 人工费率',
     overhead_cost DECIMAL(18, 6) NOT NULL DEFAULT 0 COMMENT '单位制造费用 = 标准工时 × 制造费用率',
-    unit_cost     DECIMAL(18, 6) NOT NULL DEFAULT 0 COMMENT '单位标准成本 = 材料 + 人工 + 制造费用',
+    outsource_cost DECIMAL(18, 6) NOT NULL DEFAULT 0 COMMENT '单位工序委外加工费（不含税，小规模纳税人含税）',
+    unit_cost     DECIMAL(18, 6) NOT NULL DEFAULT 0 COMMENT '单位标准成本 = 材料 + 人工 + 制造费用 + 委外加工费',
     std_hours     DECIMAL(18, 6) NOT NULL DEFAULT 0 COMMENT '单位标准工时（本级工序合计）',
     create_time   DATETIME                DEFAULT NULL COMMENT '创建时间',
     update_time   DATETIME                DEFAULT NULL COMMENT '更新时间',
@@ -4769,6 +5126,17 @@ CREATE TABLE hr_salary_history (
     PRIMARY KEY (id),
     UNIQUE KEY uk_salary_history (employee_id, effective_date, tenant_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '薪资历史（按生效日期，工资表按月末生效的薪资计算）';
+
+CREATE TABLE hr_payroll_month (
+    id                 BIGINT   NOT NULL AUTO_INCREMENT COMMENT '主键',
+    tenant_id          BIGINT   NOT NULL DEFAULT 1 COMMENT '租户ID',
+    period             INT      NOT NULL COMMENT '工资月份 yyyyMM',
+    attendance_changed TINYINT  NOT NULL DEFAULT 0 COMMENT '工资生成后考勤或假勤已变动',
+    create_time        DATETIME          DEFAULT NULL COMMENT '创建时间',
+    update_time        DATETIME          DEFAULT NULL COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_payroll_month (period, tenant_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '工资月份互斥和考勤变动标记';
 
 CREATE TABLE hr_payroll (
     id                BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
@@ -5299,6 +5667,7 @@ CREATE TABLE pm_cost (
     project_id  BIGINT         NOT NULL COMMENT '项目',
     cost_type   VARCHAR(16)    NOT NULL COMMENT '成本类型(字典 pm_cost_type)，人工成本来自工时，不在此录入',
     amount      DECIMAL(18, 2) NOT NULL COMMENT '金额（不含税）',
+    estimated_amount     DECIMAL(18, 2) DEFAULT NULL COMMENT '项目领料核算前暂估金额',
     cost_date   DATE           NOT NULL COMMENT '发生日期',
     description VARCHAR(255)            DEFAULT NULL COMMENT '说明',
     source      VARCHAR(16)    NOT NULL DEFAULT 'MANUAL' COMMENT '来源 MANUAL手工 ISSUE项目领料',
@@ -5310,7 +5679,8 @@ CREATE TABLE pm_cost (
     create_time DATETIME                DEFAULT NULL COMMENT '创建时间',
     update_time DATETIME                DEFAULT NULL COMMENT '更新时间',
     PRIMARY KEY (id),
-    KEY idx_pm_cost (project_id, cost_type)
+    KEY idx_pm_cost (project_id, cost_type),
+    KEY idx_pm_issue (source_no, source, tenant_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '项目费用';
 
 CREATE TABLE pm_revenue (
@@ -5324,6 +5694,7 @@ CREATE TABLE pm_revenue (
     cost            DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '本次结转的成本',
     labor_cost      DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '本次入账的人工成本',
     expense_cost    DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT '本次入账的费用',
+    issue_cost           DECIMAL(18, 2) DEFAULT NULL COMMENT '本次结转的项目领料成本',
     voucher_id      BIGINT                  DEFAULT NULL COMMENT '月结凭证',
     create_by       BIGINT                  DEFAULT NULL COMMENT '月结人',
     create_time     DATETIME                DEFAULT NULL COMMENT '创建时间',
@@ -5690,6 +6061,7 @@ CREATE TABLE ai_report (
     title             VARCHAR(100) NOT NULL COMMENT '标题',
     content           MEDIUMTEXT COMMENT '报告正文（Markdown），列表不返回',
     user_id           BIGINT                DEFAULT NULL COMMENT '生成人，定时任务自动生成时为空（自动报告只有全部数据权限的用户能看）',
+    auto_slot         TINYINT               DEFAULT NULL COMMENT '有效自动报告取 1，手工或失败报告为空',
     sources           VARCHAR(500)          DEFAULT NULL COMMENT '包含的数据来源标识，逗号分隔',
     snapshot          MEDIUMTEXT COMMENT '交给模型的数据快照（JSON），列表不返回',
     status            VARCHAR(16)  NOT NULL COMMENT '状态 GENERATING生成中 DONE已完成 FAILED失败（AiReportStatus）',
@@ -5699,12 +6071,17 @@ CREATE TABLE ai_report (
     create_time       DATETIME              DEFAULT NULL COMMENT '生成时间',
     update_time       DATETIME              DEFAULT NULL COMMENT '更新时间',
     PRIMARY KEY (id),
+    UNIQUE KEY uk_ai_report_auto (tenant_id, period_type, period_start, auto_slot),
     KEY idx_ai_report_period (tenant_id, period_type, period_start),
     KEY idx_ai_report_user (user_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '智能报告（周报 / 月报）';
 
 INSERT INTO sys_tenant (id, name, admin_user_id, status, remark, create_time, update_time) VALUES
 (1, '柠檬科技', 1, 1, '平台租户（运营方），不受套餐限制', NOW(), NOW());
+
+INSERT INTO fin_book_control (tenant_id, kind, revision, create_time, update_time) VALUES
+(1, 'CLOSE', 0, NOW(), NOW()),
+(1, 'COST', 0, NOW(), NOW());
 
 INSERT INTO sys_dept (id, parent_id, name, sort, leader_user_id, status, create_time, update_time) VALUES
 (1,   0,  '柠檬科技', 1, 1,    1, NOW(), NOW()),
@@ -6814,7 +7191,8 @@ INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, s
 ('wms_hold_status', '待检', 'PENDING', 'orange', 1, 1, NOW(), NOW()),
 ('wms_hold_status', '不合格', 'REJECTED', 'red', 2, 1, NOW(), NOW()),
 ('wms_hold_status', '已放行', 'RELEASED', 'green', 3, 1, NOW(), NOW()),
-('wms_hold_status', '已退货', 'RETURNED', 'default', 4, 1, NOW(), NOW());
+('wms_hold_status', '已退货', 'RETURNED', 'default', 4, 1, NOW(), NOW()),
+('wms_hold_status', '待报废', 'SCRAPPING', 'volcano', 5, 1, NOW(), NOW());
 
 INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, create_time, update_time) VALUES
 ('fin_voucher_source', '项目', 'PROJECT', 'geekblue', 11, 1, NOW(), NOW());
@@ -6915,7 +7293,8 @@ INSERT INTO sys_role_menu (role_id, menu_id) VALUES (2, 274);
 INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
 (275, 921, '产能排程', 'C', 'capacity', 'mes/capacity/index', 'mes:capacity:list', 'ScheduleOutlined', 3, 1, 1, NOW(), NOW()),
 (2750, 275, '排程与日历', 'F', NULL, NULL, 'mes:capacity:edit', NULL, 1, 1, 1, NOW(), NOW()),
-(1627, 162, '改量与拆分', 'F', NULL, NULL, 'mes:wo:change', NULL, 8, 1, 1, NOW(), NOW());
+(1627, 162, '改量与拆分', 'F', NULL, NULL, 'mes:wo:change', NULL, 8, 1, 1, NOW(), NOW()),
+(1628, 162, '撤销报工', 'F', NULL, NULL, 'mes:wo:reportRevoke', NULL, 9, 1, 1, NOW(), NOW());
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES (2, 275);
 
 INSERT INTO sys_dict_type (id, name, type, status, remark, create_time, update_time) VALUES
@@ -7123,7 +7502,7 @@ INSERT INTO sys_role_menu (role_id, menu_id) VALUES
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES
 (8, 3), (8, 4), (8, 6), (8, 7), (8, 8), (8, 120), (8, 121), (8, 122), (8, 123), (8, 124), (8, 134), (8, 137),
 (8, 160), (8, 162), (8, 163), (8, 164), (8, 165), (8, 166), (8, 167), (8, 169), (8, 170), (8, 209), (8, 279), (8, 280),
-(8, 1624), (8, 1625), (8, 1626), (8, 1630), (8, 1631), (8, 1632), (8, 1640), (8, 1641), (8, 1642), (8, 1650), (8, 1651), (8, 1652),
+(8, 1624), (8, 1625), (8, 1626), (8, 1628), (8, 1630), (8, 1631), (8, 1632), (8, 1640), (8, 1641), (8, 1642), (8, 1650), (8, 1651), (8, 1652),
 (8, 1700), (8, 2790), (8, 2800);
 INSERT INTO sys_role_menu (role_id, menu_id) VALUES
 (9, 3), (9, 4), (9, 5), (9, 7), (9, 8), (9, 10), (9, 120), (9, 121), (9, 122), (9, 123), (9, 124), (9, 134),
@@ -8487,3 +8866,61 @@ INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, s
 ('scm_price_validity', '未生效', 'PENDING', 'blue', 1, 1, 1, NOW(), NOW()),
 ('scm_price_validity', '生效中', 'ACTIVE', 'green', 2, 1, 1, NOW(), NOW()),
 ('scm_price_validity', '已过期', 'EXPIRED', 'default', 3, 1, 1, NOW(), NOW());
+-- 不合格处理状态：待挑选（评审为挑选，等待录入挑选结果）
+INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, builtin, create_time, update_time) VALUES
+('qms_ncr_status', '待挑选', 'SORTING', 'cyan', 5, 1, 1, NOW(), NOW());
+-- 批次追溯：质量工程师、总经理、普通用户可查看
+INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
+(480, 965, '批次追溯', 'C', 'trace', 'qms/trace/index', 'qms:trace:list', 'NodeIndexOutlined', 3, 1, 1, NOW(), NOW());
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES (2, 480), (3, 480), (14, 480);
+-- 工序委外：状态、收发字典，菜单（生产计划员全部，车间主管收发，总经理、普通用户查看）
+INSERT INTO sys_dict_type (id, name, type, kind, status, remark, create_time, update_time) VALUES
+(233, '工序委外状态', 'mes_op_outsource_status', 'SYSTEM', 1, '工序委外单的状态', NOW(), NOW()),
+(234, '工序委外收发', 'mes_op_outsource_move', 'SYSTEM', 1, '工序委外的发出、收回', NOW(), NOW());
+INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, builtin, create_time, update_time) VALUES
+('mes_op_outsource_status', '草稿', 'DRAFT', 'default', 1, 1, 1, NOW(), NOW()),
+('mes_op_outsource_status', '审批中', 'APPROVING', 'processing', 2, 1, 1, NOW(), NOW()),
+('mes_op_outsource_status', '执行中', 'EXECUTING', 'blue', 3, 1, 1, NOW(), NOW()),
+('mes_op_outsource_status', '已完成', 'DONE', 'green', 4, 1, 1, NOW(), NOW()),
+('mes_op_outsource_status', '已关闭', 'CLOSED', 'default', 5, 1, 1, NOW(), NOW()),
+('mes_op_outsource_move', '发出', 'SEND', 'orange', 1, 1, 1, NOW(), NOW()),
+('mes_op_outsource_move', '收回', 'RECEIVE', 'green', 2, 1, 1, NOW(), NOW());
+INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
+(481, 922, '工序委外', 'C', 'op-outsource', 'mes/opOutsource/index', 'mes:opOutsource:list', 'SwapOutlined', 5, 1, 1, NOW(), NOW()),
+(4810, 481, '委外单维护', 'F', NULL, NULL, 'mes:opOutsource:add', NULL, 1, 1, 1, NOW(), NOW()),
+(4811, 481, '发出与收回', 'F', NULL, NULL, 'mes:opOutsource:move', NULL, 2, 1, 1, NOW(), NOW());
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES
+(2, 481), (3, 481), (7, 481), (7, 4810), (7, 4811), (8, 481), (8, 4811);
+INSERT INTO wf_model (model_key, name, category, sort, status, design_json, remark, create_time, update_time) VALUES
+('mes_op_outsource', '工序委外审批', 'PRODUCTION', 33, 1, '{"form": [], "flow": {"id": "start", "type": "START", "name": "发起人", "next": {"id": "leader", "type": "APPROVER", "name": "部门主管审批", "assignee": {"type": "DEPT_LEADER", "ids": [], "names": [], "level": 1}, "approveMode": "OR", "emptyAction": "TO_ADMIN", "next": null}}}', '内置流程（未发布）：部门主管审批。发布后工序委外单提交需审批，通过后才能发出；流程变量 amount（含税加工费）、totalQty、supplierName、orderNo', NOW(), NOW());
+-- 应付来源：工序委外的加工费
+INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, builtin, create_time, update_time) VALUES
+('fin_bill_source', '工序委外', 'OP_OUTSOURCE', 'orange', 20, 1, 1, NOW(), NOW());
+-- 派工：状态字典，菜单（生产计划员、车间主管派工，总经理查看；车间主管、普通用户有我的任务）
+INSERT INTO sys_dict_type (id, name, type, kind, status, remark, create_time, update_time) VALUES
+(235, '派工状态', 'mes_dispatch_status', 'SYSTEM', 1, '工序派工任务的状态', NOW(), NOW());
+INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, builtin, create_time, update_time) VALUES
+('mes_dispatch_status', '待完成', 'PENDING', 'processing', 1, 1, 1, NOW(), NOW()),
+('mes_dispatch_status', '已完成', 'DONE', 'green', 2, 1, 1, NOW(), NOW()),
+('mes_dispatch_status', '已取消', 'CLOSED', 'default', 3, 1, 1, NOW(), NOW());
+INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
+(482, 922, '派工', 'C', 'dispatch', 'mes/dispatch/index', 'mes:dispatch:list', 'TeamOutlined', 6, 1, 1, NOW(), NOW()),
+(4820, 482, '派工与改派', 'F', NULL, NULL, 'mes:dispatch:edit', NULL, 1, 1, 1, NOW(), NOW()),
+(483, 922, '我的任务', 'C', 'my-task', 'mes/dispatch/mine', 'mes:dispatch:mine', 'CarryOutOutlined', 7, 1, 1, NOW(), NOW());
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES
+(2, 483), (3, 482), (7, 482), (7, 4820), (8, 482), (8, 4820), (8, 483);
+-- 出货检验
+INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, builtin, create_time, update_time) VALUES
+('mes_qc_type', '出货检验', 'OQC', 'geekblue', 5, 1, 1, NOW(), NOW());
+-- 设备点检：结果字典，菜单（车间主管设置和点检，生产计划员、总经理、普通用户查看）
+INSERT INTO sys_dict_type (id, name, type, kind, status, remark, create_time, update_time) VALUES
+(236, '点检结果', 'mes_check_result', 'SYSTEM', 1, '设备点检的结果', NOW(), NOW());
+INSERT INTO sys_dict_data (dict_type, dict_label, dict_value, tag_color, sort, status, builtin, create_time, update_time) VALUES
+('mes_check_result', '正常', 'NORMAL', 'green', 1, 1, 1, NOW(), NOW()),
+('mes_check_result', '异常', 'ABNORMAL', 'red', 2, 1, 1, NOW(), NOW());
+INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time) VALUES
+(484, 923, '设备点检', 'C', 'equipment-check', 'mes/equipmentCheck/index', 'mes:eqCheck:list', 'FileDoneOutlined', 6, 1, 1, NOW(), NOW()),
+(4840, 484, '点检录入', 'F', NULL, NULL, 'mes:eqCheck:add', NULL, 1, 1, 1, NOW(), NOW()),
+(4841, 484, '点检项目设置', 'F', NULL, NULL, 'mes:eqCheck:setup', NULL, 2, 1, 1, NOW(), NOW());
+INSERT INTO sys_role_menu (role_id, menu_id) VALUES
+(2, 484), (3, 484), (7, 484), (8, 484), (8, 4840), (8, 4841);

@@ -73,6 +73,10 @@ export const ticketAction = (id, action, data) => request.post(`/crm/ticket/${id
 /** 备件领用记录、领用备件（生成服务领用出库单）、服务收费（生成应收单） */
 export const ticketParts = (id) => request.get(`/crm/ticket/${id}/parts`)
 export const issueTicketParts = (id, data) => request.post(`/crm/ticket/${id}/parts`, data)
+/** 工单转出的不合格品处理单、纠正预防单 */
+export const ticketQuality = (id) => request.get(`/crm/ticket/${id}/quality`)
+export const ticketToNcr = (id, data) => request.post(`/crm/ticket/${id}/ncr`, data)
+export const ticketToCapa = (id, data) => request.post(`/crm/ticket/${id}/capa`, data)
 export const chargeTicket = (id, data) => request.post(`/crm/ticket/${id}/charge`, data)
 export const deleteTicket = (id) => request.delete(`/crm/ticket/${ids(id)}`)
 

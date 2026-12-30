@@ -24,15 +24,15 @@ import com.lemon.erp.modules.fin.dto.VoucherRequest;
 import com.lemon.erp.modules.fin.entity.FinAccount;
 import com.lemon.erp.modules.fin.entity.FinAdvanceApply;
 import com.lemon.erp.modules.fin.entity.FinBill;
-import com.lemon.erp.modules.fin.entity.FinCostRun;
 import com.lemon.erp.modules.fin.entity.FinDepreciation;
 import com.lemon.erp.modules.fin.entity.FinSettlement;
 import com.lemon.erp.modules.fin.entity.FinVoucher;
 import com.lemon.erp.modules.fin.entity.FinVoucherEntry;
+import com.lemon.erp.modules.fin.event.ProjectIssueValuation;
+import com.lemon.erp.modules.fin.event.ProjectVoucherWithdrawal;
 import com.lemon.erp.modules.fin.event.VoucherDeletedEvent;
 import com.lemon.erp.modules.fin.mapper.FinAdvanceApplyMapper;
 import com.lemon.erp.modules.fin.mapper.FinBillMapper;
-import com.lemon.erp.modules.fin.mapper.FinCostRunMapper;
 import com.lemon.erp.modules.fin.mapper.FinDepreciationMapper;
 import com.lemon.erp.modules.fin.mapper.FinSettlementMapper;
 import com.lemon.erp.modules.fin.mapper.FinVoucherEntryMapper;
@@ -45,6 +45,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -59,8 +60,10 @@ import static com.lemon.erp.modules.fin.model.FinConstants.periodOf;
 
 /**
  * 记账凭证：未审核 → 已审核 → 已记账，只有已记账的凭证进入账簿和报表；所在期间结账后不能再做任何修改。
+ * 记账不可逆（issue #207，《会计软件基本功能和服务规范》第二十一条）：已记账的凭证不能取消记账、修改、删除，只能红字冲销；
+ * 红字凭证记账后，来源单据可以重新生成凭证，见 {@link #isCorrected}。
  * 凭证号按期间连续编号（记-0001），由会计期间的流水分配。
- * 业务生成的凭证（应收应付、收付款、折旧、成本结转）删除后，来源单据可以重新生成
+ * 业务生成的凭证（应收应付、收付款、折旧）删除后，来源单据可以重新生成
  */
 @Service
 @RequiredArgsConstructor
@@ -83,7 +86,6 @@ public class FinVoucherService {
     private final FinSettlementMapper settlementMapper;
     private final FinAdvanceApplyMapper applyMapper;
     private final FinDepreciationMapper depreciationMapper;
-    private final FinCostRunMapper costRunMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final ApprovalSupport approvalSupport;
     private final ChangeLogger changeLogger;
@@ -120,7 +122,6 @@ public class FinVoucherService {
     /** 修改未审核的凭证；改到其他期间时重新分配凭证号 */
     @Transactional
     public void update(Long id, VoucherRequest req) {
-        Object before = voucherMapper.selectById(id);
         FinVoucher old = getWithStatus(id, VoucherStatus.DRAFT);
         if (old.getSourceType() != VoucherSource.MANUAL) {
             throw new BizException("fin.error.vouchersGeneratedBusinessDocumentsCannotModified");
@@ -145,64 +146,112 @@ public class FinVoucherService {
         }
         voucherMapper.update(update);
         DetailLines.replace(entryMapper, FinVoucherEntry::getVoucherId, id, entries, FinVoucherEntry::setVoucherId, entryMapper::insertBatch);
-        changeLogger.log("fin_voucher", id, before, voucherMapper.selectById(id), CHANGE_FIELDS);
+        changeLogger.log("fin_voucher", id, old, voucherMapper.selectById(id), CHANGE_FIELDS);
     }
 
     /** 删除未审核的凭证，解除来源单据的关联 */
     @Transactional
     public void delete(List<Long> ids) {
-        for (Long id : ids) {
-            FinVoucher v = getWithStatus(id, VoucherStatus.DRAFT);
+        List<FinVoucher> vouchers = sorted(ids).stream().map(id -> getWithStatus(id, VoucherStatus.DRAFT)).toList();
+        for (FinVoucher v : vouchers) {
             periodService.checkOpen(v.getPeriod());
             if (UNDELETABLE_SOURCES.contains(v.getSourceType())) {
                 throw new BizException("fin.error.voucherGeneratedCannotDeletedCancelBusiness",
                         v.getVoucherNo(), Messages.get(sourceLabel(v.getSourceType())), v.getSourceNo());
             }
         }
-        // 删除红字冲销凭证后，原凭证可以重新冲销
-        List<Long> originals = voucherMapper.selectByIds(ids).stream().map(FinVoucher::getReversalOf).filter(java.util.Objects::nonNull).toList();
+        checkProjectWithdrawal(vouchers);
+        // 删除未记账的红字冲销凭证后，原凭证可以重新冲销
+        List<Long> originals = vouchers.stream().map(FinVoucher::getReversalOf).filter(Objects::nonNull).toList();
         if (!originals.isEmpty()) {
             voucherMapper.update(Wrappers.<FinVoucher>lambdaUpdate().set(FinVoucher::getReversed, 0).in(FinVoucher::getId, originals));
         }
-        entryMapper.delete(Wrappers.<FinVoucherEntry>lambdaQuery().in(FinVoucherEntry::getVoucherId, ids));
-        voucherMapper.deleteByIds(ids);
+        vouchers.forEach(this::remove);
+        unlink(ids);
+    }
+
+    /** 解除来源单据与凭证的关联，来源单据可以重新生成凭证。凭证已删除或已红字更正时调用 */
+    private void unlink(List<Long> ids) {
         billMapper.update(Wrappers.<FinBill>lambdaUpdate().set(FinBill::getVoucherId, null).in(FinBill::getVoucherId, ids));
         settlementMapper.update(Wrappers.<FinSettlement>lambdaUpdate().set(FinSettlement::getVoucherId, null).in(FinSettlement::getVoucherId, ids));
         // 收付款中冲抵预收预付的分录在收付款凭证中
         applyMapper.update(Wrappers.<FinAdvanceApply>lambdaUpdate().set(FinAdvanceApply::getVoucherId, null).in(FinAdvanceApply::getVoucherId, ids));
         depreciationMapper.update(Wrappers.<FinDepreciation>lambdaUpdate().set(FinDepreciation::getVoucherId, null).in(FinDepreciation::getVoucherId, ids));
-        costRunMapper.update(Wrappers.<FinCostRun>lambdaUpdate().set(FinCostRun::getVoucherId, null).in(FinCostRun::getVoucherId, ids));
         eventPublisher.publishEvent(new VoucherDeletedEvent(ids));
     }
 
-    /** 凭证状态，凭证不存在时为 null */
-    public VoucherStatus statusOf(Long id) {
+    /** 凭证已记账且没有红字更正：来源单据不能撤销 */
+    public boolean isPostedEffective(Long id) {
         FinVoucher v = voucherMapper.selectById(id);
-        return v == null ? null : v.getStatus();
+        return v != null && v.getStatus() == VoucherStatus.POSTED && !isCorrected(v);
     }
 
-    /** 业务单据撤销时删除其生成的凭证（只能是未审核的），不受来源限制 */
+    /**
+     * 凭证是否已红字更正：红字凭证已记账，并且与原凭证在同一期间（两张凭证在本期相抵，来源单据可以撤销或重新生成凭证）。
+     * 跨期冲销的不算：重新生成的凭证仍在原期间，会使原期间多计、冲销的期间少计，需手工编制更正凭证
+     */
+    public boolean isCorrected(FinVoucher v) {
+        return v.getStatus() == VoucherStatus.POSTED && Integer.valueOf(1).equals(v.getReversed())
+                && voucherMapper.exists(Wrappers.<FinVoucher>lambdaQuery().eq(FinVoucher::getPeriod, v.getPeriod())
+                .eq(FinVoucher::getReversalOf, v.getId()).eq(FinVoucher::getStatus, VoucherStatus.POSTED));
+    }
+
+    /** 是否有该来源单号的有效凭证（不含已红字更正的）：每期只能生成一次的凭证（结转增值税、期末调汇）据此判断 */
+    public boolean existsEffective(VoucherSource source, List<String> sourceNos) {
+        return existsEffective(source, sourceNos, null);
+    }
+
+    /** 同一来源下的另一类凭证可按已知 ID 排除，例如同一工资表的发放凭证不属于计提 */
+    public boolean existsEffective(VoucherSource source, List<String> sourceNos, Long excludedId) {
+        return voucherMapper.selectList(Wrappers.<FinVoucher>lambdaQuery().eq(FinVoucher::getSourceType, source)
+                .in(FinVoucher::getSourceNo, sourceNos).ne(excludedId != null, FinVoucher::getId, excludedId))
+                .stream().anyMatch(v -> !isCorrected(v));
+    }
+
+    /** 业务单据撤销时删除其生成的凭证（只能是未审核的），不受来源限制；已红字更正的凭证保留，不影响撤销 */
     @Transactional
     public void deleteOwned(Long id) {
-        FinVoucher v = voucherMapper.selectById(id);
-        if (v == null) {
+        deleteLockedOwned(lockOwned(id));
+    }
+
+    /** 删除业务单据需要等原凭证解锁时，先锁凭证，待主单校验通过后再真正删除 */
+    FinVoucher lockOwned(Long id) {
+        return id == null ? null : voucherMapper.selectForUpdate(id);
+    }
+
+    void deleteLockedOwned(FinVoucher v) {
+        if (v == null || isCorrected(v)) {
             return;
         }
         if (v.getStatus() != VoucherStatus.DRAFT) {
             throw new BizException("fin.error.voucherApprovedUnapproveReverseFirst", v.getVoucherNo());
         }
         periodService.checkOpen(v.getPeriod());
-        entryMapper.delete(Wrappers.<FinVoucherEntry>lambdaQuery().eq(FinVoucherEntry::getVoucherId, id));
-        voucherMapper.deleteById(id);
+        remove(v);
     }
 
-    /** 预收预付、坏账、报销、借款、票据、调拨、其他收支、应收应付对冲生成的凭证与业务单据联动，不能直接删除 */
+    /** 物理删除凭证的唯一入口：只删除未审核的（已锁定），已审核、已记账的凭证和分录不会被删除 */
+    private void remove(FinVoucher v) {
+        if (voucherMapper.delete(Wrappers.<FinVoucher>lambdaQuery().eq(FinVoucher::getId, v.getId())
+                .eq(FinVoucher::getStatus, VoucherStatus.DRAFT)) == 0) {
+            throw new BizException("fin.error.statusVoucherHasChangedRefresh", v.getVoucherNo());
+        }
+        entryMapper.delete(Wrappers.<FinVoucherEntry>lambdaQuery().eq(FinVoucherEntry::getVoucherId, v.getId()));
+    }
+
+    /** 按 ID 顺序逐张锁定，避免批量操作互相等待 */
+    private static List<Long> sorted(List<Long> ids) {
+        return ids.stream().distinct().sorted().toList();
+    }
+
+    /** 成本结转、预收预付、坏账、报销、借款、票据、调拨、其他收支、应收应付对冲生成的凭证与业务单据联动，不能直接删除 */
     private static final java.util.Set<VoucherSource> UNDELETABLE_SOURCES = java.util.EnumSet.of(VoucherSource.ADVANCE,
-            VoucherSource.BAD_DEBT, VoucherSource.CLAIM, VoucherSource.LOAN,
+            VoucherSource.COST, VoucherSource.BAD_DEBT, VoucherSource.CLAIM, VoucherSource.LOAN,
             VoucherSource.NOTE, VoucherSource.TRANSFER, VoucherSource.INCOME_EXPENSE, VoucherSource.NETTING);
 
     private static String sourceLabel(VoucherSource source) {
         return switch (source) {
+            case COST -> "fin.label.costAccounting";
             case ADVANCE -> "fin.label.advanceReceiptPayment";
             case BAD_DEBT -> "fin.label.badDebtWriteOff";
             case CLAIM -> "fin.label.expenseClaim";
@@ -230,6 +279,25 @@ public class FinVoucherService {
             throw new BizException("fin.error.reversalVoucherCannotReversedAgain");
         }
         LocalDate d = date == null ? LocalDate.now() : date;
+        // 先取凭证期间锁，再检查项目依赖，与项目月结保持相同的锁顺序。
+        Long redId = insertReversal(v, d, VoucherSource.REVERSAL, VoucherStatus.DRAFT);
+        if (periodOf(d) == v.getPeriod()) {
+            checkProjectWithdrawal(List.of(v));
+        }
+        return redId;
+    }
+
+    private void checkProjectWithdrawal(List<FinVoucher> originals) {
+        List<Long> ids = originals.stream().filter(v -> v.getSourceType() == VoucherSource.PROJECT)
+                .map(FinVoucher::getId).toList();
+        if (!ids.isEmpty()) {
+            eventPublisher.publishEvent(new ProjectVoucherWithdrawal(ids));
+        }
+    }
+
+    /** 原凭证标记为已冲销，生成同科目、同方向、金额为负数的红字凭证 */
+    private Long insertReversal(FinVoucher v, LocalDate d, VoucherSource source, VoucherStatus status) {
+        Long id = v.getId();
         periodService.checkOpen(periodOf(d));
         StatusTransitions.change(voucherMapper, FinVoucher::getId, id, FinVoucher::getReversed, 0, 1,
                 "fin.error.voucherHasAlreadyReversed", v.getVoucherNo());
@@ -239,7 +307,7 @@ public class FinVoucherService {
                          + " " + v.getVoucherNo() + " " + e.getSummary(), e.getAccountId(), e.getDeptId(),
                         e.getDebit().negate(), e.getCredit().negate(), e.getProjectId(), e.getCustomerId(), e.getSupplierId(), e.getMaterialId()))
                 .toList();
-        Long redId = insert(d, 0, lines, VoucherSource.REVERSAL, v.getVoucherNo(), VoucherStatus.DRAFT);
+        Long redId = insert(d, 0, lines, source, v.getVoucherNo(), status);
         voucherMapper.update(Wrappers.<FinVoucher>lambdaUpdate().set(FinVoucher::getReversalOf, id).eq(FinVoucher::getId, redId));
         return redId;
     }
@@ -259,7 +327,7 @@ public class FinVoucherService {
         if (!approvalSupport.isAvailable(FLOW)) {
             throw new BizException("fin.error.noVoucherApprovalWorkflowDeployedApprove");
         }
-        for (Long id : ids) {
+        for (Long id : sorted(ids)) {
             FinVoucher v = getWithStatus(id, VoucherStatus.DRAFT, "fin.error.onlyUnapprovedVouchersSubmitted");
             periodService.checkOpen(v.getPeriod());
             approvalSupport.start(FLOW, id, Map.of(
@@ -286,21 +354,37 @@ public class FinVoucherService {
         transit(ids, VoucherStatus.AUDITED, VoucherStatus.DRAFT, "fin.error.onlyApprovedUnpostedVouchersUnapproved");
     }
 
-    /** 记账：已审核 → 已记账 */
-    @Transactional
+    /**
+     * 记账：已审核 → 已记账，不可撤销。红字凭证记账后，被冲销的凭证视为已更正，解除与来源单据的关联以便重新生成
+     * （与业务单据联动的来源除外：撤销业务单据后重新登记）
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void post(List<Long> ids) {
         transit(ids, VoucherStatus.AUDITED, VoucherStatus.POSTED, "fin.error.onlyApprovedVouchersPosted");
+        List<Long> originals = voucherMapper.selectByIds(ids).stream().map(FinVoucher::getReversalOf).filter(Objects::nonNull).toList();
+        if (originals.isEmpty()) {
+            return;
+        }
+        // 只有本期已抵销的原凭证解除关联。跨期红字不能充当已经撤回的后续月结。
+        List<FinVoucher> corrected = voucherMapper.selectByIds(originals).stream().filter(this::isCorrected).toList();
+        List<FinVoucher> detached = corrected.stream().filter(v -> !UNDELETABLE_SOURCES.contains(v.getSourceType())).toList();
+        if (!detached.isEmpty()) {
+            checkProjectWithdrawal(detached);
+            unlink(detached.stream().map(FinVoucher::getId).toList());
+        }
+        corrected.stream().filter(v -> v.getSourceType() == VoucherSource.COST)
+                .forEach(v -> eventPublisher.publishEvent(ProjectIssueValuation.cancel(v.getPeriod(), v.getId())));
     }
 
+    /** 反结账：本期有效的结转损益凭证各生成一张红字凭证并记账，原凭证保留。须在期间恢复为未结账之后调用 */
     @Transactional
-    public void unpost(List<Long> ids) {
-        for (Long id : ids) {
-            FinVoucher v = voucherMapper.selectById(id);
-            if (v != null && v.getSourceType() == VoucherSource.CLOSE) {
-                throw new BizException("fin.error.profitLossClosingVouchersGeneratedAutomatically");
-            }
+    public void reverseClosing(int period) {
+        List<FinVoucher> closing = voucherMapper.selectList(Wrappers.<FinVoucher>lambdaQuery()
+                .eq(FinVoucher::getPeriod, period).eq(FinVoucher::getSourceType, VoucherSource.CLOSE)
+                .eq(FinVoucher::getReversed, 0).isNull(FinVoucher::getReversalOf).orderByAsc(FinVoucher::getVoucherSeq));
+        for (FinVoucher v : closing) {
+            insertReversal(v, v.getVoucherDate(), VoucherSource.CLOSE, VoucherStatus.POSTED);
         }
-        transit(ids, VoucherStatus.POSTED, VoucherStatus.AUDITED, "fin.error.onlyPostedVouchersUnposted");
     }
 
     // ---------------------------------------------------------------- 供业务生成凭证使用
@@ -441,24 +525,18 @@ public class FinVoucherService {
     private void transit(List<Long> ids, VoucherStatus from, VoucherStatus to, String error) {
         Long userId = SecurityUtils.getUserId();
         LocalDateTime now = LocalDateTime.now();
-        for (Long id : ids) {
+        for (Long id : sorted(ids)) {
             FinVoucher v = getWithStatus(id, from, error);
             periodService.checkOpen(v.getPeriod());
             // 不相容职务分离：制单人不能审核自己的凭证（超级管理员除外，便于单人体验）
-            if (to == VoucherStatus.AUDITED && from == VoucherStatus.DRAFT && Objects.equals(v.getCreateBy(), userId)
+            if (to == VoucherStatus.AUDITED && Objects.equals(v.getCreateBy(), userId)
                     && !SecurityUtils.getLoginUser().isAdmin() && !bizRules.bool(FinBizRules.VOUCHER_SELF_AUDIT)) {
                 throw new BizException("fin.error.preparedVoucherCannotApproveYourself", v.getVoucherNo());
             }
             StatusTransitions.change(voucherMapper, FinVoucher::getId, id, FinVoucher::getStatus, from, to, update -> {
                 update.set(FinVoucher::getUpdateTime, now);
                 switch (to) {
-                    case AUDITED -> {
-                        if (from == VoucherStatus.DRAFT) {
-                            update.set(FinVoucher::getAuditBy, userId).set(FinVoucher::getAuditTime, now);
-                        } else {
-                            update.set(FinVoucher::getPostBy, null).set(FinVoucher::getPostTime, null);
-                        }
-                    }
+                    case AUDITED -> update.set(FinVoucher::getAuditBy, userId).set(FinVoucher::getAuditTime, now);
                     case POSTED -> update.set(FinVoucher::getPostBy, userId).set(FinVoucher::getPostTime, now);
                     case DRAFT -> update.set(FinVoucher::getAuditBy, null).set(FinVoucher::getAuditTime, null);
                 }
@@ -470,8 +548,9 @@ public class FinVoucherService {
         return getWithStatus(id, status, status == VoucherStatus.DRAFT ? "fin.error.voucherNotUnapprovedStatus" : status == VoucherStatus.AUDITED ? "fin.error.voucherNotApprovedStatus" : "fin.error.voucherNotPostedStatus");
     }
 
+    /** 锁定凭证后按最新的状态校验：修改、删除、审核、反审核、记账、冲销依次处理 */
     private FinVoucher getWithStatus(Long id, VoucherStatus status, String error) {
-        FinVoucher v = voucherMapper.selectById(id);
+        FinVoucher v = voucherMapper.selectForUpdate(id);
         if (v == null) {
             throw new BizException("fin.error.voucherNotFound");
         }

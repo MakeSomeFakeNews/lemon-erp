@@ -88,9 +88,13 @@ public class SysDataResetService {
             int kicked = tokenService.kickTenant(tenantId, user.tokenId());
             List<TenantDataCleaner> ordered = cleaners.orderedStream().toList();
             Set<String> masterTypes = ordered.stream().flatMap(c -> c.masterRecordTypes().stream()).collect(Collectors.toSet());
-            TenantResetContext context = new TenantResetContext(req.scope(), tenantId, masterTypes);
+            TenantResetContext context = new TenantResetContext(req.scope(), tenantId, masterTypes, () -> guard.checkOwnership(tenantId));
             log.warn("Tenant {} data reset ({}) started by user {}", tenantId, req.scope(), user.username());
-            ordered.forEach(c -> c.clean(context));
+            for (TenantDataCleaner cleaner : ordered) {
+                guard.checkOwnership(tenantId);
+                cleaner.clean(context);
+            }
+            guard.checkOwnership(tenantId);
             // 部门、门户账号可能变化：清除本租户全部用户的权限缓存（重新加载部门、角色）
             userMapper.selectList(Wrappers.<SysUser>lambdaQuery().select(SysUser::getId))
                     .forEach(u -> tokenService.evictLoginUser(u.getId()));

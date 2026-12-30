@@ -31,12 +31,14 @@ import java.util.Map;
 public class FinTenantInitializer implements TenantInitializer {
 
     private final FinCurrencyMapper currencyMapper;
+    private final FinBookControlService bookControl;
     private final FinAccountMapper accountMapper;
     private final FinIoCategoryMapper ioCategoryMapper;
     private final FinCashAccountMapper cashAccountMapper;
 
     @Override
     public void initialize(Context context) {
+        bookControl.initialize();
         List<FinCurrency> currencies = TenantContext.callAs(TenantContext.PLATFORM_TENANT_ID,
                 () -> currencyMapper.selectList(Wrappers.emptyWrapper()));
         String base = context.baseCurrency();

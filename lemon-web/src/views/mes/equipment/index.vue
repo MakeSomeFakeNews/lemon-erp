@@ -29,10 +29,14 @@
         <a-button v-perm="'mes:equipment:add'" type="primary" @click="drawer.openCreate()">
           <template #icon><PlusOutlined /></template>{{ $t('mes.equipment.add') }}
         </a-button>
+        <a-button :disabled="!selectedKeys.length" @click="openLabel">
+          <template #icon><QrcodeOutlined /></template>{{ $t('mes.equipment.printLabel') }}{{ selectedKeys.length ? ` (${selectedKeys.length})` : '' }}
+        </a-button>
       </TableToolbar>
 
       <a-table
         row-key="id"
+        :row-selection="rowSelection"
         :size="size"
         :columns="visibleColumns"
         :data-source="list"
@@ -122,6 +126,8 @@
         </a-row>
       </a-form>
     </FormDrawer>
+    <CheckItemsModal ref="checkRef" />
+    <LabelPrintModal v-model:open="labelOpen" type-key="label.equipment" :items="labelItems" />
   </div>
 </template>
 
@@ -129,12 +135,13 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import dayjs from 'dayjs'
-import { PlusOutlined, ToolOutlined } from '@ant-design/icons-vue'
+import { FileDoneOutlined, PlusOutlined, QrcodeOutlined, ToolOutlined } from '@ant-design/icons-vue'
 import { useI18n } from 'vue-i18n'
 import DictTag from '@/components/DictTag.vue'
 import FormDrawer from '@/components/FormDrawer.vue'
 import SearchForm from '@/components/SearchForm.vue'
 import TableToolbar from '@/components/TableToolbar.vue'
+import LabelPrintModal from '@/components/label/LabelPrintModal.vue'
 import WorkCenterSelect from '@/components/mes/WorkCenterSelect.vue'
 import { addEquipment, deleteEquipment, getEquipment, pageEquipment, updateEquipment } from '@/api/mes/base'
 import { useColumns } from '@/composables/useColumns'
@@ -145,6 +152,7 @@ import { useFormDrawer } from '@/composables/useFormDrawer'
 import { useTable } from '@/composables/useTable'
 import { toOptions } from '@/utils/dict'
 import { useAction } from '@/composables/useAction'
+import CheckItemsModal from './CheckItemsModal.vue'
 
 import { EquipmentStatus } from '@/constants/enums'
 const router = useRouter()
@@ -164,14 +172,14 @@ const columns = [
   { title: t('mes.equipment.periodic'), key: 'maintain', width: 260 },
   { title: t('mes.equipment.purchaseDate'), dataIndex: 'purchaseDate', width: 120 },
   { title: t('common.field.remark'), dataIndex: 'remark', width: 150, ellipsis: true },
-  actionColumn(3, [t('mes.equipment.maintain')])
+  actionColumn(4, [t('mes.eqCheck.setup'), t('mes.equipment.maintain')])
 ]
 const { checked, visibleColumns, scrollX } = useColumns(columns, 'mes-equipment')
 const showSearch = ref(true)
 
 const emptyQuery = () => ({ keyword: undefined, status: undefined, workCenterId: undefined, dueDays: undefined })
 const query = reactive(emptyQuery())
-const { list, loading, size, pagination, load, search, onTableChange, exportAll } = useTable(pageEquipment, query)
+const { list, loading, size, pagination, selectedKeys, rowSelection, load, search, onTableChange, exportAll } = useTable(pageEquipment, query)
 
 function resetQuery() {
   Object.assign(query, emptyQuery())
@@ -179,6 +187,15 @@ function resetQuery() {
 }
 
 onMounted(load)
+
+const checkRef = ref()
+// 设备标签：二维码为设备编码，小程序扫码点检、报修
+const labelOpen = ref(false)
+const labelItems = ref([])
+function openLabel() {
+  labelItems.value = list.value.filter((r) => selectedKeys.value.includes(r.id)).map((r) => ({ code: r.code, name: r.name, model: r.model, location: r.location }))
+  labelOpen.value = true
+}
 
 /** 保养到期提示：已逾期 / 7 天内 */
 function due(record) {
@@ -215,6 +232,7 @@ const remove = useAction(deleteEquipment, { successKey: 'common.msg.deleteSucces
 const rowActions = (record) => [
   { type: 'edit', perm: 'mes:equipment:edit', onClick: () => drawer.openEdit(record) },
   { key: 'maintain', label: t('mes.equipment.maintain'), icon: ToolOutlined, perm: 'mes:maintain:add', onClick: () => toMaintenance(record) },
+  { key: 'check', label: t('mes.eqCheck.setup'), icon: FileDoneOutlined, perm: 'mes:eqCheck:setup', onClick: () => checkRef.value.open(record) },
   { type: 'delete', perm: 'mes:equipment:remove', confirm: t('mes.equipment.confirmDelete', { name: record.name }), onClick: () => remove(record.id) }
 ]
 </script>

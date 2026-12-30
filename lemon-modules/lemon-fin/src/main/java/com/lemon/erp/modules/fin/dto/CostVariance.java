@@ -10,7 +10,8 @@ import java.math.BigDecimal;
  *   <li>材料价格差异 = 实际材料成本 - Σ 实际耗用量 × 子件标准成本</li>
  *   <li>材料用量差异 = Σ 实际耗用量 × 子件标准成本 - 完工数量 × 单位标准材料成本（含实际所用 BOM 与标准 BOM 的不同）</li>
  *   <li>人工效率差异 = (实际工时 - 标准工时) × 标准小时费率，人工费率差异 = 实际人工 - 实际工时 × 标准小时费率</li>
- *   <li>制造费用的效率差异、耗费差异同理；六项之和 = 实际成本 - 标准成本</li>
+ *   <li>制造费用的效率差异、耗费差异同理</li>
+ *   <li>委外加工费差异 = 实际加工费 - 完工数量 × 单位标准加工费；七项之和 = 实际成本 - 标准成本</li>
  * </ul>
  */
 @Data
@@ -28,6 +29,7 @@ public class CostVariance {
     private BigDecimal actualMaterial;
     private BigDecimal actualLabor;
     private BigDecimal actualOverhead;
+    private BigDecimal actualOutsource;
     /** 关闭工单转出的生产损失（已包含在实际成本中） */
     private BigDecimal lossAmount;
     /** 产品没有标准成本时为 false */
@@ -35,6 +37,7 @@ public class CostVariance {
     private BigDecimal stdUnitMaterial;
     private BigDecimal stdUnitLabor;
     private BigDecimal stdUnitOverhead;
+    private BigDecimal stdUnitOutsource;
     private BigDecimal stdUnitHours;
     /** Σ 实际耗用量 × 子件标准成本 */
     private BigDecimal issuedAtStd;
@@ -45,6 +48,7 @@ public class CostVariance {
     private BigDecimal stdMaterial;
     private BigDecimal stdLabor;
     private BigDecimal stdOverhead;
+    private BigDecimal stdOutsource;
     private BigDecimal stdTotal;
     private BigDecimal stdHours;
     private BigDecimal materialPrice;
@@ -53,5 +57,7 @@ public class CostVariance {
     private BigDecimal laborEfficiency;
     private BigDecimal overheadSpending;
     private BigDecimal overheadEfficiency;
+    /** 委外加工费差异 */
+    private BigDecimal outsourceVariance;
     private BigDecimal totalVariance;
 }

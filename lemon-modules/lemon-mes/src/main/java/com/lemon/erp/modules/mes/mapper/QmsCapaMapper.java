@@ -17,4 +17,7 @@ public interface QmsCapaMapper extends BaseMapper<QmsCapa> {
 
     /** 超过要求完成日期仍未关闭的 */
     List<QmsCapa> selectOverdue(@Param("today") LocalDate today);
+
+    /** 服务工单转入的 */
+    List<QmsCapa> selectByTicket(@Param("ticketId") Long ticketId);
 }

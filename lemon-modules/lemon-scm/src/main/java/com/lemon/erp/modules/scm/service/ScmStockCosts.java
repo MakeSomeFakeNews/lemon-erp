@@ -1,6 +1,7 @@
 package com.lemon.erp.modules.scm.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.lemon.erp.common.util.Decimals;
 import com.lemon.erp.modules.scm.entity.ScmCustomer;
 import com.lemon.erp.modules.scm.entity.ScmOrder;
 import com.lemon.erp.modules.scm.entity.ScmSupplier;
@@ -14,7 +15,6 @@ import com.lemon.erp.modules.scm.model.TradeKind;
 import com.lemon.erp.modules.wms.dto.StockDocItemRequest;
 import com.lemon.erp.modules.wms.dto.StockDocRequest;
 import com.lemon.erp.modules.wms.model.MovingAverage;
-import com.lemon.erp.modules.wms.model.StockBizType;
 import com.lemon.erp.modules.wms.service.StockCostService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -22,6 +22,7 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -44,26 +45,33 @@ public class ScmStockCosts {
     private final ScmTradeDocMapper docMapper;
     private final StockCostService costService;
 
+    /** 同一条来源明细的业务单价、成本单价及实际成本金额 */
+    public record Priced(StockDocRequest request, List<BigDecimal> amounts) {
+    }
+
     /**
      * @param items     与 req.items() 一一对应（按顺序）
      * @param taxInCost 采购的进项税额计入成本（小规模纳税人）
      */
-    public StockDocRequest enrich(TradeKind kind, ScmOrder order, List<ScmTradeDocItem> items, boolean taxInCost, StockDocRequest req) {
-        Map<Long, BigDecimal> returnCosts = kind == TradeKind.SALES_RETURN ? originalOutCosts(order.getId()) : Map.of();
+    public Priced enrich(TradeKind kind, ScmOrder order, List<ScmTradeDocItem> items, boolean taxInCost, StockDocRequest req) {
+        Map<Long, StockCostService.CostSum> returnCosts = kind == TradeKind.SALES_RETURN ? returnCosts(order.getId()) : Map.of();
+        List<BigDecimal> amounts = new ArrayList<>(items.size());
         List<StockDocItemRequest> enriched = new ArrayList<>(items.size());
         for (int i = 0; i < items.size(); i++) {
             ScmTradeDocItem item = items.get(i);
             BigDecimal bizPrice = netPrice(item);
-            BigDecimal costPrice = taxInCost ? grossPrice(item) : bizPrice;
+            BigDecimal netCost = taxInCost ? item.getAmount() : item.getAmount().subtract(Decimals.nz(item.getTaxAmount()));
             BigDecimal cost = switch (kind) {
-                case PURCHASE_IN -> withFreight(item, costPrice, taxInCost);
-                case PURCHASE_RETURN -> costPrice;
-                case SALES_RETURN -> returnCosts.get(item.getMaterialId());
+                case PURCHASE_IN -> netCost.add(Decimals.nz(item.getFreightShare()));
+                case PURCHASE_RETURN -> netCost;
+                case SALES_RETURN -> takeCost(returnCosts, item);
                 case SALES_OUT -> null;
             };
-            enriched.add(req.items().get(i).withCost(cost, bizPrice));
+            amounts.add(cost);
+            BigDecimal unit = cost == null ? null : cost.divide(item.getQty(), MovingAverage.PRICE_SCALE, RoundingMode.HALF_UP);
+            enriched.add(req.items().get(i).withCost(unit, bizPrice));
         }
-        return req.withItems(enriched).withPartner(order.getPartnerId(), partnerName(kind.getOrderKind(), order.getPartnerId()));
+        return new Priced(req.withItems(enriched).withPartner(order.getPartnerId(), partnerName(kind.getOrderKind(), order.getPartnerId())), amounts);
     }
 
     /** 行不含税单价（本位币）= (价税合计 − 税额) / 数量 */
@@ -75,35 +83,33 @@ public class ScmStockCosts {
         return item.getAmount().subtract(tax).divide(item.getQty(), MovingAverage.PRICE_SCALE, RoundingMode.HALF_UP);
     }
 
-    /** 行含税单价（本位币）= 价税合计 / 数量（小规模纳税人的采购成本） */
-    static BigDecimal grossPrice(ScmTradeDocItem item) {
-        if (item.getQty() == null || item.getQty().signum() == 0 || item.getAmount() == null) {
+    /** 出库流水为负、退货入库为正。按订单物料配对历史两类流水，已退清的批次不再参与计价。 */
+    private Map<Long, StockCostService.CostSum> returnCosts(Long orderId) {
+        List<ScmTradeDoc> docs = docMapper.selectList(Wrappers.<ScmTradeDoc>lambdaQuery()
+                .select(ScmTradeDoc::getWmsDocId, ScmTradeDoc::getKind)
+                .eq(ScmTradeDoc::getOrderId, orderId)
+                .in(ScmTradeDoc::getKind, TradeKind.SALES_OUT, TradeKind.SALES_RETURN));
+        Map<Long, StockCostService.CostSum> balances = new HashMap<>();
+        for (TradeKind kind : List.of(TradeKind.SALES_OUT, TradeKind.SALES_RETURN)) {
+            List<Long> ids = docs.stream().filter(d -> d.getKind() == kind).map(ScmTradeDoc::getWmsDocId)
+                    .filter(Objects::nonNull).toList();
+            costService.docCosts(kind.getStockKind(), ids).forEach((id, cost) ->
+                    balances.merge(id, new StockCostService.CostSum(cost.qty().negate(), cost.amount().negate()),
+                            (a, b) -> new StockCostService.CostSum(a.qty().add(b.qty()), a.amount().add(b.amount()))));
+        }
+        return balances;
+    }
+
+    /** 同一物料的拆行依次冲销，最后一笔取剩余成本。直接退货无历史时仍按当前均价。 */
+    private static BigDecimal takeCost(Map<Long, StockCostService.CostSum> balances, ScmTradeDocItem item) {
+        Long id = item.getMaterialId();
+        StockCostService.CostSum left = balances.get(id);
+        if (left == null || left.qty().signum() <= 0) {
             return null;
         }
-        return item.getAmount().divide(item.getQty(), MovingAverage.PRICE_SCALE, RoundingMode.HALF_UP);
-    }
-
-    /**
-     * 采购入库的成本单价：(行不含税金额 + 分摊的运费) / 数量；小规模纳税人按行价税合计
-     *
-     * @param price     不含税单价，或小规模纳税人的含税单价（没有运费时直接返回）
-     * @param taxInCost 进项税额计入成本
-     */
-    static BigDecimal withFreight(ScmTradeDocItem item, BigDecimal price, boolean taxInCost) {
-        BigDecimal freight = item.getFreightShare();
-        if (price == null || freight == null || freight.signum() == 0) {
-            return price;
-        }
-        BigDecimal tax = taxInCost || item.getTaxAmount() == null ? BigDecimal.ZERO : item.getTaxAmount();
-        return item.getAmount().subtract(tax).add(freight).divide(item.getQty(), MovingAverage.PRICE_SCALE, RoundingMode.HALF_UP);
-    }
-
-    /** 订单已有销售出库的实际出库成本（各物料 成本金额 / 数量） */
-    private Map<Long, BigDecimal> originalOutCosts(Long orderId) {
-        List<Long> wmsDocIds = docMapper.selectList(Wrappers.<ScmTradeDoc>lambdaQuery().select(ScmTradeDoc::getWmsDocId)
-                        .eq(ScmTradeDoc::getOrderId, orderId).eq(ScmTradeDoc::getKind, TradeKind.SALES_OUT))
-                .stream().map(ScmTradeDoc::getWmsDocId).filter(Objects::nonNull).toList();
-        return costService.docUnitCosts(StockBizType.OUT, wmsDocIds);
+        BigDecimal amount = OrderLineAmounts.portion(left.amount(), item.getQty(), left.qty());
+        balances.put(id, new StockCostService.CostSum(left.qty().subtract(item.getQty()), left.amount().subtract(amount)));
+        return amount;
     }
 
     private String partnerName(OrderKind kind, Long partnerId) {

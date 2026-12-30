@@ -43,6 +43,10 @@ public record StdCostBreakdown(FinStdCost row, List<Part> items, List<BomOp> ops
         private BigDecimal stdHours;
         private BigDecimal laborRate;
         private BigDecimal overheadRate;
+        /** 委外工序的含税加工单价，不是委外工序时为空 */
+        private BigDecimal outsourcePrice;
+        /** 委外工序计入成本的加工费 */
+        private BigDecimal outsource;
         private BigDecimal labor;
         private BigDecimal overhead;
     }

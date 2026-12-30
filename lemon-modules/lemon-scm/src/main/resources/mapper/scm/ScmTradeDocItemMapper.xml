@@ -18,25 +18,47 @@
 
     <insert id="insertBatch">
         INSERT INTO scm_trade_doc_item (doc_id, order_item_id, material_id, warehouse_id, location_id, batch_no, production_date,
-                                        expiry_date, qty, price, tax_rate, amount, tax_amount, gross_price, discount_share,
-                                        freight_share, serial_nos, remark, orig_price, discount_rate, discount_amount, weight,
+                                        expiry_date, qty, price, tax_rate, amount, amount_fc, discount_share_fc, tax_amount, gross_price, discount_share,
+                                        freight_share, serial_nos, remark, orig_price, discount_rate, discount_amount, line_discount_fc, weight,
                                         create_time, update_time) VALUES
         <foreach collection="list" item="i" separator=",">
             (#{i.docId}, #{i.orderItemId}, #{i.materialId}, #{i.warehouseId}, #{i.locationId}, #{i.batchNo}, #{i.productionDate},
-             #{i.expiryDate}, #{i.qty}, #{i.price}, #{i.taxRate}, #{i.amount}, #{i.taxAmount}, #{i.grossPrice},
+             #{i.expiryDate}, #{i.qty}, #{i.price}, #{i.taxRate}, #{i.amount}, #{i.amountFc}, #{i.discountShareFc}, #{i.taxAmount}, #{i.grossPrice},
              COALESCE(CAST(#{i.discountShare} AS DECIMAL(18, 2)), 0), COALESCE(CAST(#{i.freightShare} AS DECIMAL(18, 2)), 0), #{i.serialNos},
              #{i.remark}, #{i.origPrice}, #{i.discountRate}, COALESCE(CAST(#{i.discountAmount} AS DECIMAL(18, 2)), 0),
-             COALESCE(CAST(#{i.weight} AS DECIMAL(18, 4)), 0), NOW(), NOW())
+             #{i.lineDiscountFc}, COALESCE(CAST(#{i.weight} AS DECIMAL(18, 4)), 0), NOW(), NOW())
         </foreach>
     </insert>
 
-    <select id="selectLastWmsDocs" resultType="java.util.Map">
-        SELECT i.order_item_id AS "orderItemId", MAX(d.wms_doc_id) AS "wmsDocId"
+    <!-- 订单行的出入库单，从最近的一张开始 -->
+    <select id="selectWmsDocs" resultType="java.util.Map">
+        SELECT DISTINCT i.order_item_id AS "orderItemId", d.wms_doc_id AS "wmsDocId"
         FROM scm_trade_doc_item i
         JOIN scm_trade_doc d ON d.id = i.doc_id
         WHERE d.kind = #{kind} AND d.wms_doc_id IS NOT NULL
           AND i.order_item_id IN <foreach collection="orderItemIds" item="id" open="(" separator="," close=")">#{id}</foreach>
-        GROUP BY i.order_item_id
+        ORDER BY d.wms_doc_id DESC
+    </select>
+
+    <select id="selectPostings" resultType="com.lemon.erp.modules.scm.dto.TradePosting" flushCache="true">
+        SELECT d.id AS doc_id, i.order_item_id,
+               CASE WHEN d.kind IN ('SALES_RETURN', 'PURCHASE_RETURN') THEN -1 ELSE 1 END AS direction,
+               SUM(i.qty) AS qty, SUM(i.amount) AS amount, SUM(i.discount_share) AS discount_share,
+               SUM(i.discount_amount) AS line_discount, SUM(i.amount_fc) AS amount_fc, SUM(i.discount_share_fc) AS discount_share_fc,
+               d.amount_fc AS doc_amount_fc, d.exchange_rate, oi.close_adjust, oi.close_adjust_net,
+               SUM(i.tax_amount) AS tax_amount, MAX(CASE WHEN i.tax_rate = oi.tax_rate THEN 0 ELSE 1 END) AS tax_changed,
+               oi.close_adjust_base, SUM(i.line_discount_fc) AS line_discount_fc, d.replenish, d.discount_adjust
+        FROM scm_trade_doc d
+        JOIN scm_trade_doc_item i ON i.doc_id = d.id
+        JOIN scm_order_item oi ON oi.id = i.order_item_id
+        WHERE d.order_id = #{orderId}
+        GROUP BY d.id, i.order_item_id, d.kind, d.amount_fc, d.exchange_rate, oi.close_adjust, oi.close_adjust_net,
+                 oi.close_adjust_base, d.replenish, d.discount_adjust
+        ORDER BY d.id, i.order_item_id
+    </select>
+
+    <select id="selectLastDocId" resultType="java.lang.Long" flushCache="true">
+        SELECT COALESCE(MAX(id), 0) FROM scm_trade_doc WHERE order_id = #{orderId}
     </select>
 
     <select id="sumQtyByDocNo" resultType="java.math.BigDecimal">

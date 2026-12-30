@@ -27,5 +27,9 @@ public interface PmCostMapper extends BaseMapper<PmCost> {
      *
      * @return [{materialId, unitCost}]
      */
-    List<Map<String, Object>> selectUnitCosts(@Param("materialIds") Collection<Long> materialIds);
+    List<Map<String, Object>> selectUnitCosts(@Param("materialIds") Collection<Long> materialIds, @Param("date") LocalDate date,
+                                               @Param("period") int period);
+
+    /** 当期每张项目领料单各物料的实发数量，按成本记录主键稳定分摊 */
+    List<Map<String, Object>> issueMovements(@Param("begin") LocalDate begin, @Param("end") LocalDate end);
 }

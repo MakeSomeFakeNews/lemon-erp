@@ -150,6 +150,12 @@
               <a-tag :color="record.method === LoanRepayMethod.CLAIM ? 'blue' : 'green'" :bordered="false">{{ record.method === LoanRepayMethod.CLAIM ? $t('fin.loan.claimOffset') : $t('fin.loan.cashRepay') }}</a-tag>
               <span v-if="record.claimNo" class="sub-text">{{ record.claimNo }}</span>
             </template>
+            <template v-else-if="column.key === 'action'">
+              <TableActions
+                v-if="record.method === LoanRepayMethod.CASH"
+                :actions="[{ type: 'reverse', key: 'revokeRepay', label: $t('fin.loan.revokeRepay'), perm: 'fin:loan:pay', confirm: $t('fin.loan.revokeRepayConfirm', { amount: formatMoney(record.amount) }), onClick: () => revokeRepay(detail.id, record.id) }]"
+              />
+            </template>
           </template>
         </a-table>
         <div class="section-title attach-title">{{ $t('fin.loan.attachments') }}</div>
@@ -164,7 +170,7 @@ import { baseMoney } from '@/utils/baseCurrency'
 import SubPage from '@/components/SubPage.vue'
 import { onMounted, reactive, ref } from 'vue'
 import { message } from 'ant-design-vue'
-import { PayCircleOutlined, PlusOutlined, TransactionOutlined } from '@ant-design/icons-vue'
+import { PayCircleOutlined, PlusOutlined, TransactionOutlined, UndoOutlined } from '@ant-design/icons-vue'
 import AttachmentPanel from '@/components/AttachmentPanel.vue'
 import DictTag from '@/components/DictTag.vue'
 import SearchForm from '@/components/SearchForm.vue'
@@ -174,7 +180,7 @@ import { actionColumn } from '@/components/common/tableActions'
 import IdentityUserSelect from '@/components/common/IdentityUserSelect.vue'
 import CashAccountSelect from '@/components/fin/CashAccountSelect.vue'
 import DeptSelect from '@/components/fin/DeptSelect.vue'
-import { addLoan, deleteLoan, getLoan, pageLoan, payLoan, repayLoan, submitLoan } from '@/api/fin'
+import { addLoan, deleteLoan, getLoan, pageLoan, payLoan, reopenLoan, repayLoan, revokeLoanPay, revokeLoanRepay, submitLoan } from '@/api/fin'
 import { useColumns } from '@/composables/useColumns'
 import { useDict } from '@/composables/useDict'
 import { useTable } from '@/composables/useTable'
@@ -199,8 +205,8 @@ const columns = [
   { title: t('common.field.status'), key: 'status', dataIndex: 'status', width: 100, dict: 'fin_loan_status' },
   { title: t('fin.loan.payVoucher'), dataIndex: 'voucherNo', width: 130 },
   { title: t('fin.loan.purpose'), dataIndex: 'purpose', ellipsis: true },
-  // 草稿：提交、删除；已审批：付款；已付款：还款
-  actionColumn(2, [t('fin.loan.pay'), t('fin.loan.repay')])
+  // 草稿：提交、删除；已审批：付款、退回草稿；已付款：还款、撤销付款
+  actionColumn(3, [t('fin.loan.pay'), t('fin.loan.repay')])
 ]
 const rowActions = (record) => {
   const draft = record.status === LoanStatus.DRAFT
@@ -208,6 +214,8 @@ const rowActions = (record) => {
     { type: 'submit', show: draft, perm: 'fin:loan:add', onClick: () => submit(record) },
     { key: 'pay', label: t('fin.loan.pay'), icon: PayCircleOutlined, show: record.status === LoanStatus.APPROVED, perm: 'fin:loan:pay', onClick: () => openPay(record, 'pay') },
     { key: 'repay', label: t('fin.loan.repay'), icon: TransactionOutlined, show: record.status === LoanStatus.PAID, perm: 'fin:loan:pay', onClick: () => openPay(record, 'repay') },
+    { type: 'reverse', key: 'revokePay', label: t('fin.loan.revokePay'), show: record.status === LoanStatus.PAID && !Number(record.repaidAmount), perm: 'fin:loan:pay', confirm: { title: t('fin.loan.revokePayConfirm', { no: record.loanNo }), description: t('fin.loan.revokePayContent') }, onClick: () => revokePay(record.id) },
+    { key: 'reopen', label: t('fin.loan.reopen'), icon: UndoOutlined, show: record.status === LoanStatus.APPROVED, perm: 'fin:loan:pay', confirm: t('fin.loan.reopenConfirm', { no: record.loanNo }), onClick: () => reopen(record.id) },
     { type: 'delete', show: draft, perm: 'fin:loan:add', confirm: t('fin.loan.confirmDelete', { no: record.loanNo }), onClick: () => remove(record.id) }
   ]
 }
@@ -229,6 +237,15 @@ async function submit(record) {
   load()
 }
 
+const revokePay = useAction(revokeLoanPay, { successKey: 'fin.loan.payRevoked', reload: () => load() })
+const reopen = useAction(reopenLoan, { successKey: 'fin.loan.reopened', reload: () => load() })
+const revokeRepay = useAction(revokeLoanRepay, {
+  successKey: 'fin.loan.repayRevoked',
+  reload: async () => {
+    load()
+    detail.value = await getLoan(detail.value.id)
+  }
+})
 const remove = useAction(deleteLoan, { successKey: 'common.msg.deleteSuccess', reload: () => load() })
 
 // ---------------------------------------------------------------- 新增
@@ -299,7 +316,8 @@ const repayColumns = [
   { title: t('common.field.date'), dataIndex: 'repayDate', width: 110 },
   { title: t('common.field.amount'), key: 'amount', width: 120, align: 'right' },
   { title: t('fin.loan.method'), key: 'method', width: 200 },
-  { title: t('fin.loan.voucher'), dataIndex: 'voucherNo', width: 110 }
+  { title: t('fin.loan.voucher'), dataIndex: 'voucherNo', width: 110 },
+  actionColumn(1, [t('fin.loan.revokeRepay')])
 ]
 const detailOpen = ref(false)
 const detail = ref()

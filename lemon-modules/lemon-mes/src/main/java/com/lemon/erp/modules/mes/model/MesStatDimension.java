@@ -14,6 +14,8 @@ public enum MesStatDimension {
     WORK_CENTER,
     /** 工序：工作中心 + 工序名称 */
     OPERATION,
+    /** 班次：工作中心 + 班次 */
+    SHIFT,
     /** 产品 */
     PRODUCT,
     /** 产品分类（业务字典 wms_material_category） */

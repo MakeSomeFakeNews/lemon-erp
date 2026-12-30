@@ -1,11 +1,14 @@
 <template>
   <a-table row-key="id" size="small" :columns="columns" :data-source="docs" :pagination="false" :scroll="{ x: scrollX }">
     <template #bodyCell="{ column, record }">
-      <template v-if="column.key === 'kind'"><DictTag type="mes_wo_doc_kind" :value="record.kind" /></template>
+      <template v-if="column.key === 'kind'">
+        <DictTag type="mes_wo_doc_kind" :value="record.kind" />
+        <a-tag v-if="record.backflushDocId" color="cyan" :bordered="false" class="basis">{{ $t('mes.wo.backflush') }}</a-tag>
+      </template>
       <template v-else-if="column.key === 'totalQty'">{{ formatQty(record.totalQty) }}</template>
       <template v-else-if="column.key === 'cost'">
         <template v-if="record.kind === WoDocKind.FINISH && record.costBasis">
-          <a-tooltip :title="$t('mes.wo.cost.breakdown', { m: money(record.materialCost), l: money(record.laborCost), o: money(record.overheadCost) })">
+          <a-tooltip :title="breakdown(record)">
             <span>{{ money(finishTotal(record)) }}</span>
           </a-tooltip>
           <a-tag :bordered="false" class="basis">{{ $t('mes.wo.cost.basis.' + record.costBasis) }}</a-tag>
@@ -40,7 +43,12 @@ defineProps({ docs: { type: Array, default: () => [] } })
 const { t } = useI18n()
 const userStore = useUserStore()
 
-const finishTotal = (r) => round2(nz(r.materialCost) + nz(r.laborCost) + nz(r.overheadCost))
+const finishTotal = (r) => round2(nz(r.materialCost) + nz(r.laborCost) + nz(r.overheadCost) + nz(r.outsourceCost))
+/** 成本构成；有工序委外时另列加工费 */
+const breakdown = (r) => {
+  const text = t('mes.wo.cost.breakdown', { m: money(r.materialCost), l: money(r.laborCost), o: money(r.overheadCost) })
+  return nz(r.outsourceCost) ? text + t('mes.wo.cost.breakdownOutsource', { v: money(r.outsourceCost) }) : text
+}
 
 const columns = computed(() => [
   { title: t('mes.wo.docNo'), dataIndex: 'docNo', width: 170 },

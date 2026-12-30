@@ -2,10 +2,11 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.lemon.erp.modules.wms.mapper.WmsMaterialCostMapper">
 
-    <select id="selectForUpdate" resultType="com.lemon.erp.modules.wms.entity.WmsMaterialCost">
+    <!-- 单租户也使用完整的物料、租户唯一键，避免锁住相邻物料的首次入库。 -->
+    <select id="lockCosts" resultType="com.lemon.erp.modules.wms.entity.WmsMaterialCost">
         SELECT id, material_id, qty, amount, unit_cost
         FROM wms_material_cost
-        WHERE material_id IN <foreach collection="materialIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        WHERE tenant_id = #{tenantId} AND material_id IN <foreach collection="materialIds" item="id" open="(" separator="," close=")">#{id}</foreach>
         ORDER BY material_id
         FOR UPDATE
     </select>

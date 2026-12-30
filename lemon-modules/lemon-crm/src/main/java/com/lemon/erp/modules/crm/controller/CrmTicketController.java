@@ -8,7 +8,10 @@ import com.lemon.erp.framework.log.OperType;
 import com.lemon.erp.framework.security.SecurityUtils;
 import com.lemon.erp.modules.crm.dto.TicketActionRequest;
 import com.lemon.erp.modules.crm.dto.TicketChargeRequest;
+import com.lemon.erp.modules.crm.dto.TicketCapaRequest;
+import com.lemon.erp.modules.crm.dto.TicketNcrRequest;
 import com.lemon.erp.modules.crm.dto.TicketPartsRequest;
+import com.lemon.erp.modules.crm.dto.TicketQuality;
 import com.lemon.erp.modules.crm.dto.TicketRequest;
 import com.lemon.erp.modules.crm.dto.WarrantyInfo;
 import com.lemon.erp.modules.crm.entity.CrmTicket;
@@ -88,6 +91,29 @@ public class CrmTicketController {
     public R<Void> update(@PathVariable Long id, @Valid @RequestBody TicketRequest req) {
         ticketService.update(id, req);
         return R.ok();
+    }
+
+    /** 工单转出的不合格品处理单、纠正预防单 */
+    @GetMapping("/{id}/quality")
+    @PreAuthorize("@ss.hasPerm('crm:ticket:list')")
+    public R<TicketQuality> quality(@PathVariable Long id) {
+        return R.ok(ticketService.quality(id));
+    }
+
+    /** 转不合格品处理单 */
+    @PostMapping("/{id}/ncr")
+    @PreAuthorize("@ss.hasPerm('crm:ticket:handle')")
+    @OperLog(title = "服务工单-转不合格品", type = OperType.INSERT) // i18n-ignore 操作日志标题存库
+    public R<Long> createNcr(@PathVariable Long id, @Valid @RequestBody TicketNcrRequest req) {
+        return R.ok(ticketService.createNcr(id, req));
+    }
+
+    /** 发起纠正预防（8D） */
+    @PostMapping("/{id}/capa")
+    @PreAuthorize("@ss.hasPerm('crm:ticket:handle')")
+    @OperLog(title = "服务工单-发起8D", type = OperType.INSERT) // i18n-ignore 操作日志标题存库
+    public R<Long> createCapa(@PathVariable Long id, @Valid @RequestBody TicketCapaRequest req) {
+        return R.ok(ticketService.createCapa(id, req));
     }
 
     /** 处理动作：assign 指派 / process 处理记录 / resolve 解决 / close 关闭 / reopen 重新打开 */

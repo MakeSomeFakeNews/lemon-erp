@@ -1,5 +1,9 @@
 package com.lemon.erp.modules.mes.service;
 
+import com.lemon.erp.modules.mes.mapper.MesCheckItemMapper;
+import com.lemon.erp.modules.mes.mapper.MesEquipmentCheckMapper;
+import com.lemon.erp.modules.mes.entity.MesCheckItem;
+import com.lemon.erp.modules.mes.entity.MesEquipmentCheck;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lemon.erp.common.exception.BizException;
@@ -47,6 +51,8 @@ public class MesEquipmentService {
     private final MesEquipmentMapper equipmentMapper;
     private final MesMaintenanceMapper maintenanceMapper;
     private final MesEquipmentStopMapper stopMapper;
+    private final MesEquipmentCheckMapper checkMapper;
+    private final MesCheckItemMapper checkItemMapper;
     private final DocNoService docNoService;
     private final ApplicationEventPublisher eventPublisher;
 
@@ -59,6 +65,16 @@ public class MesEquipmentService {
 
     public MesEquipment get(Long id) {
         MesEquipment equipment = id == null ? null : equipmentMapper.selectById(id);
+        if (equipment == null) {
+            throw new BizException("mes.error.equipmentDoesNotExist");
+        }
+        return equipment;
+    }
+
+    /** 按编码取设备（扫码），不存在时抛出异常 */
+    public MesEquipment getByCode(String code) {
+        MesEquipment equipment = StringUtils.hasText(code)
+                ? equipmentMapper.selectOne(Wrappers.<MesEquipment>lambdaQuery().eq(MesEquipment::getCode, code.trim())) : null;
         if (equipment == null) {
             throw new BizException("mes.error.equipmentDoesNotExist");
         }
@@ -111,12 +127,19 @@ public class MesEquipmentService {
                 .eq(MesEquipment::getId, id));
     }
 
-    /** 有维护记录的设备不能删除，可以报废 */
+    /** 有维护、点检记录的设备不能删除，可以报废；点检项目一并删除 */
+    @Transactional
     public void delete(List<Long> ids) {
         for (MesEquipment e : equipmentMapper.selectByIds(ids)) {
             if (maintenanceMapper.exists(Wrappers.<MesMaintenance>lambdaQuery().eq(MesMaintenance::getEquipmentId, e.getId()))) {
                 throw new BizException("mes.error.equipmentHasMaintenanceRecordsCannotDeleted", e.getName());
             }
+            if (checkMapper.exists(Wrappers.<MesEquipmentCheck>lambdaQuery().eq(MesEquipmentCheck::getEquipmentId, e.getId()))) {
+                throw new BizException("mes.error.equipmentHasCheckRecords", e.getName());
+            }
+        }
+        if (!ids.isEmpty()) {
+            checkItemMapper.delete(Wrappers.<MesCheckItem>lambdaQuery().in(MesCheckItem::getEquipmentId, ids));
         }
         equipmentMapper.deleteByIds(ids);
     }
@@ -147,6 +170,15 @@ public class MesEquipmentService {
         m.setCreateBy(SecurityUtils.getUserId());
         maintenanceMapper.insert(m);
         return m.getId();
+    }
+
+    /** 点检异常报修：设备已有未完成的维修单时返回它，否则新建 */
+    @Transactional
+    public Long repairOfCheck(Long equipmentId, String content) {
+        return maintenanceMapper.selectList(Wrappers.<MesMaintenance>lambdaQuery().eq(MesMaintenance::getEquipmentId, equipmentId)
+                        .eq(MesMaintenance::getType, MaintenanceType.REPAIR).ne(MesMaintenance::getStatus, MaintenanceStatus.DONE)
+                        .orderByDesc(MesMaintenance::getId)).stream().findFirst().map(MesMaintenance::getId)
+                .orElseGet(() -> createMaintenance(new MaintenanceRequest(equipmentId, MaintenanceType.REPAIR, content, null, null)));
     }
 
     /** 开始处理：故障维修时设备变为维修中 */

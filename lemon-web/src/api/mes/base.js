@@ -27,6 +27,12 @@ export const setDefaultBom = (id) => request.put(`/mes/bom/${id}/default`)
 export const deleteBom = (id) => request.delete(`/mes/bom/${ids(id)}`)
 
 /** 设备与维护 */
+/** 全部生产班次 */
+export const listShifts = () => request.get('/mes/shift')
+/** 整体保存班次：[{ id, name, startTime, endTime, hours }]，不在列表中的删除 */
+export const saveShifts = (items) => request.put('/mes/shift', { items })
+/** 报工时工作中心的班次、默认班次和日期：{ workCenterId, shiftId（派工指定的班次） } → { shifts, shiftId, date } */
+export const currentShift = (params) => request.get('/mes/shift/current', { params })
 export const pageEquipment = (params) => request.get('/mes/equipment', { params })
 export const getEquipment = (id) => request.get(`/mes/equipment/${id}`)
 export const addEquipment = (data) => request.post('/mes/equipment', data)
@@ -69,7 +75,7 @@ export const getInspection = (id) => request.get(`/mes/inspection/${id}`)
 export const addInspection = (data) => request.post('/mes/inspection', data)
 export const updateInspection = (id, data) => request.put(`/mes/inspection/${id}`, data)
 export const deleteInspection = (id) => request.delete(`/mes/inspection/${ids(id)}`)
-export const confirmInspection = (id) => request.post(`/mes/inspection/${id}/confirm`)
+export const confirmInspection = (id, revision) => request.post(`/mes/inspection/${id}/confirm`, null, { params: { revision } })
 /** by：TYPE 按检验类型 | SUPPLIER 按供应商 */
 export const qualitySummary = (params) => request.get('/mes/inspection/summary', { params })
 

@@ -1,10 +1,47 @@
 /** 设备与质量（mes.xxx）：设备保养维修、质量检验、不合格品登记；报工的文字在 wms.report */
 export default {
   entry: {
+    check: '设备点检',
+    task: '我的任务',
     equipment: '设备',
     maintenance: '保养维修',
     inspection: '质量检验',
     ncr: '不合格品'
+  },
+  task: {
+    scanPh: '扫描流转卡，或输入工单号、产品、工序',
+    pending: '待完成',
+    done: '已完成',
+    remaining: '未完成 {n} {unit}',
+    progress: '合格 {good}，报废 {scrap}，派工 {qty}',
+    planDate: '计划 {d}',
+    overdue: '已逾期',
+    team: '班组任务',
+    noTaskOfWo: '该工单没有派给您的任务',
+    goReport: '没有派给您的任务，要直接按工单报工吗？',
+    canReport: '现在可报 {n}',
+    waiting: '上道工序还没有完成，暂时不能报工',
+    reportTitle: '报工'
+  },
+  check: {
+    scanPh: '扫描设备标签，或输入编码、名称',
+    pending: '未点检',
+    done: '已点检',
+    items: '{n} 项',
+    required: '今天需点检',
+    notRequired: '不需点检',
+    normal: '正常',
+    abnormal: '异常',
+    allNormal: '其余全部正常',
+    atLeast: '不低于 {v}',
+    atMost: '不高于 {v}',
+    notePh: '说明异常情况',
+    repair: '异常 {n} 项，提交后报修',
+    submit: '提交点检',
+    submitted: '点检已提交',
+    fillItem: '「{name}」还没有填写',
+    value: '填写数值',
+    title: '点检'
   },
   common: {
     material: '物料',
@@ -79,7 +116,11 @@ export default {
     scrapped: '设备已报废'
   },
   inspection: {
+    addDefect: '添加不良',
+    defectQtyRequired: '请填写各种不良的数量',
     draftOnly: '只看待确认',
+    pending: '待检',
+    pendingOnly: '只看待检',
     searchPh: '检验单号、来源单号、物料',
     add: '新增检验',
     addTitle: '新增检验',
@@ -89,6 +130,8 @@ export default {
     confirmed: '已确认',
     type: '检验类型',
     receiptNo: '采购入库单号',
+    deliveryNo: '发货通知单号',
+    deliveryNoPh: '扫描或输入发货通知单号',
     receiptNoPh: '扫描或输入入库单号（选填）',
     woNoPh: '扫描或输入工单号',
     woNoOptional: '扫描或输入工单号（选填）',
@@ -101,6 +144,16 @@ export default {
     defectType: '主要不良类型',
     defectDesc: '不良描述',
     plan: '检验方案',
+    planChanged: '方案或检验项目已变化，请核对后重新录入各项结果。旧结果不会自动转入新方案。',
+    reenterPlan: '按新方案重新录入',
+    defectCountInvalid: '不合格件数须为非负整数，且不能超过抽样数',
+    defectCountRequired: '请填写各定性项目的不合格数量，无不合格时填 0',
+    awaitResult: '待录入',
+    matchingPlan: '正在匹配检验方案，请稍候',
+    matchFailed: '检验方案匹配失败，已保留录入数据。请重试后再保存。',
+    retryMatch: '重新匹配',
+    missingPlan: '原方案已不适用。切换为手工判定后需重新录入抽检数、不良数和结论，保存时会移除原实测明细。',
+    toManual: '切换为手工判定',
     planHead: '方案「{name}」',
     sampling: '抽样 {n} 件，Ac {ac} / Re {re}',
     samplingCode: '字码 {code}，',
@@ -110,7 +163,7 @@ export default {
     critical: '关键',
     spec: '规格',
     measuredPh: '{n} 个实测值，用空格或逗号分隔',
-    measuredCount: '已填 {n} 个',
+    measuredCount: '已填 {n} / {total} 个',
     outOfSpec: '超差 {n}',
     defectCount: '不合格数',
     pass: '合格',
@@ -140,6 +193,7 @@ export default {
       all: '全部',
       OPEN: '待评审',
       APPROVING: '审批中',
+      SORTING: '待挑选',
       DONE: '已处置'
     },
     searchPh: '单号、物料',
@@ -155,12 +209,17 @@ export default {
     responsibility: '责任方',
     reviewOpinion: '评审意见',
     resultNote: '处置结果',
-    reworkWo: '返工工单',
     inspection: '检验单',
     supplier: '供应商',
     createBy: '登记人',
     createTime: '登记时间',
     created: '已登记',
-    reviewOnPc: '评审处置请在电脑端「质量 - 不合格品处理」中进行'
+    reviewOnPc: '评审处置、录入挑选结果请在电脑端「质量 - 不合格品处理」中进行'
+  },
+  photo: {
+    title: '现场照片（{n}）',
+    take: '拍照',
+    uploading: '上传照片 {i}/{n}',
+    failed: '{n} 张照片上传失败，可重新上传'
   }
 }

@@ -33,6 +33,7 @@
     <select id="findWarehouse" resultType="java.lang.String">
         SELECT CASE
             WHEN EXISTS (SELECT 1 FROM mes_work_order WHERE warehouse_id = #{id}) THEN 'mes.label.workOrder'
+            WHEN EXISTS (SELECT 1 FROM mes_material_plan WHERE backflush_warehouse_id = #{id}) THEN 'mes.label.backflushWarehouse'
             WHEN EXISTS (SELECT 1 FROM mes_wo_doc WHERE warehouse_id = #{id}) THEN 'mes.label.workOrderIssueCompletionDocument'
         END
     </select>
@@ -40,6 +41,8 @@
     <select id="findSupplier" resultType="java.lang.String">
         SELECT CASE
             WHEN EXISTS (SELECT 1 FROM mes_inspection WHERE supplier_id = #{id}) THEN 'mes.label.incomingInspection'
+            WHEN EXISTS (SELECT 1 FROM mes_op_outsource WHERE supplier_id = #{id}) THEN 'mes.label.opOutsource'
+            WHEN EXISTS (SELECT 1 FROM mes_bom_op WHERE outsource_supplier_id = #{id}) THEN 'mes.label.bom'
         END
     </select>
 
@@ -47,12 +50,14 @@
         SELECT CASE
             WHEN EXISTS (SELECT 1 FROM mes_work_order WHERE create_by = #{id}) THEN 'mes.label.workOrder'
             WHEN EXISTS (SELECT 1 FROM mes_plan WHERE create_by = #{id}) THEN 'mes.label.productionPlan'
+            WHEN EXISTS (SELECT 1 FROM mes_dispatch WHERE user_id = #{id}) THEN 'mes.label.dispatch'
         END
     </select>
 
     <select id="findDept" resultType="java.lang.String">
         SELECT CASE
             WHEN EXISTS (SELECT 1 FROM mes_work_order WHERE dept_id = #{id}) THEN 'mes.label.workOrder'
+            WHEN EXISTS (SELECT 1 FROM mes_dispatch WHERE dept_id = #{id}) THEN 'mes.label.dispatch'
         END
     </select>
 

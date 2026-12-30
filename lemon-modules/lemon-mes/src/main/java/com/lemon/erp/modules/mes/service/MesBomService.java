@@ -207,6 +207,11 @@ public class MesBomService {
                 op.setStdHours(o.getStdHours());
                 op.setPieceRate(o.getPieceRate());
                 op.setFirstArticle(o.getFirstArticle());
+                op.setOutsource(o.getOutsource());
+                op.setOutsourceSupplierId(o.getOutsourceSupplierId());
+                op.setOutsourcePrice(o.getOutsourcePrice());
+                op.setOutsourceDays(o.getOutsourceDays());
+                op.setOutsourceQc(o.getOutsourceQc());
                 op.setRemark(o.getRemark());
                 return op;
             }).toList());
@@ -329,6 +334,16 @@ public class MesBomService {
         checkCycle(product, seen);
     }
 
+    /** 委外设置：不是委外工序时全部清空 */
+    private static void fillOutsource(MesBomOp op, BomOpRequest r) {
+        boolean outsource = Boolean.TRUE.equals(r.outsource());
+        op.setOutsource(outsource ? 1 : 0);
+        op.setOutsourceSupplierId(outsource ? r.outsourceSupplierId() : null);
+        op.setOutsourcePrice(outsource ? r.outsourcePrice() : null);
+        op.setOutsourceDays(outsource ? r.outsourceDays() : null);
+        op.setOutsourceQc(outsource && Boolean.TRUE.equals(r.outsourceQc()) ? 1 : 0);
+    }
+
     /** 从各子件出发沿已有 BOM 向下查找，到达产品本身即为循环引用 */
     private void checkCycle(WmsMaterial product, Set<Long> children) {
         Map<Long, List<Long>> edges = new HashMap<>();
@@ -390,6 +405,7 @@ public class MesBomService {
                 op.setStdHours(Decimals.nz(r.stdHours()));
                 op.setPieceRate(r.pieceRate());
                 op.setFirstArticle(Boolean.TRUE.equals(r.firstArticle()) ? 1 : 0);
+                fillOutsource(op, r);
                 op.setRemark(r.remark());
                 return op;
             }).toList());

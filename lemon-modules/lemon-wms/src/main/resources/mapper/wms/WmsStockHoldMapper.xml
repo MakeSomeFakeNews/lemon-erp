@@ -19,7 +19,29 @@
                      OR h.source_no LIKE CONCAT('%', #{keyword}, '%'))
             </if>
         </where>
-        ORDER BY CASE h.status WHEN 'REJECTED' THEN 0 WHEN 'PENDING' THEN 1 ELSE 2 END, h.id DESC
+        ORDER BY CASE h.status WHEN 'REJECTED' THEN 0 WHEN 'PENDING' THEN 1 WHEN 'SCRAPPING' THEN 2 ELSE 3 END, h.id DESC
+    </select>
+
+    <select id="lockByIds" resultType="com.lemon.erp.modules.wms.entity.WmsStockHold" flushCache="true">
+        SELECT * FROM wms_stock_hold
+        WHERE id IN <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY id FOR UPDATE
+    </select>
+
+    <!-- 没有保存序列号的旧冻结记录：按入库单推断，冻结行所属入库单登记的、仍在原库存位置的序列号。
+         只认该序列号最近一次变动就是这次入库的，避免退回后重新入库的实物归到旧的冻结行 -->
+    <select id="selectHeldSerials" resultType="com.lemon.erp.modules.wms.dto.HeldSerial" flushCache="true">
+        SELECT h.id AS hold_id, s.warehouse_id, s.location_id, s.material_id, s.batch_no, s.serial_no
+        FROM wms_stock_hold h
+        JOIN wms_serial s ON s.material_id = h.material_id AND s.warehouse_id = h.warehouse_id AND s.location_id = h.location_id
+             AND s.batch_no = h.batch_no AND s.status = 'IN_STOCK'
+        JOIN wms_serial_log l ON l.material_id = s.material_id AND l.serial_no = s.serial_no
+             AND l.biz_type = 'IN' AND l.direction = 1
+        JOIN wms_stock_doc d ON d.id = l.doc_id AND d.source_no = h.source_no
+        WHERE h.order_id IS NOT NULL AND h.serial_nos IS NULL AND h.qty &gt; 0 AND h.status IN ('PENDING', 'REJECTED', 'SCRAPPING')
+          AND h.material_id IN <foreach collection="materialIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+          AND NOT EXISTS (SELECT 1 FROM wms_serial_log n WHERE n.material_id = l.material_id AND n.serial_no = l.serial_no AND n.id &gt; l.id)
+        ORDER BY h.id, s.id
     </select>
 
     <update id="consume">
@@ -27,7 +49,7 @@
         SET status = CASE WHEN qty = #{qty} THEN #{doneStatus} ELSE status END,
             qty = qty - #{qty},
             update_time = NOW()
-        WHERE id = #{id} AND qty &gt;= #{qty} AND status IN ('PENDING', 'REJECTED')
+        WHERE id = #{id} AND qty &gt;= #{qty} AND status IN ('PENDING', 'REJECTED', 'SCRAPPING')
     </update>
 
     <select id="selectPendingQty" resultType="java.util.Map">

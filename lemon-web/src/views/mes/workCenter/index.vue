@@ -23,6 +23,9 @@
         <a-button v-perm="'mes:wc:add'" type="primary" @click="drawer.openCreate()">
           <template #icon><PlusOutlined /></template>{{ $t('mes.workCenter.add') }}
         </a-button>
+        <a-button v-perm="'mes:wc:edit'" @click="shiftRef.open()">
+          <template #icon><ClockCircleOutlined /></template>{{ $t('mes.shift.title') }}
+        </a-button>
       </TableToolbar>
 
       <a-table
@@ -45,6 +48,7 @@
           <template v-else-if="column.key === 'capacity'">
             <div>{{ $t('mes.workCenter.hoursPerDay', { v: formatQty(dailyCapacity(record)) }) }}</div>
             <div class="sub-text">{{ $t('mes.workCenter.hoursXResources', { h: formatQty(record.dailyHours ?? 8), n: record.resources ?? 1 }) }}</div>
+            <a-tag v-for="s in shiftsOf(record.shiftIds)" :key="s.id" color="geekblue" :bordered="false">{{ s.name }}</a-tag>
           </template>
           <template v-else-if="column.key === 'workDays'">{{ workDaysText(record.workDays) }}</template>
           <template v-else-if="column.key === 'status'">
@@ -91,9 +95,14 @@
               <a-input-number v-model:value="form.overheadRate" :min="0" :precision="2" :prefix="baseMoney.symbol" :addon-after="$t('mes.workCenter.perHourUnit')" class="full" />
             </a-form-item>
           </a-col>
+          <a-col v-if="shifts.length" :span="24">
+            <a-form-item :label="$t('mes.shift.shift')" name="shiftIds" :extra="$t('mes.shift.centerExtra')">
+              <a-checkbox-group v-model:value="form.shiftIds" :options="shifts.map((s) => ({ value: s.id, label: `${s.name} ${s.startTime}-${s.endTime}` }))" @change="sumHours" />
+            </a-form-item>
+          </a-col>
           <a-col :xs="24" :sm="12">
             <a-form-item :label="$t('mes.workCenter.dailyHours')" name="dailyHours">
-              <a-input-number v-model:value="form.dailyHours" :min="0" :max="24" :precision="2" :addon-after="$t('mes.workCenter.hours')" class="full" />
+              <a-input-number v-model:value="form.dailyHours" :disabled="form.shiftIds.length > 0" :min="0" :max="24" :precision="2" :addon-after="$t('mes.workCenter.hours')" class="full" />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :sm="12">
@@ -119,6 +128,7 @@
         </a-row>
       </a-form>
     </FormDrawer>
+    <ShiftModal ref="shiftRef" @success="onShiftsSaved" />
   </div>
 </template>
 
@@ -126,7 +136,7 @@
 import { baseMoney } from '@/utils/baseCurrency'
 import { onMounted, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { PlusOutlined } from '@ant-design/icons-vue'
+import { ClockCircleOutlined, PlusOutlined } from '@ant-design/icons-vue'
 import FormDrawer from '@/components/FormDrawer.vue'
 import DeptSelect from '@/components/fin/DeptSelect.vue'
 import SearchForm from '@/components/SearchForm.vue'
@@ -138,6 +148,7 @@ import {
   deleteWorkCenter,
   getWorkCenter,
   laborRateReference,
+  listShifts,
   pageWorkCenter,
   updateWorkCenter
 } from '@/api/mes/base'
@@ -152,6 +163,7 @@ import { toOptions } from '@/utils/dict'
 import { formatMoney } from '@/components/scm/scm'
 import { formatQty } from '@/components/wms/wms'
 import { useAction } from '@/composables/useAction'
+import ShiftModal from './ShiftModal.vue'
 
 const userStore = useUserStore()
 const { t } = useI18n()
@@ -189,6 +201,22 @@ function resetQuery() {
 
 onMounted(load)
 
+// ---------------------------------------------------------------- 班次
+const shiftRef = ref()
+const shifts = ref([])
+const loadShifts = async () => (shifts.value = await listShifts())
+onMounted(loadShifts)
+const parseShiftIds = (v) => (v || '').split(',').filter(Boolean).map(Number)
+const shiftsOf = (v) => shifts.value.filter((s) => parseShiftIds(v).includes(s.id))
+/** 勾选班次后每日工时为各班次工时之和 */
+function sumHours() {
+  if (form.value.shiftIds.length) form.value.dailyHours = shifts.value.filter((s) => form.value.shiftIds.includes(s.id)).reduce((sum, s) => sum + Number(s.hours), 0)
+}
+function onShiftsSaved() {
+  loadShifts()
+  load()
+}
+
 const rules = {
   code: [
     { required: true, message: t('common.rule.required', { name: t('common.field.code') }) },
@@ -210,6 +238,7 @@ const drawer = useFormDrawer({
     laborRate: 0,
     overheadRate: 0,
     dailyHours: 8,
+    shiftIds: [],
     resources: 1,
     workDays: [1, 2, 3, 4, 5],
     deptId: null,
@@ -225,17 +254,20 @@ const drawer = useFormDrawer({
       ...wc,
       dailyHours: wc.dailyHours != null ? Number(wc.dailyHours) : 8,
       resources: wc.resources ?? 1,
+      shiftIds: parseShiftIds(wc.shiftIds),
       workDays: wc.workDays ? parseWorkDays(wc.workDays) : [1, 2, 3, 4, 5]
     }
   },
   create: addWorkCenter,
   update: updateWorkCenter,
-  toPayload: ({ code, name, laborRate, overheadRate, dailyHours, resources, workDays, deptId, remark }) => ({
+  toPayload: ({ code, name, laborRate, overheadRate, dailyHours, shiftIds, resources, workDays, deptId, remark }) => ({
     code,
     name,
     laborRate,
     overheadRate,
     dailyHours,
+    // 按班次设置中的顺序保存
+    shiftIds: shifts.value.filter((s) => shiftIds.includes(s.id)).map((s) => s.id).join(',') || null,
     resources,
     workDays: [...workDays].sort((a, b) => a - b).join(','),
     deptId: deptId ?? null,

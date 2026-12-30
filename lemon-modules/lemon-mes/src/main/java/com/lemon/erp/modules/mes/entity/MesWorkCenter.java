@@ -43,6 +43,11 @@ public class MesWorkCenter extends BaseEntity {
     @jakarta.validation.constraints.DecimalMax(value = "24", message = "{mes.valid.dailyHoursCannotExceed}")
     private BigDecimal dailyHours;
 
+    /** 班次 ID，逗号分隔，为空不分班次；有班次时每日工时为各班次工时之和 */
+    @Pattern(regexp = "^([0-9]+(,[0-9]+)*)?$", message = "{mes.valid.invalidShifts}")
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
+    private String shiftIds;
+
     /** 资源数（设备台数 / 班组人数） */
     @jakarta.validation.constraints.Min(value = 1, message = "{mes.valid.resourcesMustLeast}")
     private Integer resources;

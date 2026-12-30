@@ -3,16 +3,18 @@ package com.lemon.erp.framework.tenant.reset;
 import com.lemon.erp.common.exception.BizException;
 import com.lemon.erp.framework.cache.CacheService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
-import java.util.Set;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
-/**
- * 账套初始化进行中的标记：同一租户不能同时执行两次，执行期间本租户不能登录（{@code TokenService.createToken} 检查）。
- * 本实例内用集合保证互斥，缓存中的标记（{@link #KEY}，最长 {@link #TTL}，结束时删除）供登录和其他实例判断
- */
+/** 初始化租约由共享缓存原子分配。进程退出后自动过期，旧持有者不能续期或清除新租约 */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class TenantResetGuard {
@@ -21,28 +23,57 @@ public class TenantResetGuard {
     static final Duration TTL = Duration.ofHours(1);
 
     private final CacheService cache;
-    private final Set<Long> running = ConcurrentHashMap.newKeySet();
+    private final Map<Long, String> running = new ConcurrentHashMap<>();
 
-    /** 开始：本租户已有初始化在进行时报错 */
     public void begin(Long tenantId) {
-        if (!running.add(tenantId)) {
+        String owner = UUID.randomUUID().toString();
+        if (running.putIfAbsent(tenantId, owner) != null) {
             throw new BizException("framework.error.tenantResetting");
         }
-        if (cache.get(KEY + tenantId, Long.class) != null) {
-            running.remove(tenantId);
-            throw new BizException("framework.error.tenantResetting");
+        boolean acquired = false;
+        try {
+            acquired = cache.acquireLease(KEY + tenantId, owner, TTL);
+            if (!acquired) {
+                throw new BizException("framework.error.tenantResetting");
+            }
+        } finally {
+            if (!acquired) {
+                running.remove(tenantId, owner);
+            }
         }
-        cache.set(KEY + tenantId, System.currentTimeMillis(), TTL);
+    }
+
+    /** 长时间执行的单个步骤由后台续期。每次删除前另行校验，缓存不可用或租约丢失时中止后续清理 */
+    @Scheduled(fixedDelay = 10, timeUnit = TimeUnit.MINUTES)
+    public void renew() {
+        running.forEach((tenantId, owner) -> {
+            try {
+                if (!cache.renewLease(KEY + tenantId, owner, TTL)) {
+                    log.warn("Reset lease lost for tenant {}", tenantId);
+                }
+            } catch (RuntimeException e) {
+                log.error("Cannot renew reset lease for tenant {}", tenantId, e);
+            }
+        });
+    }
+
+    public void checkOwnership(Long tenantId) {
+        String owner = running.get(tenantId);
+        if (owner == null || !owner.equals(cache.get(KEY + tenantId, String.class))) {
+            throw new BizException("framework.error.tenantResetLeaseLost");
+        }
     }
 
     public void end(Long tenantId) {
-        cache.delete(KEY + tenantId);
-        running.remove(tenantId);
+        String owner = running.remove(tenantId);
+        if (owner != null) {
+            cache.releaseLease(KEY + tenantId, owner);
+        }
     }
 
-    /** 本租户正在初始化时报错（登录时检查） */
+    /** 本租户正在初始化时报错（登录时检查），兼容历史数值型标记 */
     public void checkNotResetting(Long tenantId) {
-        if (tenantId != null && cache.get(KEY + tenantId, Long.class) != null) {
+        if (tenantId != null && (running.containsKey(tenantId) || cache.get(KEY + tenantId, Object.class) != null)) {
             throw new BizException("framework.error.tenantResetting");
         }
     }

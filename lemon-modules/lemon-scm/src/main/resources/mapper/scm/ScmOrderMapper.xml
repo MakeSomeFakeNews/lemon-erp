@@ -86,8 +86,16 @@
         ORDER BY o.id DESC
     </select>
 
-    <select id="selectStatusForUpdate" resultType="java.lang.String">
+    <select id="selectStatusForUpdate" resultType="java.lang.String" flushCache="true">
         SELECT status FROM scm_order WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.scm.entity.ScmOrder" flushCache="true">
+        SELECT * FROM scm_order WHERE id = #{id} FOR UPDATE
+    </select>
+
+    <select id="tryLockForReservation" resultType="java.lang.String" flushCache="true">
+        SELECT status FROM scm_order WHERE id = #{id} FOR UPDATE SKIP LOCKED
     </select>
 
     <update id="unapprove">
@@ -113,6 +121,17 @@
           AND o.status IN <foreach collection="statuses" item="s" open="(" separator="," close=")">#{s}</foreach>
           AND i.material_id IN <foreach collection="materialIds" item="id" open="(" separator="," close=")">#{id}</foreach>
         GROUP BY i.material_id
+    </select>
+
+    <select id="selectOpenReceipts" resultType="com.lemon.erp.modules.scm.dto.OpenReceipt">
+        SELECT i.material_id AS material_id, COALESCE(o.promised_date, i.delivery_date, o.delivery_date) AS "date",
+               i.qty - i.done_qty + i.replenish_qty AS qty, o.order_no AS order_no
+        FROM scm_order o
+        JOIN scm_order_item i ON i.order_id = o.id
+        WHERE o.kind = 'PURCHASE' AND i.qty - i.done_qty + i.replenish_qty &gt; 0
+          AND o.status IN <foreach collection="statuses" item="s" open="(" separator="," close=")">#{s}</foreach>
+          AND i.material_id IN <foreach collection="materialIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY o.id, i.id
     </select>
 
 </mapper>

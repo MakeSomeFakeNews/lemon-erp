@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lemon.erp.modules.mes.mapper.MesEquipmentCheckMapper">
+
+    <sql id="viewSelect">
+        SELECT c.*, e.code AS equipment_code, e.name AS equipment_name, w.name AS work_center_name, m.order_no AS maintenance_no,
+               u.nickname AS create_by_name
+        FROM mes_equipment_check c
+        JOIN mes_equipment e ON e.id = c.equipment_id
+        LEFT JOIN mes_work_center w ON w.id = e.work_center_id
+        LEFT JOIN mes_maintenance m ON m.id = c.maintenance_id
+        LEFT JOIN sys_user u ON u.id = c.create_by
+    </sql>
+
+    <select id="selectPageList" resultType="com.lemon.erp.modules.mes.entity.MesEquipmentCheck">
+        <include refid="viewSelect"/>
+        <where>
+            <if test="q.equipmentId != null">c.equipment_id = #{q.equipmentId}</if>
+            <if test="q.result != null">AND c.result = #{q.result}</if>
+            <if test="q.begin != null">AND c.check_date &gt;= #{q.begin}</if>
+            <if test="q.end != null">AND c.check_date &lt;= #{q.end}</if>
+            <if test="q.keyword != null and q.keyword != ''">
+                AND (e.code LIKE CONCAT('%', #{q.keyword}, '%') OR e.name LIKE CONCAT('%', #{q.keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY c.id DESC
+    </select>
+
+    <select id="selectDetail" resultType="com.lemon.erp.modules.mes.entity.MesEquipmentCheck">
+        <include refid="viewSelect"/>
+        WHERE c.id = #{id}
+    </select>
+
+    <select id="selectToday" resultType="com.lemon.erp.modules.mes.dto.EquipmentCheckViews$Today">
+        SELECT e.id AS equipment_id, e.code, e.name, e.location, e.work_center_id, w.name AS work_center_name, e.status, n.item_count,
+               CASE WHEN f.first_date &lt; n.setup_date THEN f.first_date ELSE n.setup_date END AS start_date,
+               c.id AS check_id, c.result, c.create_time AS check_time, u.nickname AS check_by_name
+        FROM mes_equipment e
+        JOIN (SELECT equipment_id, COUNT(*) AS item_count, CAST(MIN(create_time) AS DATE) AS setup_date FROM mes_check_item GROUP BY equipment_id) n ON n.equipment_id = e.id
+        LEFT JOIN (SELECT equipment_id, MIN(check_date) AS first_date FROM mes_equipment_check GROUP BY equipment_id) f ON f.equipment_id = e.id
+        LEFT JOIN mes_work_center w ON w.id = e.work_center_id
+        LEFT JOIN (SELECT equipment_id, MAX(id) AS id FROM mes_equipment_check WHERE check_date = #{date} GROUP BY equipment_id) l
+               ON l.equipment_id = e.id
+        LEFT JOIN mes_equipment_check c ON c.id = l.id
+        LEFT JOIN sys_user u ON u.id = c.create_by
+        WHERE e.status &lt;&gt; 'SCRAPPED'
+        <if test="workCenterId != null">AND e.work_center_id = #{workCenterId}</if>
+        <if test="keyword != null and keyword != ''">
+            AND (e.code LIKE CONCAT('%', #{keyword}, '%') OR e.name LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY e.code
+    </select>
+
+    <select id="selectDays" resultType="com.lemon.erp.modules.mes.dto.EquipmentCheckViews$DayResult">
+        SELECT equipment_id, check_date, MAX(CASE WHEN result = 'ABNORMAL' THEN 1 ELSE 0 END) AS abnormal
+        FROM mes_equipment_check
+        WHERE check_date &gt;= #{begin} AND check_date &lt;= #{end}
+        GROUP BY equipment_id, check_date
+    </select>
+
+</mapper>

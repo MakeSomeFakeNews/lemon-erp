@@ -65,11 +65,14 @@ public interface FinCostSourceMapper {
     List<Map<String, Object>> selectReportCosts(@Param("begin") LocalDate begin, @Param("end") LocalDate end);
 
     /**
-     * 工单基本信息与期初前累计完工数量
+     * 工单基本信息、扣除截至期末有效报废的应完工数量及期初前累计完工数量
      *
      * @return [{id, woNo, materialId, qty, status, finishedBefore}]
      */
-    List<Map<String, Object>> selectWorkOrders(@Param("ids") List<Long> ids, @Param("begin") LocalDate begin);
+    List<Map<String, Object>> selectWorkOrders(@Param("ids") List<Long> ids, @Param("begin") LocalDate begin, @Param("end") LocalDate end);
+
+    /** 工单在期初之前各日的完工数量 [{woId, bizDate, qty}] */
+    List<Map<String, Object>> selectPriorFinishes(@Param("ids") List<Long> ids, @Param("begin") LocalDate begin);
 
     /**
      * 委外收货核销的用料
@@ -95,4 +98,11 @@ public interface FinCostSourceMapper {
 
     /** 参考成本价大于 0 的物料：[{materialId, refCost}] */
     List<Map<String, Object>> selectRefCosts();
+
+    /** 采购入库 / 退货单据中各订单行的数量、金额 [{docId, materialId, orderItemId, qty, net}] */
+    List<Map<String, Object>> selectTradeParts(@Param("begin") LocalDate begin, @Param("end") LocalDate end,
+                                               @Param("materialIds") java.util.Collection<Long> materialIds);
+
+    /** 工单在期初之前各日的净领料数量 [{woId, materialId, bizDate, qty}] */
+    List<Map<String, Object>> selectPriorIssues(@Param("ids") java.util.Collection<Long> ids, @Param("begin") LocalDate begin);
 }

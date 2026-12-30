@@ -187,6 +187,7 @@ export default {
     selectPartner: 'Please select the business partner of the consignment warehouse'
   },
   trace: {
+    fullTrace: 'Full Trace',
     expireBeforeTip: 'Batches expiring on or before this date, for near-expiry and expiry alerts',
     any: 'Any',
     batchTrace: 'Batch Trace',
@@ -331,6 +332,13 @@ export default {
     overIssueTip: 'Issue limit for work orders; the excess requires a supplementary issue request',
     fqcRequired: 'Final inspection required',
     fqcDesc: ': cumulative completion receipts cannot exceed the confirmed FQC passed quantity',
+    oqcRequired: 'Shipment inspection required',
+    oqcDesc: ': an inspection task is created after picking and the goods can only ship after passing; direct sales issue without a delivery notice is not allowed',
+    oqc: 'Shipment Inspection',
+    backflush: 'Backflush (issue automatically on completion)',
+    backflushDesc: ': work orders do not issue this material; it is deducted from the backflush warehouse on completion receipt by usage. Suited to low-value parts such as screws and glue. Completion is blocked when stock is short',
+    backflushWarehouse: 'Backflush Warehouse',
+    backflushWarehouseRequired: 'Please select the backflush warehouse',
     substitute: 'Substitute',
     substituteTip: 'When the main material is short, unissued work order quantities can be replaced proportionally in "Kitting Analysis"',
     noSubstitute: 'No substitutes',

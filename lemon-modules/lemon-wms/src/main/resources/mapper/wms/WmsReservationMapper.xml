@@ -38,9 +38,29 @@
         WHERE m.id IN <foreach collection="materialIds" item="id" open="(" separator="," close=")">#{id}</foreach>
     </select>
 
+    <select id="selectStockForUpdate" resultType="com.lemon.erp.modules.wms.entity.WmsStock" flushCache="true">
+        SELECT material_id, qty, frozen_qty FROM wms_stock
+        WHERE warehouse_id = #{warehouseId}
+          AND material_id IN <foreach collection="materialIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY material_id, location_id, batch_no FOR UPDATE
+    </select>
+
+    <select id="selectReservedForUpdate" resultType="com.lemon.erp.modules.wms.entity.WmsReservation" flushCache="true">
+        SELECT material_id, qty, source_no FROM wms_reservation
+        WHERE warehouse_id = #{warehouseId} AND qty &gt; 0
+          AND material_id IN <foreach collection="materialIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY material_id, id FOR UPDATE
+    </select>
+
+    <select id="selectItemForUpdate" resultType="com.lemon.erp.modules.wms.entity.WmsReservation" flushCache="true">
+        SELECT * FROM wms_reservation
+        WHERE source_type = #{sourceType} AND source_item_id = #{sourceItemId} AND qty &gt; 0
+        ORDER BY id FOR UPDATE
+    </select>
+
     <update id="consume">
-        UPDATE wms_reservation SET qty = CASE WHEN qty &gt; #{qty} THEN qty - #{qty} ELSE 0 END, update_time = NOW()
-        WHERE id = #{id}
+        UPDATE wms_reservation SET qty = qty - #{qty}, update_time = NOW()
+        WHERE id = #{id} AND qty &gt;= #{qty}
     </update>
 
 </mapper>

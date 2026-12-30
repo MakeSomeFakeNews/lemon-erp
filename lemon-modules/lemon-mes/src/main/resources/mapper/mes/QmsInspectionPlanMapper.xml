@@ -21,6 +21,10 @@
         ORDER BY p.insp_type, p.id DESC
     </select>
 
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.mes.entity.QmsInspectionPlan" flushCache="true">
+        SELECT * FROM qms_inspection_plan WHERE id = #{id} FOR UPDATE
+    </select>
+
     <select id="selectDetail" resultType="com.lemon.erp.modules.mes.entity.QmsInspectionPlan">
         <include refid="viewSelect"/>
         WHERE p.id = #{id}

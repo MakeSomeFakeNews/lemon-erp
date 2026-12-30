@@ -21,10 +21,13 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.lemon.erp.modules.scm.dto.TradeDocQuery;
 import com.lemon.erp.modules.scm.dto.TradeDocRequest;
+import com.lemon.erp.modules.scm.dto.TradePreviewRequest;
 import com.lemon.erp.modules.scm.entity.ScmTradeDoc;
 import com.lemon.erp.modules.scm.model.TradeKind;
 import com.lemon.erp.modules.scm.service.ScmTradeDocService;
 import com.lemon.erp.modules.scm.service.ScmTradeDraftService;
+
+import java.util.List;
 
 /**
  * 采购入库 /scm/purchaseIn、采购退货 /scm/purchaseReturn、销售出库 /scm/salesOut、销售退货 /scm/salesReturn：
@@ -54,6 +57,13 @@ public class ScmTradeDocController {
     @PreAuthorize("@ss.hasPerm('scm:' + #kind + ':list') or (#kind == 'salesOut' and @ss.hasPerm('scm:shipment:add'))")
     public R<ScmTradeDoc> detail(@PathVariable String kind, @PathVariable Long id) {
         return R.ok(docService.detail(TradeKind.ofPath(kind), id));
+    }
+
+    /** 引用订单的金额预览，退货和补收补发均按已执行的金额余额计算 */
+    @PostMapping("/preview")
+    @PreAuthorize("@ss.hasPerm('scm:' + #kind + ':add') or @ss.hasPerm('scm:' + #kind + ':post')")
+    public R<List<ScmTradeDocService.Quote>> preview(@PathVariable String kind, @Valid @RequestBody TradePreviewRequest req) {
+        return R.ok(docService.preview(TradeKind.ofPath(kind), req));
     }
 
     /** @return 新单据 ID */

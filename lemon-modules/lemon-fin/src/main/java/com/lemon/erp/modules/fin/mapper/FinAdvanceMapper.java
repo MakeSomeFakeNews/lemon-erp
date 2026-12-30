@@ -17,6 +17,11 @@ public interface FinAdvanceMapper extends BaseMapper<FinAdvance> {
 
     FinAdvance selectDetail(@Param("id") Long id);
 
+    FinAdvance selectForUpdate(@Param("id") Long id);
+
+    /** 仅可删除本位币和原币都未冲抵且没有任何冲抵、选用明细的预收预付 */
+    int deleteUnused(@Param("id") Long id);
+
     List<FinAdvanceApply> selectApplies(@Param("advanceId") Long advanceId);
 
     /** 冲抵：已冲抵累计（本位币、原币）不超过金额；返回 0 表示超出 */

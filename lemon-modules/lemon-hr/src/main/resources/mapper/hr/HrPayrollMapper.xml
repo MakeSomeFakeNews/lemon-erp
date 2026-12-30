@@ -32,6 +32,10 @@
         WHERE p.id = #{id}
     </select>
 
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.hr.entity.HrPayroll" flushCache="true">
+        SELECT * FROM hr_payroll WHERE period = #{period} FOR UPDATE
+    </select>
+
     <update id="updateTotals">
         UPDATE hr_payroll
         SET headcount = (SELECT COUNT(*) FROM hr_payroll_item i WHERE i.payroll_id = #{id}),

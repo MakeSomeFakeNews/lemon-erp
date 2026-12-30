@@ -371,6 +371,8 @@ public class WmsCheckService {
                 return;
             }
             if (approved) {
+                // 送审后可能已核算成本，实际盘盈盘亏过账时再次检查。
+                periodGuard.checkStockOpen(check.getBizDate(), StockBizType.CHECK.getLabelKey());
                 adjust(check, DocStatus.APPROVING);
             } else {
                 StatusTransitions.tryChange(checkMapper, WmsCheck::getId, id, WmsCheck::getStatus,

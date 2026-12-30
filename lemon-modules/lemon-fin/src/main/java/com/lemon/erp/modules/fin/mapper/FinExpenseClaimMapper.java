@@ -31,4 +31,7 @@ public interface FinExpenseClaimMapper extends BaseMapper<FinExpenseClaim> {
      */
     List<ClaimSummaryRow> selectSummary(@Param("begin") LocalDate begin, @Param("end") LocalDate end, @Param("byAccount") boolean byAccount,
                                         @Param("statuses") List<ExpenseClaimStatus> statuses);
+
+    /** 锁定并读取最新的记录，只含本表字段 */
+    FinExpenseClaim selectForUpdate(@Param("id") Long id);
 }

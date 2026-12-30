@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lemon.erp.modules.fin.mapper.FinWoMaterialCostMapper">
+
+    <insert id="insertBatch">
+        INSERT INTO fin_wo_material_cost (period, wo_id, material_id, issued_qty, issued_amount, wip_qty, wip_amount, create_time, update_time) VALUES
+        <foreach collection="list" item="i" separator=",">
+            (#{i.period}, #{i.woId}, #{i.materialId}, #{i.issuedQty}, #{i.issuedAmount}, #{i.wipQty}, #{i.wipAmount}, NOW(), NOW())
+        </foreach>
+    </insert>
+
+    <select id="selectLatest" resultType="com.lemon.erp.modules.fin.entity.FinWoMaterialCost">
+        SELECT c.wo_id, c.material_id, c.issued_qty, c.issued_amount, c.wip_qty, c.wip_amount
+        FROM fin_wo_material_cost c
+        WHERE c.period &lt; #{period}
+          AND c.wo_id IN <foreach collection="woIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+          AND NOT EXISTS (SELECT 1 FROM fin_wo_material_cost n
+                          WHERE n.wo_id = c.wo_id AND n.material_id = c.material_id AND n.period &gt; c.period AND n.period &lt; #{period})
+    </select>
+
+</mapper>

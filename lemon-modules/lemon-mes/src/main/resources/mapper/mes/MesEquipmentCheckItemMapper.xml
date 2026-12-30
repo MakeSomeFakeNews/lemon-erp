@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lemon.erp.modules.mes.mapper.MesEquipmentCheckItemMapper">
+
+    <insert id="insertBatch">
+        INSERT INTO mes_equipment_check_item (check_id, seq, name, method, standard, lower_limit, upper_limit, unit, check_value, result, remark, create_time, update_time) VALUES
+        <foreach collection="list" item="i" separator=",">
+            (#{i.checkId}, #{i.seq}, #{i.name}, #{i.method}, #{i.standard}, #{i.lowerLimit}, #{i.upperLimit}, #{i.unit}, #{i.checkValue}, #{i.result}, #{i.remark}, NOW(), NOW())
+        </foreach>
+    </insert>
+
+</mapper>

@@ -36,5 +36,8 @@ public interface MesMoldMapper extends BaseMapper<MesMold> {
     /** 累计模次（并发安全） */
     int addUsed(@Param("id") Long id, @Param("shots") int shots);
 
+    /** 撤销报工：扣减累计模次 */
+    int subtractUsed(@Param("id") Long id, @Param("shots") int shots);
+
     List<MesMoldLog> selectLogs(@Param("moldId") Long moldId);
 }

@@ -114,13 +114,13 @@
       </a-spin>
     </a-modal>
 
-    <StockHistory ref="historyRef" />
+    <StockHistory ref="historyRef" @changed="load" />
   </div>
 </template>
 
 <script setup>
 import MaterialCategorySelect from '@/components/wms/MaterialCategorySelect.vue'
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, toRaw, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { BarcodeOutlined } from '@ant-design/icons-vue'
@@ -208,8 +208,16 @@ const emptyQuery = () => ({
   highStock: false
 })
 const query = reactive(emptyQuery())
+// 用列表实际请求的筛选条件查询合计，避免刷新期间编辑表单影响本次结果。
+const filtersByRows = new WeakMap()
 const { list, loading, size, pagination, load, search, onTableChange, exportAll, sorter } = useTable(
-  (params) => (mode.value === 'detail' ? pageStock(params) : pageStockSummary(params)),
+  async (params) => {
+    const summary = mode.value === 'summary'
+    const { current, size, sortField, sortOrder, ...filters } = params
+    const page = await (summary ? pageStockSummary(params) : pageStock(params))
+    filtersByRows.set(page.records, summary ? { ...filters, summary } : filters)
+    return page
+  },
   query,
   {
     params: ({ locationId, batchNo, lowStock, highStock, ...rest }) =>
@@ -222,10 +230,12 @@ const summaryCols = useColumns(SUMMARY_COLUMNS, 'wms-stock-summary', { sorter })
 
 // 合计（全部页）：列表刷新后按相同条件查询
 const total = ref(null)
-watch(list, async () => {
-  const { locationId, batchNo, lowStock, highStock, ...rest } = query
-  const summary = mode.value !== 'detail'
-  total.value = await stockTotal(summary ? { ...rest, lowStock, highStock, summary } : { ...rest, locationId, batchNo })
+watch(list, async (rows) => {
+  total.value = null
+  const filters = filtersByRows.get(toRaw(rows))
+  if (!filters) return
+  const result = await stockTotal(filters)
+  if (rows === list.value) total.value = result
 })
 
 function resetQuery() {

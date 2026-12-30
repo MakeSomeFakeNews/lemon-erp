@@ -6,6 +6,8 @@
         <a-tooltip v-if="record.firstArticle === 1" :title="$t('mes.wo.firstArticleTip')">
           <a-tag color="purple" :bordered="false">{{ $t('mes.wo.firstArticle') }}</a-tag>
         </a-tooltip>
+        <a-tag v-if="record.outsource === 1" color="orange" :bordered="false">{{ $t('mes.opOutsource.outsourced') }}</a-tag>
+        <div v-if="Number(record.outsourceOpenQty)" class="sub-text">{{ $t('mes.opOutsource.openQty', { n: formatQty(record.outsourceOpenQty) }) }}</div>
       </template>
       <template v-else-if="column.key === 'progress'">
         <a-progress :percent="pct(record.goodQty, detail.qty)" size="small" />

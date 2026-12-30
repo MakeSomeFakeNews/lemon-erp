@@ -30,15 +30,19 @@ public interface ScmOrderItemMapper extends BaseMapper<ScmOrderItem> {
      * @param doneAmount   已出入库金额的增量（退货补发时为负）
      * @param returnAmount 已退款金额的增量
      * @param doneShare    已出入库部分已分摊的整单优惠的增量
+     * @param returnShare  已退款部分的合同优惠增量
+     * @param open     待补回余额的变化：补发的退货增加，之后的出入库优先补回
      */
     int addAmounts(@Param("id") Long id, @Param("doneAmount") BigDecimal doneAmount, @Param("returnAmount") BigDecimal returnAmount,
-                   @Param("doneShare") BigDecimal doneShare);
+                   @Param("doneShare") BigDecimal doneShare, @Param("returnShare") BigDecimal returnShare,
+                   @Param("open") com.lemon.erp.modules.scm.service.OrderLineAmounts.Restored open);
 
-    /** 订单关闭时加锁读取明细（关闭前已锁定订单） */
-    List<ScmOrderItem> selectForClose(@Param("orderId") Long orderId);
+    /** 锁定订单后，按主键顺序加锁读取最新的全部明细 */
+    List<ScmOrderItem> selectForUpdate(@Param("orderId") Long orderId);
 
     /** 订单关闭的尾差调整：计入已出入库金额，并记录在 close_adjust */
-    int addCloseAdjust(@Param("id") Long id, @Param("amount") BigDecimal amount, @Param("net") BigDecimal net);
+    int addCloseAdjust(@Param("id") Long id, @Param("amount") BigDecimal amount, @Param("base") BigDecimal base,
+                       @Param("net") BigDecimal net);
 
     /** 直接退货生成的隐式订单：视为已全部出入库（只用于回写退货数量） */
     void markAllDone(@Param("orderId") Long orderId);

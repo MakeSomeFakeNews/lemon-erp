@@ -121,10 +121,12 @@
     </update>
 
     <select id="selectOrderAdjustByCategory" resultType="java.util.Map">
-        SELECT m.category AS "category", SUM(i.close_adjust_net) AS "net"
+        SELECT m.category AS "category", SUM(i.close_adjust_net) AS "net",
+               SUM(COALESCE(i.close_adjust_base, ROUND(i.close_adjust * o.exchange_rate, 2))) AS "gross"
         FROM scm_order_item i
+        JOIN scm_order o ON o.id = i.order_id
         JOIN wms_material m ON m.id = i.material_id
-        WHERE i.order_id = #{orderId} AND i.close_adjust_net &lt;&gt; 0
+        WHERE i.order_id = #{orderId} AND (i.close_adjust_net &lt;&gt; 0 OR i.close_adjust &lt;&gt; 0)
         GROUP BY m.category
     </select>
 

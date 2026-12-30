@@ -14,12 +14,14 @@ import com.lemon.erp.modules.wms.service.StockReservationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -41,9 +43,9 @@ public class ScmReservationService {
         return reservationService.bySource(SOURCE_SALES, orderId);
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void reserve(Long orderId, ReserveRequest req) {
-        ScmOrder order = executable(orderId);
+        ScmOrder order = lockForReservation(orderId);
         Map<Long, ScmOrderItem> items = orderItemMapper.selectByOrderId(orderId).stream()
                 .collect(Collectors.toMap(ScmOrderItem::getId, Function.identity()));
         Map<Long, BigDecimal> reserved = reservedByItem(orderId);
@@ -71,9 +73,9 @@ public class ScmReservationService {
      *
      * @return 预留的行数
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public int reserveAvailable(Long orderId, Long warehouseId) {
-        ScmOrder order = executable(orderId);
+        ScmOrder order = lockForReservation(orderId);
         Long wh = warehouseId != null ? warehouseId : order.getWarehouseId();
         if (wh == null) {
             throw new BizException("scm.error.selectWarehouseReserve");
@@ -83,6 +85,9 @@ public class ScmReservationService {
         Map<Long, BigDecimal> free = reservationService.free(wh, items.stream().map(ScmOrderItem::getMaterialId).distinct().toList());
         int count = 0;
         for (ScmOrderItem item : items) {
+            if (item.isVirtualGoods()) {
+                continue;
+            }
             BigDecimal need = item.remainingQty().subtract(reserved.getOrDefault(item.getId(), BigDecimal.ZERO));
             BigDecimal qty = need.min(free.getOrDefault(item.getMaterialId(), BigDecimal.ZERO));
             if (qty.signum() > 0) {
@@ -105,6 +110,11 @@ public class ScmReservationService {
         reservationService.consume(SOURCE_SALES, orderItemId, warehouseId, qty);
     }
 
+    /** 所有出库明细先按发货仓核销，异仓发货导致多占的部分再按本行最新未发数量释放 */
+    void trim(Long orderItemId) {
+        reservationService.trim(SOURCE_SALES, orderItemId, orderItemMapper.selectById(orderItemId).remainingQty());
+    }
+
     /** 订单出库完成后释放剩余预留（预留在其他仓库、从别的仓库发了货的情况） */
     void releaseIfDone(Long orderId) {
         ScmOrder order = orderService.getAccessible(OrderKind.SALES, orderId);
@@ -122,13 +132,18 @@ public class ScmReservationService {
         }
     }
 
-    private ScmOrder executable(Long orderId) {
-        ScmOrder order = orderService.getAccessible(OrderKind.SALES, orderId);
-        ScmOrderService.checkNotDirect(order);
-        if (!order.getStatus().isExecutable()) {
-            throw new BizException("scm.error.onlyApprovedPartiallyDeliveredSalesOrders");
+    /** 预读只用于鉴权和确定物料范围，不能带着订单锁等待库存。锁齐后再读取行余额、已预留量和仓库库存 */
+    private ScmOrder lockForReservation(Long orderId) {
+        ScmOrderService.checkNotDirect(orderService.getAccessible(OrderKind.SALES, orderId));
+        Set<Long> materials = orderItemMapper.selectByOrderId(orderId).stream().map(ScmOrderItem::getMaterialId).collect(Collectors.toSet());
+        reservationService.lockMaterials(materials);
+        orderService.lockForReservation(orderId);
+        List<ScmOrderItem> current = orderItemMapper.selectForUpdate(orderId);
+        if (current.stream().anyMatch(i -> !materials.contains(i.getMaterialId()))) {
+            // 等待期间新增了物料，不能越过已取得的锁补锁。
+            throw new BizException("scm.error.orderStatusHasChangedRefresh");
         }
-        return order;
+        return orderService.getAccessible(OrderKind.SALES, orderId);
     }
 
     private Map<Long, BigDecimal> reservedByItem(Long orderId) {

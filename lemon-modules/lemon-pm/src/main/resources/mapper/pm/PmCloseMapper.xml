@@ -2,47 +2,108 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.lemon.erp.modules.pm.mapper.PmCloseMapper">
 
-    <!-- 未入账的工时、费用取截至期末的全部（含以前月份驳回后迟审批的），与结转成本的累计口径（selectRecognition）一致 -->
-    <select id="selectUnpostedLabor" resultType="java.util.Map">
-        SELECT t.project_id AS "projectId", pos.category AS "category", SUM(t.cost) AS "amount"
+    <sql id="ids">
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </sql>
+
+    <sql id="recognizable">
+        p.contract_amount &gt; 0 AND p.status IN ('ACTIVE', 'SUSPENDED', 'FINISHED', 'CLOSED')
+    </sql>
+
+    <sql id="openLabor">
+        t.status = 'APPROVED' AND t.voucher_id IS NULL AND t.work_date &lt;= #{end}
+    </sql>
+
+    <sql id="openExpense">
+        c.source = 'MANUAL' AND c.status = 'APPROVED' AND c.voucher_id IS NULL AND c.cost_date &lt;= #{end}
+    </sql>
+
+    <select id="selectUnpostedLabor" resultType="java.lang.Long">
+        SELECT DISTINCT t.project_id FROM pm_timesheet t WHERE <include refid="openLabor"/>
+    </select>
+
+    <select id="selectUnpostedExpense" resultType="java.lang.Long">
+        SELECT DISTINCT c.project_id FROM pm_cost c WHERE <include refid="openExpense"/>
+    </select>
+
+    <select id="lockProjects" resultType="com.lemon.erp.modules.pm.entity.PmProject" flushCache="true">
+        SELECT p.id, p.code, p.dept_id FROM pm_project p
+        WHERE (<include refid="recognizable"/>)
+        <if test="!ids.isEmpty()">OR p.id IN <include refid="ids"/></if>
+        ORDER BY p.id FOR UPDATE
+    </select>
+
+    <select id="lockAffectedProjects" resultType="com.lemon.erp.modules.pm.entity.PmProject" flushCache="true">
+        SELECT id, code FROM pm_project WHERE id IN <include refid="ids"/> ORDER BY id FOR UPDATE
+    </select>
+
+    <select id="lockValuationProjects" resultType="java.lang.Long" flushCache="true">
+        SELECT id FROM pm_project WHERE id IN <include refid="ids"/> ORDER BY id FOR UPDATE NOWAIT
+    </select>
+
+    <select id="lockClosingDrafts" resultType="java.lang.Long" flushCache="true">
+        SELECT id FROM fin_voucher WHERE id IN <include refid="ids"/> AND source_type = 'PROJECT' AND status = 'DRAFT'
+        ORDER BY id FOR UPDATE NOWAIT
+    </select>
+
+    <select id="lockHistory" resultType="com.lemon.erp.modules.pm.entity.PmRevenue" flushCache="true">
+        SELECT id, project_id, period, voucher_id, cost, issue_cost FROM pm_revenue
+        WHERE project_id IN <include refid="ids"/> AND voucher_id IS NOT NULL
+        ORDER BY project_id, period, id FOR UPDATE
+    </select>
+
+    <select id="selectLaterProjects" resultType="java.lang.Long">
+        SELECT DISTINCT project_id FROM pm_revenue
+        WHERE period &gt; #{period} AND project_id IN <include refid="ids"/>
+    </select>
+
+    <select id="selectLaborLines" resultType="java.util.Map">
+        SELECT t.id AS "id", t.project_id AS "projectId", pos.category AS "category", t.cost AS "amount"
         FROM pm_timesheet t
         LEFT JOIN hr_employee e ON e.user_id = t.user_id AND e.status &lt;&gt; 'LEFT'
         LEFT JOIN hr_position pos ON pos.id = e.position_id
-        WHERE t.status = 'APPROVED' AND t.voucher_id IS NULL AND t.work_date &lt;= #{end}
-        GROUP BY t.project_id, pos.category
-        HAVING SUM(t.cost) &lt;&gt; 0
+        WHERE <include refid="openLabor"/> AND t.project_id IN <include refid="ids"/>
+        ORDER BY t.id
     </select>
 
-    <select id="selectUnpostedExpense" resultType="java.util.Map">
-        SELECT project_id AS "projectId", SUM(amount) AS "amount"
-        FROM pm_cost
-        WHERE source = 'MANUAL' AND status = 'APPROVED' AND voucher_id IS NULL AND cost_date &lt;= #{end}
-        GROUP BY project_id
-        HAVING SUM(amount) &lt;&gt; 0
+    <select id="selectExpenseLines" resultType="java.util.Map">
+        SELECT c.id AS "id", c.project_id AS "projectId", c.amount AS "amount"
+        FROM pm_cost c
+        WHERE <include refid="openExpense"/> AND c.project_id IN <include refid="ids"/>
+        ORDER BY c.id
     </select>
 
     <select id="selectRecognition" resultType="java.util.Map">
         SELECT p.id AS "projectId", p.code AS "code", p.customer_id AS "customerId", p.contract_amount AS "contractAmount",
                p.tax_rate AS "taxRate", p.progress AS "progress", p.status AS "status",
                COALESCE((SELECT SUM(t.cost) FROM pm_timesheet t
-                         WHERE t.project_id = p.id AND t.status = 'APPROVED' AND t.work_date &lt;= #{end}), 0)
+                         WHERE t.project_id = p.id AND t.status = 'APPROVED' AND t.voucher_id IS NOT NULL AND t.work_date &lt;= #{end}), 0)
              + COALESCE((SELECT SUM(c.amount) FROM pm_cost c
-                         WHERE c.project_id = p.id AND c.status = 'APPROVED' AND c.cost_date &lt;= #{end}), 0) AS "cumCost",
+                         WHERE c.project_id = p.id AND c.status = 'APPROVED' AND c.source = 'MANUAL'
+                           AND c.voucher_id IS NOT NULL AND c.cost_date &lt;= #{end}), 0) AS "priorCost",
+               <!-- 成本结转凭证中仅项目领料分录带项目辅助核算。直接取分录含舍入尾差的金额，兼容历史核算。 -->
+               COALESCE((SELECT SUM(e.debit - e.credit) FROM fin_cost_run cr
+                         JOIN fin_voucher_entry e ON e.voucher_id = cr.voucher_id
+                         WHERE cr.kind = 'RUN' AND cr.period &lt;= #{period} AND e.project_id = p.id
+                           AND NOT EXISTS (SELECT 1 FROM fin_voucher red WHERE red.reversal_of = cr.voucher_id
+                                           AND red.period = cr.period AND red.status = 'POSTED')), 0) AS "valuedIssues",
+               COALESCE((SELECT SUM(r.issue_cost) FROM pm_revenue r WHERE r.project_id = p.id), 0) AS "recognizedIssues",
                COALESCE((SELECT SUM(r.revenue) FROM pm_revenue r WHERE r.project_id = p.id), 0) AS "recognizedRevenue",
                COALESCE((SELECT SUM(r.cost) FROM pm_revenue r WHERE r.project_id = p.id), 0) AS "recognizedCost"
         FROM pm_project p
-        WHERE p.contract_amount &gt; 0 AND p.status IN ('ACTIVE', 'SUSPENDED', 'FINISHED', 'CLOSED')
+        WHERE <include refid="recognizable"/> AND p.id IN <include refid="ids"/>
     </select>
 
     <update id="markTimesheets">
         UPDATE pm_timesheet SET voucher_id = #{voucherId}, update_time = NOW()
-        WHERE project_id = #{projectId} AND status = 'APPROVED' AND voucher_id IS NULL AND work_date &lt;= #{end}
+        WHERE project_id = #{projectId} AND status = 'APPROVED' AND voucher_id IS NULL
+          AND id IN <include refid="ids"/>
     </update>
 
     <update id="markCosts">
         UPDATE pm_cost SET voucher_id = #{voucherId}, update_time = NOW()
         WHERE project_id = #{projectId} AND source = 'MANUAL' AND status = 'APPROVED' AND voucher_id IS NULL
-          AND cost_date &lt;= #{end}
+          AND id IN <include refid="ids"/>
     </update>
 
     <select id="selectByProject" resultType="com.lemon.erp.modules.pm.entity.PmRevenue">

@@ -194,6 +194,15 @@ export const PRINT_TYPES = [
     note: true
   },
   {
+    key: 'mes.opOutsource',
+    module: n.modMes,
+    name: n.opOutsource,
+    fields: [n.processor, n.outsourceDate, n.outsourceDue, n.processTotal],
+    columns: [...MATERIAL_COLUMNS, n.woNo, n.operation, num(n.quantity), num(n.processPrice), num(n.processAmount)],
+    signs: [n.prepared, n.handler, n.supplierSeal],
+    note: true
+  },
+  {
     key: 'mes.workOrder',
     module: n.modMes,
     name: n.workOrder,

@@ -12,6 +12,7 @@
         <l-cell v-if="draft.orderNo" :label="t('trade.draft.orderNo')" :value="draft.orderNo" />
         <l-cell v-if="draft.invoiceKind" :label="t('wms.sale.invoiceKind')" :value="dictText(dict.scm_invoice_kind, draft.invoiceKind)" />
         <l-cell v-if="Number(draft.wholeDiscount)" :label="t('wms.sale.wholeDiscount')" :value="money(draft.wholeDiscount)" />
+        <l-cell v-if="draft.orderDiscount != null" :label="t('trade.draft.manualDiscount')" :value="money(draft.orderDiscount)" />
         <l-cell v-if="Number(draft.freight)" :label="t('wms.sale.freight')" :value="money(draft.freight)" />
         <l-cell :label="t('trade.draft.totalAmount')" :value="money(draft.totalAmount)" />
         <l-cell :label="t('trade.draft.createBy')" :value="draft.createByName" />
@@ -30,6 +31,11 @@
         <view class="l-item__desc">
           {{ t('trade.draft.qtyPrice', { qty: qty(r.qty), unit: r.unit || '', price: r.price == null ? '-' : price(r.price) }) }}{{ r.unitName ? ` (${r.unitName})` : '' }}
         </view>
+        <block v-if="r.quotedAmount != null && Number(r.quotedDiscountShare) > 0">
+          <l-cell :label="t('trade.draft.grossAmount')" :value="money(Number(r.quotedAmount) + Number(r.quotedDiscountShare))" />
+          <l-cell :label="t('trade.draft.discountShare')" :value="money(r.quotedDiscountShare)" />
+          <l-cell :label="t('trade.draft.netAmount')" :value="money(r.quotedAmount)" />
+        </block>
         <view v-if="r.locationCode || r.batchNo" class="l-item__desc">{{ [r.locationCode, r.batchNo].filter(Boolean).join(' · ') }}</view>
         <view v-if="r.serialNos" class="l-item__desc">{{ r.serialNos }}</view>
       </view>
@@ -70,7 +76,8 @@ const loaded = ref(false)
 
 const canPost = computed(() => hasPerm(`scm:${kind.value}:post`))
 const canDelete = computed(() => hasPerm(`scm:${kind.value}:remove`))
-const lineAmount = (r) => (r.gift === 1 ? 0 : Math.round((Number(r.qty) || 0) * (Number(r.price) || 0) * 100) / 100)
+// 零元报价也有意义。只有旧草稿和直接开单缺少报价时才按单价估算。
+const lineAmount = (r) => r.quotedAmount ?? (r.gift === 1 ? 0 : Math.round((Number(r.qty) || 0) * (Number(r.price) || 0) * 100) / 100)
 
 onLoad(async (q) => {
   kind.value = q.kind === 'purchaseIn' ? 'purchaseIn' : 'salesOut'
@@ -86,7 +93,7 @@ async function post() {
   let docId = null
   const ok = await runAction(
     async () => {
-      docId = await postTradeDraft(kind.value, id.value)
+      docId = await postTradeDraft(kind.value, id.value, draft.value.revision)
     },
     { confirm: t('trade.draft.postConfirm', { no: draft.value.docNo }), success: t('trade.save.posted') }
   )

@@ -78,6 +78,14 @@ public class BiEtlService {
         if (!running.add(tenantId)) {
             throw new BizException("bi.error.dataSyncRunningTryAgainLater");
         }
+        try {
+            return sync(trigger);
+        } finally {
+            running.remove(tenantId);
+        }
+    }
+
+    private BiEtlLog sync(EtlTrigger trigger) {
         BiEtlLog entry = new BiEtlLog();
         entry.setTriggerType(trigger);
         entry.setStartTime(LocalDateTime.now());
@@ -96,9 +104,15 @@ public class BiEtlService {
         } finally {
             entry.setEndTime(LocalDateTime.now());
             if (entry.getId() != null) {
-                logMapper.updateById(entry);
+                try {
+                    if (logMapper.updateById(entry) == 0) {
+                        log.warn("ETL log {} no longer exists", entry.getId());
+                    }
+                } catch (RuntimeException e) {
+                    // 同步事务此时已经结束，日志异常不能掩盖同步失败或将已提交的同步误报为失败。
+                    log.error("Failed to finalize ETL log {} (sync status {})", entry.getId(), entry.getStatus(), e);
+                }
             }
-            running.remove(tenantId);
         }
         if (entry.getStatus() == EtlStatus.FAILED) {
             throw new BizException("bi.error.dataSyncFailed", entry.getMessage());

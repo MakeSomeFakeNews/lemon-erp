@@ -1,5 +1,7 @@
 package com.lemon.erp.modules.mes.controller;
 
+import java.math.BigDecimal;
+import com.lemon.erp.modules.mes.dto.BackflushLine;
 import com.lemon.erp.common.result.PageResult;
 import com.lemon.erp.common.result.R;
 import com.lemon.erp.framework.data.SortParam;
@@ -98,7 +100,7 @@ public class MesWorkOrderController {
     @PreAuthorize("@ss.hasPerm('mes:wo:release')")
     @OperLog(title = "生产工单-关闭", type = OperType.UPDATE) // i18n-ignore
     public R<Void> close(@PathVariable Long id) {
-        workOrderService.close(id);
+        docService.close(id);
         return R.ok();
     }
 
@@ -107,6 +109,15 @@ public class MesWorkOrderController {
     @OperLog(title = "生产工单-报工", type = OperType.INSERT) // i18n-ignore
     public R<Void> report(@PathVariable Long id, @Valid @RequestBody ReportRequest req) {
         reportService.report(id, req);
+        return R.ok();
+    }
+
+    /** 撤销报工：报错时使用，撤销后重新报工 */
+    @DeleteMapping("/{id}/report/{reportId}")
+    @PreAuthorize("@ss.hasPerm('mes:wo:reportRevoke')")
+    @OperLog(title = "生产工单-撤销报工", type = OperType.DELETE) // i18n-ignore
+    public R<Void> revokeReport(@PathVariable Long id, @PathVariable Long reportId) {
+        reportService.revoke(id, reportId);
         return R.ok();
     }
 
@@ -134,6 +145,13 @@ public class MesWorkOrderController {
     @PreAuthorize("@ss.hasPerm('mes:wo:finish')")
     public R<WoFinishCheckView> finishCheck(@PathVariable Long id) {
         return R.ok(docService.finishCheck(id));
+    }
+
+    /** 完工入库时自动扣料（倒冲）的预览：本次完工 qty 需要扣的数量和倒冲仓库的可用数量 */
+    @GetMapping("/{id}/backflush")
+    @PreAuthorize("@ss.hasPerm('mes:wo:finish')")
+    public R<List<BackflushLine>> backflush(@PathVariable Long id, @RequestParam BigDecimal qty) {
+        return R.ok(docService.backflushPreview(id, qty));
     }
 
     @GetMapping("/docs")

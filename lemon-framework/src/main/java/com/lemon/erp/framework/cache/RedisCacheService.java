@@ -5,6 +5,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -18,6 +19,11 @@ import java.util.Set;
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "lemon.cache.type", havingValue = "redis", matchIfMissing = true)
 public class RedisCacheService implements CacheService {
+
+    private static final RedisScript<Long> RENEW = RedisScript.of(
+            "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE', KEYS[1], ARGV[2]) end return 0", Long.class);
+    private static final RedisScript<Long> RELEASE = RedisScript.of(
+            "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0", Long.class);
 
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
@@ -59,6 +65,21 @@ public class RedisCacheService implements CacheService {
         } else {
             redis.opsForValue().set(key, json, ttl);
         }
+    }
+
+    @Override
+    public boolean acquireLease(String key, String owner, Duration ttl) {
+        return Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(key, objectMapper.writeValueAsString(owner), ttl));
+    }
+
+    @Override
+    public boolean renewLease(String key, String owner, Duration ttl) {
+        return Long.valueOf(1).equals(redis.execute(RENEW, List.of(key), objectMapper.writeValueAsString(owner), Long.toString(ttl.toMillis())));
+    }
+
+    @Override
+    public void releaseLease(String key, String owner) {
+        redis.execute(RELEASE, List.of(key), objectMapper.writeValueAsString(owner));
     }
 
     @Override

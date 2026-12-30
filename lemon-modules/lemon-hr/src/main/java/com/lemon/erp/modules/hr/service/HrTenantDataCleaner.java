@@ -25,7 +25,7 @@ public class HrTenantDataCleaner implements TenantDataCleaner {
     public List<TenantTable> tables() {
         return TenantTable.concat(
                 TenantTable.business("hr_employee_change", "hr_recruit", "hr_candidate", "hr_interview", "hr_training",
-                        "hr_training_record", "hr_attendance", "hr_leave", "hr_payroll", "hr_payroll_item", "hr_perf_plan",
+                        "hr_training_record", "hr_attendance", "hr_leave", "hr_payroll_month", "hr_payroll", "hr_payroll_item", "hr_perf_plan",
                         "hr_perf_indicator", "hr_perf_appraisal", "hr_perf_score"),
                 TenantTable.master("hr_position", "hr_employee", "hr_contract", "hr_salary", "hr_social_scheme",
                         "hr_tax_deduction", "hr_salary_history"),

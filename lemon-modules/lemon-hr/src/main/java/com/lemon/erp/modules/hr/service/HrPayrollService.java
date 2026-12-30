@@ -25,6 +25,7 @@ import com.lemon.erp.modules.hr.dto.PayrollAdjustRequest;
 import com.lemon.erp.modules.hr.dto.PayrollPayRequest;
 import com.lemon.erp.modules.hr.entity.HrEmployee;
 import com.lemon.erp.modules.hr.entity.HrPayroll;
+import com.lemon.erp.modules.hr.entity.HrPayrollMonth;
 import com.lemon.erp.modules.hr.entity.HrPayrollItem;
 import com.lemon.erp.modules.hr.entity.HrPerfAppraisal;
 import com.lemon.erp.modules.hr.entity.HrSalary;
@@ -42,6 +43,7 @@ import com.lemon.erp.modules.wms.service.DocNoService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -80,6 +82,7 @@ public class HrPayrollService {
     private static final ApprovalFlow FLOW = new ApprovalFlow(PROCESS_KEY, "hr_payroll:");
 
     private final HrPayrollMapper payrollMapper;
+    private final HrPayrollLock payrollLock;
     private final HrPayrollItemMapper itemMapper;
     private final HrEmployeeMapper employeeMapper;
     private final HrSalaryMapper salaryMapper;
@@ -124,17 +127,19 @@ public class HrPayrollService {
     }
 
     /**
-     * 生成工资表：该月已有草稿时重新计算（手工调整会丢失），已确认的不能重新生成
+     * 生成工资表：该月已有草稿时重新计算，保留手工调整的其他奖金、其他扣款和备注，已确认的不能重新生成
      *
      * @return 工资表 ID
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long generate(int period) {
         YearMonth ym = HrAttendanceService.toYearMonth(period);
         if (ym.isAfter(YearMonth.now())) {
             throw new BizException("hr.error.cannotGeneratePayrollFutureMonth");
         }
-        HrPayroll p = payrollMapper.selectOne(Wrappers.<HrPayroll>lambdaQuery().eq(HrPayroll::getPeriod, period));
+        HrPayrollMonth month = payrollLock.lock(period);
+        Map<Long, HrPayrollItem> adjusted = new HashMap<>();
+        HrPayroll p = payrollMapper.selectForUpdate(period);
         if (p != null && p.getStatus() != PayrollStatus.DRAFT) {
             throw new BizException("hr.error.payrollHasConfirmedCannotRegenerated", period);
         }
@@ -145,6 +150,8 @@ public class HrPayrollService {
             p.setStatus(PayrollStatus.DRAFT);
             payrollMapper.insert(p);
         } else {
+            itemMapper.selectList(Wrappers.<HrPayrollItem>lambdaQuery().eq(HrPayrollItem::getPayrollId, p.getId()))
+                    .forEach(i -> adjusted.put(i.getEmployeeId(), i));
             itemMapper.delete(Wrappers.<HrPayrollItem>lambdaQuery().eq(HrPayrollItem::getPayrollId, p.getId()));
         }
         List<HrEmployee> employees = employeeMapper.selectEmployedBetween(ym.atDay(1), ym.atEndOfMonth(), null, null);
@@ -182,8 +189,10 @@ public class HrPayrollService {
             item.setPayrollId(p.getId());
             item.setEmployeeId(s.employeeId());
             item.setDeptId(s.deptId());
-            item.setOtherBonus(BigDecimal.ZERO);
-            item.setOtherDeduct(BigDecimal.ZERO);
+            HrPayrollItem before = adjusted.get(s.employeeId());
+            item.setOtherBonus(before == null ? BigDecimal.ZERO : Decimals.nz(before.getOtherBonus()));
+            item.setOtherDeduct(before == null ? BigDecimal.ZERO : Decimals.nz(before.getOtherDeduct()));
+            item.setRemark(before == null ? null : before.getRemark());
             item.setPieceWage(pieceWages.getOrDefault(s.employeeId(), BigDecimal.ZERO));
             Long userId = userOf.get(s.employeeId());
             item.setCommission(userId == null ? BigDecimal.ZERO : commissions.getOrDefault(userId, BigDecimal.ZERO));
@@ -197,27 +206,32 @@ public class HrPayrollService {
         }
         itemMapper.insertBatch(items);
         payrollMapper.updateTotals(p.getId());
+        payrollLock.generated(month);
         return p.getId();
     }
 
     /** 手工调整其他奖金、其他扣款，重新计算个税和实发 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void adjust(Long itemId, PayrollAdjustRequest req) {
-        HrPayrollItem item = itemMapper.selectById(itemId);
+        // 首次读取只定位工资表。生成草稿会保留表头并替换整批明细，不能用加锁前的数据计税。
+        HrPayrollItem before = itemMapper.selectById(itemId);
+        if (before == null) {
+            throw new BizException("hr.error.payrollLineDoesNotExist");
+        }
+        HrPayroll payroll = getWithStatus(before.getPayrollId(), PayrollStatus.DRAFT);
+        HrPayrollItem item = itemMapper.selectForUpdate(payroll.getId(), itemId);
         if (item == null) {
             throw new BizException("hr.error.payrollLineDoesNotExist");
         }
-        getWithStatus(item.getPayrollId(), PayrollStatus.DRAFT);
         BigDecimal bonus = Decimals.nz(req.otherBonus());
         BigDecimal deduct = Decimals.nz(req.otherDeduct());
-        BigDecimal gross = item.getGrossPay().subtract(item.getOtherBonus()).add(bonus);
         HrRules rules = ruleService.current();
         BigDecimal[] prior = prior(item, rules);
         item.setOtherBonus(bonus);
         item.setOtherDeduct(deduct);
-        item.setGrossPay(gross.max(BigDecimal.ZERO));
+        item.setGrossPay(grossPay(item));
         settle(item, prior[0], prior[1], rules);
-        itemMapper.update(Wrappers.<HrPayrollItem>lambdaUpdate()
+        int updated = itemMapper.update(Wrappers.<HrPayrollItem>lambdaUpdate()
                 .set(HrPayrollItem::getOtherBonus, item.getOtherBonus())
                 .set(HrPayrollItem::getOtherDeduct, item.getOtherDeduct())
                 .set(HrPayrollItem::getGrossPay, item.getGrossPay())
@@ -227,8 +241,11 @@ public class HrPayrollService {
                 .set(HrPayrollItem::getNetPay, item.getNetPay())
                 .set(HrPayrollItem::getRemark, req.remark())
                 .set(HrPayrollItem::getUpdateTime, LocalDateTime.now())
-                .eq(HrPayrollItem::getId, itemId));
-        payrollMapper.updateTotals(item.getPayrollId());
+                .eq(HrPayrollItem::getId, itemId).eq(HrPayrollItem::getPayrollId, payroll.getId()));
+        if (updated != 1) {
+            throw new BizException("hr.error.payrollLineDoesNotExist");
+        }
+        payrollMapper.updateTotals(payroll.getId());
     }
 
     /**
@@ -237,9 +254,9 @@ public class HrPayrollService {
      *
      * @return true 已提交审批，false 已直接确认
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public boolean confirm(Long id) {
-        HrPayroll p = getWithStatus(id, PayrollStatus.DRAFT);
+        HrPayroll p = requireStatus(lockPayroll(id, true), PayrollStatus.DRAFT);
         if (p.getHeadcount() == 0) {
             throw new BizException("hr.error.payrollHasNoLines");
         }
@@ -258,7 +275,8 @@ public class HrPayrollService {
     @EventListener
     public void onFlowFinished(FlowFinishedEvent e) {
         FLOW.onFinished(e, (id, approved) -> {
-            HrPayroll p = payrollMapper.selectById(id);
+            // 审批中不能改考勤，只有升级前提交的旧工资表会带失效标记，须拒绝后重新生成
+            HrPayroll p = lockPayroll(id, approved);
             if (p == null || p.getStatus() != PayrollStatus.APPROVING) {
                 return;
             }
@@ -280,19 +298,20 @@ public class HrPayrollService {
     }
 
     /** 计提凭证在财务中被删除后重新生成 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void regenerateAccrual(Long id) {
-        HrPayroll p = payrollMapper.selectById(id);
-        if (p == null || p.getStatus() == PayrollStatus.DRAFT) {
+        HrPayroll p = lockPayroll(id, false);
+        if (p == null || (p.getStatus() != PayrollStatus.CONFIRMED && p.getStatus() != PayrollStatus.PAID)) {
             throw new BizException("hr.error.accrualVoucherOnlyGeneratedAfterPayroll");
-        }
-        if (p.getAccrueVoucherId() != null) {
-            throw new BizException("hr.error.accrualVoucherAlreadyGenerated");
         }
         createAccrual(p);
     }
 
+    /** 确认、审批和补生成均先锁定月份及工资表，不能覆盖已有凭证或重复计提 */
     private void createAccrual(HrPayroll p) {
+        if (p.getAccrueVoucherId() != null || voucherService.existsEffective(VoucherSource.SALARY, List.of(p.getPayrollNo()), p.getPayVoucherId())) {
+            throw new BizException("hr.error.accrualVoucherAlreadyGenerated");
+        }
         String summary = "计提 " + p.getPeriod() / 100 + " 年 " + p.getPeriod() % 100 + " 月工资";  // i18n-ignore 凭证摘要存库
         List<VoucherLine> lines = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
@@ -305,7 +324,12 @@ public class HrPayrollService {
         }
         lines.add(VoucherLine.credit(summary, accountRules.accountId(AccountRole.SALARY), null, total));
         Long voucherId = voucherService.createGenerated(FinConstants.lastDay(p.getPeriod()), VoucherSource.SALARY, p.getPayrollNo(), lines);
-        payrollMapper.update(Wrappers.<HrPayroll>lambdaUpdate().set(HrPayroll::getAccrueVoucherId, voucherId).eq(HrPayroll::getId, p.getId()));
+        int linked = payrollMapper.update(Wrappers.<HrPayroll>lambdaUpdate().set(HrPayroll::getAccrueVoucherId, voucherId)
+                .eq(HrPayroll::getId, p.getId()).in(HrPayroll::getStatus, PayrollStatus.CONFIRMED, PayrollStatus.PAID)
+                .isNull(HrPayroll::getAccrueVoucherId));
+        if (linked != 1) {
+            throw new BizException("hr.error.payrollStatusHasChangedRefresh");
+        }
     }
 
     /** 取消确认：计提凭证未审核时删除凭证，工资表回到草稿 */
@@ -415,9 +439,7 @@ public class HrPayrollService {
         if (item.getCommission() == null) {
             item.setCommission(BigDecimal.ZERO);
         }
-        BigDecimal gross = item.getBaseSalary().add(item.getAllowance()).add(item.getOvertimePay()).add(item.getPerfBonus())
-                .add(item.getPieceWage()).add(item.getCommission()).add(item.getOtherBonus()).subtract(item.getAttendanceDeduct());
-        item.setGrossPay(gross.max(BigDecimal.ZERO));
+        item.setGrossPay(grossPay(item));
         BigDecimal housingRate = salary.getHousingRate().divide(Decimals.HUNDRED, 4, RoundingMode.HALF_UP);
         if (scheme == null) {
             item.setSocialPersonal(money(salary.getSocialBase().multiply(rules.socialPersonalRate())));
@@ -461,6 +483,13 @@ public class HrPayrollService {
                 .subtract(Decimals.nz(item.getSpecialDeduct())).subtract(rules.taxThreshold());
     }
 
+    /** 应发，不小于 0。生成和手工调整都按各项合计计算，扣款超过应发时不能从截到 0 的金额上加减 */
+    private static BigDecimal grossPay(HrPayrollItem item) {
+        return item.getBaseSalary().add(item.getAllowance()).add(item.getOvertimePay()).add(item.getPerfBonus())
+                .add(Decimals.nz(item.getPieceWage())).add(Decimals.nz(item.getCommission())).add(item.getOtherBonus())
+                .subtract(item.getAttendanceDeduct()).max(BigDecimal.ZERO);
+    }
+
     /** 由明细反推此前的累计值（调整时重算个税） */
     private static BigDecimal[] prior(HrPayrollItem item, HrRules rules) {
         BigDecimal cumTaxable = Decimals.nz(item.getCumTaxable());
@@ -468,8 +497,27 @@ public class HrPayrollService {
         return new BigDecimal[]{cumTaxable.subtract(monthTaxable(item, rules)), cumTax.subtract(item.getIncomeTax())};
     }
 
+    private HrPayroll lockPayroll(Long id, boolean confirming) {
+        HrPayroll before = payrollMapper.selectById(id);
+        if (before == null) {
+            return null;
+        }
+        HrPayrollMonth month = payrollLock.lock(before.getPeriod());
+        HrPayroll current = payrollMapper.selectForUpdate(before.getPeriod());
+        if (current == null || !id.equals(current.getId())) {
+            return null;
+        }
+        if (confirming && month.getAttendanceChanged() != 0) {
+            throw new BizException("hr.error.payrollAttendanceChanged", current.getPeriod());
+        }
+        return current;
+    }
+
     private HrPayroll getWithStatus(Long id, PayrollStatus status) {
-        HrPayroll p = payrollMapper.selectById(id);
+        return requireStatus(lockPayroll(id, false), status);
+    }
+
+    private static HrPayroll requireStatus(HrPayroll p, PayrollStatus status) {
         if (p == null) {
             throw new BizException("hr.error.payrollDoesNotExist");
         }

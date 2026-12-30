@@ -11,6 +11,10 @@
         ORDER BY p.period DESC
     </select>
 
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.fin.entity.FinPeriod" flushCache="true">
+        SELECT * FROM fin_period WHERE period = #{period} FOR UPDATE
+    </select>
+
     <update id="nextSeq">
         UPDATE fin_period SET voucher_seq = voucher_seq + 1, update_time = NOW()
         WHERE period = #{period} AND status = 'OPEN'

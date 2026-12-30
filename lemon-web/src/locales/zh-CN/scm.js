@@ -558,6 +558,9 @@ export default {
     tabDrafts: '草稿',
     tabDraftsN: '草稿（{n}）',
     draftTag: '草稿',
+    waitQuote: '正在按订单执行余额计算金额，请稍候',
+    quoteFailed: '未能核对本次金额，请重新计算后提交。',
+    quoteRetry: '重新计算',
     draftAmount: '金额（估算）',
     updateTime: '修改时间',
     postConfirm: '审核草稿 {no}？',
@@ -595,6 +598,11 @@ export default {
     giftExpected: '按促销应赠 {qty}'
   },
   delivery: {
+    oqcTip: '还有出货检验没有合格，合格后才能出库',
+    oqcNo: '检验单号',
+    oqcMaterial: '物料',
+    oqcResult: '出货检验',
+    oqcPending: '待检',
     title: '发货通知',
     addTitle: '新增发货通知',
     printPickList: '打印拣货单',

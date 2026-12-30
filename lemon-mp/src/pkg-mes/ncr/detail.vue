@@ -21,13 +21,22 @@
         <l-cell :label="t('mes.ncr.createBy')" :value="[d.createByName, shortTime(d.createTime)].filter(Boolean).join(' ')" />
       </l-card>
       <l-card v-if="d.disposition || d.reviewOpinion || d.resultNote">
-        <l-cell :label="t('mes.ncr.disposition')" :value="dictText(dict.qms_disposition, d.disposition)" />
+        <template v-if="d.lines?.length">
+          <l-cell
+            v-for="l in d.lines"
+            :key="l.id"
+            :label="dictText(dict.qms_disposition, l.disposition)"
+            :value="[qty(l.qty) + ' ' + (d.unit || ''), l.reworkWoNo].filter(Boolean).join(' · ')"
+          />
+        </template>
+        <l-cell v-else :label="t('mes.ncr.disposition')" :value="dictText(dict.qms_disposition, d.disposition)" />
         <l-cell v-if="d.responsibility" :label="t('mes.ncr.responsibility')" :value="dictText(dict.qms_responsibility, d.responsibility)" />
         <l-cell v-if="d.reviewOpinion" :label="t('mes.ncr.reviewOpinion')" :value="d.reviewOpinion" />
-        <l-cell v-if="d.reworkWoNo" :label="t('mes.ncr.reworkWo')" :value="d.reworkWoNo" />
         <l-cell v-if="d.resultNote" :label="t('mes.ncr.resultNote')" :value="d.resultNote" />
       </l-card>
-      <view v-if="d.status === NcrStatus.OPEN" class="nd__tip">{{ t('mes.ncr.reviewOnPc') }}</view>
+      <PhotoPanel v-if="d.inspectionId" biz-type="mes_inspection" :biz-id="d.inspectionId" />
+      <PhotoPanel biz-type="qms_ncr" :biz-id="d.id" :editable="hasPerm('qms:ncr:add') || hasPerm('qms:ncr:edit')" />
+      <view v-if="d.status === NcrStatus.OPEN || d.status === NcrStatus.SORTING" class="nd__tip">{{ t('mes.ncr.reviewOnPc') }}</view>
     </template>
   </view>
 </template>
@@ -40,7 +49,9 @@ import { NcrStatus } from '@web/constants/enums'
 import { getNcr } from '@/api/mes'
 import { useTitle } from '@/composables/useTitle'
 import { dictColor, dictText, useDict } from '@/store/dict'
+import { hasPerm } from '@/store/user'
 import { qty, shortTime } from '@/utils/format'
+import PhotoPanel from '../components/PhotoPanel.vue'
 
 /** 不合格品详情（只读）：评审处置在电脑端 */
 const { t } = useI18n()

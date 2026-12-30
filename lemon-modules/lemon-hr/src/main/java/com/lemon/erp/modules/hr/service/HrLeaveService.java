@@ -30,6 +30,7 @@ import com.lemon.erp.modules.wms.service.DocNoService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -92,7 +93,7 @@ public class HrLeaveService {
      *
      * @return 申请 ID
      */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public Long apply(LeaveRequest req) {
         HrEmployee e = employeeService.current();
         if (e.getStatus() == EmployeeStatus.LEFT) {
@@ -117,7 +118,8 @@ public class HrLeaveService {
         }
         // 加班的补偿方式：加班费（默认）或转调休
         OvertimeComp overtimeComp = OvertimeComp.of(req.type());
-        payrollLock.checkOpen(req.startTime().toLocalDate(), leave ? "hr.label.submitLeaveRequestsMonth" : "hr.label.submitOvertimeRequestsMonth");
+        payrollLock.checkOpen(req.startTime(), req.endTime(),
+                leave ? "hr.label.submitLeaveRequestsMonth" : "hr.label.submitOvertimeRequestsMonth", false);
         if (leaveMapper.countOverlapping(e.getId(), req.kind(), null, req.startTime(), req.endTime()) > 0) {
             throw new BizException(leave ? "hr.error.leaveRequestAlreadyExistsPeriod" : "hr.error.overtimeRequestAlreadyExistsPeriod");
         }
@@ -159,7 +161,7 @@ public class HrLeaveService {
     }
 
     /** 本人撤销：审批中的申请，或还没开始的已通过申请 */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void cancel(Long id) {
         HrLeave l = get(id);
         HrEmployee e = employeeService.current();
@@ -170,21 +172,23 @@ public class HrLeaveService {
         if (!approving && !(l.getStatus() == LeaveStatus.APPROVED && l.getStartTime().isAfter(LocalDateTime.now()))) {
             throw new BizException("hr.error.onlyRequestsUnderApprovalNotYet");
         }
-        payrollLock.checkOpen(l.getStartTime().toLocalDate(), "hr.label.cancelRequestsMonth");
-        if (approving) {
-            approvalSupport.cancelIfRunning(l.getFlowInstanceId(), "撤销申请");  // i18n-ignore 审批意见存库
+        // 工作流回调先持有流程锁，撤回也保持先流程、再月份的顺序。
+        if (approving && approvalSupport.cancelIfRunning(l.getFlowInstanceId(), "撤销申请")) {  // i18n-ignore 审批意见存库
+            return;
         }
-        leaveMapper.update(Wrappers.<HrLeave>lambdaUpdate()
-                .set(HrLeave::getStatus, LeaveStatus.CANCELED)
-                .eq(HrLeave::getId, id)
-                .in(HrLeave::getStatus, LeaveStatus.EFFECTIVE));
+        // 未生效申请只占用申请额度。撤回已通过的申请才会影响已核算的出勤。
+        if (!approving) {
+            payrollLock.checkOpen(l.getStartTime(), l.getEndTime(), "hr.label.cancelRequestsMonth", true);
+        }
+        StatusTransitions.change(leaveMapper, HrLeave::getId, id, HrLeave::getStatus,
+                l.getStatus(), LeaveStatus.CANCELED, "hr.error.onlyRequestsUnderApprovalNotYet");
         if (!approving && l.getKind() == LeaveKind.LEAVE) {
             attendanceService.reevaluate(l.getEmployeeId(), l.getStartTime(), l.getEndTime());
         }
     }
 
     /** 人事审批（没有走审批流程的申请） */
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void approve(Long id, ApproveRequest req) {
         HrLeave l = get(id);
         if (l.getStatus() != LeaveStatus.APPROVING) {
@@ -196,11 +200,10 @@ public class HrLeaveService {
         if (Objects.equals(l.getCreateBy(), SecurityUtils.getUserId())) {
             throw new BizException("hr.error.cannotApproveOwnRequest");
         }
-        payrollLock.checkOpen(l.getStartTime().toLocalDate(), "hr.label.approveRequestsMonth");
         finish(id, req.approved() ? LeaveStatus.APPROVED : LeaveStatus.REJECTED, SecurityUtils.getUserId(), req.comment());
     }
 
-    /** 审批流程结束：通过 / 拒绝 / 撤销，与审批操作同一事务，不抛异常 */
+    /** 审批流程结束：通过 / 拒绝 / 撤销，锁定月份的审批不能生效，异常与审批操作一起回滚 */
     @EventListener(condition = "#e.processKey == 'hr_leave'")
     public void onFlowFinished(FlowFinishedEvent e) {
         FLOW.onFinishedWithStatus(e, (id, status) ->
@@ -229,15 +232,20 @@ public class HrLeaveService {
     // ---------------------------------------------------------------- 内部
 
     private void finish(Long id, LeaveStatus status, Long approveBy, String comment) {
-        boolean changed = StatusTransitions.tryChange(leaveMapper, HrLeave::getId, id, HrLeave::getStatus, LeaveStatus.APPROVING, status,
+        HrLeave l = leaveMapper.selectById(id);
+        if (l == null || l.getStatus() != LeaveStatus.APPROVING) {
+            return;
+        }
+        // 拒绝或撤回仅结束未决申请，既不修改考勤，也不使工资草稿失效。
+        if (status == LeaveStatus.APPROVED) {
+            payrollLock.checkOpen(l.getStartTime(), l.getEndTime(), "hr.label.approveRequestsMonth", true);
+        }
+        StatusTransitions.change(leaveMapper, HrLeave::getId, id, HrLeave::getStatus, LeaveStatus.APPROVING, status,
                 w -> w.set(HrLeave::getApproveBy, approveBy).set(HrLeave::getApproveTime, LocalDateTime.now())
-                        .set(HrLeave::getApproveComment, comment));
+                        .set(HrLeave::getApproveComment, comment), "hr.error.requestNotUnderApproval");
         // 请假通过后，按请假重新判断已有考勤的迟到早退（如上午请假下午上班的打卡）
-        if (changed && status == LeaveStatus.APPROVED) {
-            HrLeave l = leaveMapper.selectById(id);
-            if (l.getKind() == LeaveKind.LEAVE) {
-                attendanceService.reevaluate(l.getEmployeeId(), l.getStartTime(), l.getEndTime());
-            }
+        if (status == LeaveStatus.APPROVED && l.getKind() == LeaveKind.LEAVE) {
+            attendanceService.reevaluate(l.getEmployeeId(), l.getStartTime(), l.getEndTime());
         }
     }
 

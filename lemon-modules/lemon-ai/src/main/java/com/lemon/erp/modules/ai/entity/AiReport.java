@@ -35,6 +35,9 @@ public class AiReport extends BaseEntity {
     /** 生成人，定时任务自动生成时为空 */
     private Long userId;
 
+    /** 有效自动报告占用期间唯一键，手工报告及失败的自动报告为空 */
+    private Integer autoSlot;
+
     /** 包含的数据来源标识，逗号分隔 */
     private String sources;
 

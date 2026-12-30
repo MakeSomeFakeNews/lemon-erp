@@ -4,7 +4,7 @@
 
     <sql id="viewSelect">
         SELECT n.*, m.code AS material_code, m.name AS material_name, m.spec, m.unit, s.name AS supplier_name, o.wo_no,
-               i.insp_no, r.wo_no AS rework_wo_no, u.nickname AS create_by_name
+               o.status AS wo_status, i.insp_no, i.type AS insp_type, i.outsource_log_id, r.wo_no AS rework_wo_no, u.nickname AS create_by_name
         FROM qms_ncr n
         JOIN wms_material m ON m.id = n.material_id
         LEFT JOIN scm_supplier s ON s.id = n.supplier_id
@@ -20,6 +20,7 @@
             <if test="status != null">n.status = #{status}</if>
             <if test="keyword != null and keyword != ''">
                 AND (n.ncr_no LIKE CONCAT('%', #{keyword}, '%') OR n.source_no LIKE CONCAT('%', #{keyword}, '%')
+                     OR n.ticket_no LIKE CONCAT('%', #{keyword}, '%')
                      OR m.code LIKE CONCAT('%', #{keyword}, '%') OR m.name LIKE CONCAT('%', #{keyword}, '%')
                      OR s.name LIKE CONCAT('%', #{keyword}, '%'))
             </if>
@@ -27,9 +28,35 @@
         ORDER BY n.id DESC
     </select>
 
+    <select id="selectByTicket" resultType="com.lemon.erp.modules.mes.entity.QmsNcr">
+        <include refid="viewSelect"/>
+        WHERE n.ticket_id = #{ticketId}
+        ORDER BY n.id
+    </select>
+
+    <select id="selectClosedInspections" resultType="java.lang.String">
+        SELECT i.insp_no
+        FROM mes_inspection i
+        LEFT JOIN qms_ncr n ON n.inspection_id = i.id
+        WHERE i.type = 'IQC' AND (i.result IN ('PASS', 'CONCESSION') OR n.status IN ('DONE', 'CANCELLED'))
+          AND i.insp_no IN <foreach collection="inspectionNos" item="no" open="(" separator="," close=")">#{no}</foreach>
+    </select>
+
+    <select id="selectInspectionNcrNos" resultType="com.lemon.erp.modules.mes.entity.QmsNcr">
+        SELECT i.insp_no, n.id, n.ncr_no
+        FROM mes_inspection i
+        JOIN qms_ncr n ON n.inspection_id = i.id
+        WHERE i.type = 'IQC'
+          AND i.insp_no IN <foreach collection="inspectionNos" item="no" open="(" separator="," close=")">#{no}</foreach>
+    </select>
+
     <select id="selectDetail" resultType="com.lemon.erp.modules.mes.entity.QmsNcr">
         <include refid="viewSelect"/>
         WHERE n.id = #{id}
+    </select>
+
+    <select id="selectForUpdate" resultType="com.lemon.erp.modules.mes.entity.QmsNcr" flushCache="true">
+        SELECT * FROM qms_ncr WHERE id = #{id} FOR UPDATE
     </select>
 
 </mapper>

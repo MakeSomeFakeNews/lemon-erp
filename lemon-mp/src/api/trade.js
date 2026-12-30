@@ -23,7 +23,7 @@ export const pageTradeDraft = (kind, params) => get(`/scm/${kind}/drafts`, param
 /** 草稿详情（含明细 items） */
 export const getTradeDraft = (kind, id) => get(`/scm/${kind}/drafts/${id}`)
 /** 审核草稿：出入库、生成应收应付，返回生成的出入库单 ID */
-export const postTradeDraft = (kind, id) => post(`/scm/${kind}/drafts/${id}/post`)
+export const postTradeDraft = (kind, id, revision) => post(`/scm/${kind}/drafts/${id}/post${revision == null ? '' : '?revision=' + revision}`)
 export const deleteTradeDraft = (kind, id) => del(`/scm/${kind}/drafts/${id}`)
 
 /** 出入库单详情（含明细 items），打印用 */

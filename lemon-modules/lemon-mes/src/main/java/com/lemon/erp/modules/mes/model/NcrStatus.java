@@ -8,6 +8,8 @@ public enum NcrStatus {
     OPEN,
     /** 审批中 */
     APPROVING,
+    /** 待挑选：评审为挑选，等待录入挑选结果 */
+    SORTING,
     /** 已处置 */
     DONE,
     /** 已取消 */

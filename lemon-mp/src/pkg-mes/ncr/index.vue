@@ -45,7 +45,7 @@ const ALL = 'all'
 const status = ref(NcrStatus.OPEN)
 const keyword = ref('')
 const canAdd = computed(() => hasPerm('qms:ncr:add'))
-const tabs = computed(() => [NcrStatus.OPEN, NcrStatus.APPROVING, NcrStatus.DONE, ALL].map((v) => ({ value: v, label: t('mes.ncr.tab.' + v) })))
+const tabs = computed(() => [NcrStatus.OPEN, NcrStatus.APPROVING, NcrStatus.SORTING, NcrStatus.DONE, ALL].map((v) => ({ value: v, label: t('mes.ncr.tab.' + v) })))
 const paged = usePaged((p) => pageNcr({ ...p, status: status.value === ALL ? undefined : status.value, keyword: keyword.value }))
 
 // 登记后返回时刷新
