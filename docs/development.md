@@ -40,6 +40,17 @@
 
 ## 快速开始
 
+### 已有账套升级
+
+下面的建库命令只适用于新环境。已有库先备份并暂停写入，按[增量脚本清单](../sql/upgrade/README.md)自上而下执行尚未应用的脚本。从 v1.4.1 升级到 v1.5.0 时，同日脚本有依赖，**先执行第 1 行，再执行第 2 行**。只使用当前数据库对应的一列。
+
+| 顺序 | MySQL | PostgreSQL |
+| --- | --- | --- |
+| 1 | [生产与质量](../sql/upgrade/20261228_production_quality.sql) | [生产与质量](../sql/upgrade/postgresql/20261228_production_quality.sql) |
+| 2 | [业务一致性](../sql/upgrade/20261228_business_consistency.sql) | [业务一致性](../sql/upgrade/postgresql/20261228_business_consistency.sql) |
+
+每个脚本在同一连接完整执行，保留历史数据核对结果。曾运行过早期业务一致性脚本的库也要重跑最新版。按[退款优惠](../sql/upgrade/README.md#历史退款优惠核对)、[旧工资草稿](../sql/upgrade/README.md#旧工资草稿)、[返工与检验方案](../sql/upgrade/README.md#返工拆分和检验方案核对)和[调拨及来料记录](../sql/upgrade/README.md#同仓调拨和来料退货的历史记录)逐项处理。同步更新后端、Web 和小程序后清理用户权限及字典数据缓存。
+
 ### 1. 后端
 
 后端同时支持 MySQL 和 PostgreSQL。使用 PostgreSQL 17 时请按 [PostgreSQL 部署](postgresql.md) 建库，使用 `jdbc:postgresql://localhost:5432/lemon_erp` 作为 `DB_URL`。驱动和分页方言由应用自动选择。
@@ -986,6 +997,15 @@ const ai = useAiPrefill('supplier', (data) => drawer.openCreate(data), () => dra
 - **手工迁移**（不使用页面迁移时，如文件很多想用命令行工具同步）：用 `ossutil` / `coscmd` / `mc mirror` / `aws s3 sync` 等把 `lemon.upload.attachment-path` 同步到 `[前缀/]private/{租户ID}/`、`lemon.upload.path` 同步到 `[前缀/]public/{租户ID}/`（未开启 SaaS 时租户 ID 为 1），再用 SQL 改写记录：`UPDATE sys_attachment SET storage_id = 配置ID, storage_path = CONCAT('前缀/private/', tenant_id, '/', storage_path) WHERE storage_id IS NULL`，头像 `sys_user.avatar`、商品图片 `wms_material_image.url`、`wms_material.image_url` 把 `/api/files/` 替换为 `/api/storage/配置ID/前缀/public/{租户ID}/`（或公开访问域名）；之后在缓存监控中清空「登录会话」以外的相关缓存。
 - **新增使用文件存储的业务**：公开图片用 `storeImage(文件, 业务目录, 大小上限)` 保存 URL，删除记录时 `deleteImage(url)`（事务提交后），并实现 `ImageReferences` 让迁移能改写 URL；非公开文件优先挂成附件（`RecordTypeProvider`）。不要直接读写 `lemon.upload.*` 目录。
 - **测试**：`StorageTests`（配置增删改、SecretKey 掩码与密文、测试连通、切换存储后新旧文件分别按所在存储读取、转发地址不能读取附件、公开域名 URL、按 URL 删除、跨存储复制、保存过文件的配置不能删除和改前缀、迁移本地文件、权限）。对象存储用测试中的 `InMemoryFileStoreFactory`（服务地址主机以 `.memory.test` 结尾时为内存中的桶），不依赖外网和 Docker；真实服务可在本机用 MinIO 手工验证：`docker run -d --name lemon-minio -p 9000:9000 minio/minio server /data`，在页面中新建服务商为 MinIO 的配置（`http://127.0.0.1:9000`，AccessKey / SecretKey 为 `minioadmin`，先用 `mc mb` 建桶）。
+
+## Web 与小程序的单据版本约定
+
+| 操作 | 读写约定 | 数据已变化时 |
+| --- | --- | --- |
+| 引用订单出入库 | `POST /scm/{kind}/preview` 按提交顺序返回本位币行报价。把每行 `amount` 和合计分别带入 `quotedLineAmounts`、`quotedAmount`，保留零元行 | 刷新订单后整单重算，不能只按总额判断。手工采购入库优惠 `orderDiscount` 为本位币 |
+| 保存及审核交易草稿 | 编辑正文带 `revision`。列表审核传 `POST /scm/{kind}/drafts/{id}/post?revision=…`。带正文和查询参数时版本须一致 | 版本冲突重新读取，报价变化时先核对再保存。覆盖式提交缺版本按初始版本 0 处理 |
+| 检验单确认 | 新建返回 ID，修改返回新的 `revision`。`POST /mes/inspection/{id}/confirm?revision=…` 使用最后一次保存返回的版本，未修改时用详情版本 | 重新读取任务，核对实物、批次、拣货和抽样结果 |
+| 检验方案 | 编辑方案带 `editRevision`，按方案录入检验传 `planRevision`。按新方案重录用 `reenterPlan`，显式转手工判定带 `manualFromPlanId` | 匹配失败保留输入并重试，不能把缺失结果自动当成合格 |
 
 ## 小程序
 
