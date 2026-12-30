@@ -1,5 +1,6 @@
 -- 账套初始化（issue #144）：系统管理下清空当前租户的业务数据（可连同基础资料），只有管理员（角色编码 admin）能执行。
 -- 只新增菜单和授权，没有表结构变化；可重复执行
+SET NAMES utf8mb4;
 
 INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time)
 SELECT g.id, g.parent_id, g.name, g.type, g.path, g.component, g.perms, g.icon, g.sort, 1, 1, NOW(), NOW()

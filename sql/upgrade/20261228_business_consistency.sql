@@ -1,4 +1,5 @@
 -- 在 20261228_production_quality.sql 之后执行。存量检验单从版本 0 开始。
+SET NAMES utf8mb4;
 SET @ddl = IF(EXISTS(SELECT 1 FROM information_schema.columns
     WHERE table_schema = DATABASE() AND table_name = 'mes_inspection' AND column_name = 'revision'),
     'SELECT 1', 'ALTER TABLE mes_inspection ADD COLUMN revision BIGINT NOT NULL DEFAULT 0 COMMENT ''检验单版本号'' AFTER inspect_serials');

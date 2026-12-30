@@ -3,6 +3,7 @@
 -- 内置示例流程「工程变更审批」（mes_ecn）增加条件分支：变更原因为客户要求、质量问题或用料变更 ≥ 5 项时总经理审批。
 -- 只更新从未发布、从未修改过的内置模型（各租户按角色编码换成本租户的岗位角色），已调整或已发布的模型保持不变。可重复执行
 -- ====================================================
+SET NAMES utf8mb4;
 
 SET @ecn_design = '{"form": [], "flow": {"id": "start", "type": "START", "name": "发起人", "next": {"id": "leader", "type": "APPROVER", "name": "部门主管审批", "assignee": {"type": "DEPT_LEADER", "ids": [], "names": [], "level": 1}, "approveMode": "OR", "emptyAction": "TO_ADMIN", "next": {"id": "qa", "type": "APPROVER", "name": "质量工程师审核", "assignee": {"type": "ROLE", "ids": [{QA}], "names": ["质量工程师"]}, "approveMode": "OR", "emptyAction": "TO_ADMIN", "next": {"id": "impact_check", "type": "CONDITION", "name": "按变更原因和影响", "next": {"id": "cc_plan", "type": "CC", "name": "抄送生产计划员", "assignee": {"type": "ROLE", "ids": [{PLANNER}], "names": ["生产计划员"]}, "next": null}, "branches": [{"id": "impact_check_yes", "name": "客户要求 / 质量问题或用料变更 ≥ 5 项", "defaultBranch": false, "conditions": [[{"field": "reason", "operator": "IN", "value": "CUSTOMER,QUALITY"}], [{"field": "itemChanges", "operator": "GE", "value": "5"}]], "next": {"id": "gm", "type": "APPROVER", "name": "总经理审批", "assignee": {"type": "ROLE", "ids": [{GM}], "names": ["总经理"]}, "approveMode": "OR", "emptyAction": "TO_ADMIN", "next": null}}, {"id": "impact_check_else", "name": "其他情况", "defaultBranch": true, "conditions": [], "next": null}]}}}}}';
 

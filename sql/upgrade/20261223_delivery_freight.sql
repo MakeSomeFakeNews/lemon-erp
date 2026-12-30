@@ -1,4 +1,5 @@
 -- #199 销售订单和物流发运的运费结算方式。保留原有运费单据，不重算历史账务。
+SET NAMES utf8mb4;
 
 SET @ddl = IF(EXISTS(SELECT 1 FROM information_schema.columns
     WHERE table_schema = DATABASE() AND table_name = 'scm_order' AND column_name = 'freight_settle'),

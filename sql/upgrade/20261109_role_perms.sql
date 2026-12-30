@@ -7,6 +7,7 @@
 -- 5. 缩短总经理（gm）的备注
 -- 各租户的内置角色按角色编码关联；平台以外的租户只授权其套餐中包含的菜单（套餐为空的不受限）
 -- ====================================================
+SET NAMES utf8mb4;
 
 -- 菜单：项目 → 我的工时
 INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time)

@@ -10,6 +10,7 @@
 --   2. 执行本脚本：mysql -uroot -p lemon_erp < sql/upgrade/20261106_v1.0.0.sql
 --   3. 部署新版本的后端和前端并重启
 --   4. 在「系统监控 → 缓存监控」中清空「用户权限」「字典数据」「系统参数」缓存（或删除 Redis 中 login:perms:*、dict:* 开头的键和 settings:all）
+SET NAMES utf8mb4;
 
 -- ==================== 单据打印改用 JasperReports ====================
 -- 打印模板可上传 JRXML；原有的打印模板配置（字段、列、签字栏）继续有效，纸张默认为 A4

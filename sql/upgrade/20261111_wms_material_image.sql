@@ -5,6 +5,7 @@
 -- 通过 /api/files/** 直接访问。
 -- 复制物料、批次管理的启用 / 停用不需要改库。只给已有的物料表加列并新建一张表，与其他 20261111 脚本没有依赖；可重复执行
 -- ====================================================
+SET NAMES utf8mb4;
 
 SET @c = (SELECT COUNT(*) FROM information_schema.COLUMNS
           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'wms_material' AND COLUMN_NAME = 'image_url');

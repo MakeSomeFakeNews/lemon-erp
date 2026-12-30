@@ -6,6 +6,7 @@
 -- 和已有「商品价格」页面的租户管理员授权，连同销售分组和供应链模块。
 -- 用户选择显示的价格保存在个人设置（sys_user_setting，设置项 quickLookup），不需要改库
 -- ====================================================
+SET NAMES utf8mb4;
 
 INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time)
 SELECT 368, 902, '商品速查', 'C', 'quick-lookup', 'scm/quickLookup/index', 'scm:quickLookup:list', 'SearchOutlined', 10, 1, 1, NOW(), NOW()

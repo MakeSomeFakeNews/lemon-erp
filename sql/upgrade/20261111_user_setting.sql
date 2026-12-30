@@ -3,6 +3,7 @@
 -- 每个用户的界面设置（主题模式、主题色、布局、多标签页、紧凑模式等）保存在服务端，换浏览器 / 设备登录后恢复；
 -- 只能本人读写，内容为 JSON 对象。只新建一张表，与其他 20261111 脚本没有依赖；可重复执行
 -- ====================================================
+SET NAMES utf8mb4;
 
 CREATE TABLE IF NOT EXISTS sys_user_setting (
     id            BIGINT      NOT NULL AUTO_INCREMENT COMMENT '主键',

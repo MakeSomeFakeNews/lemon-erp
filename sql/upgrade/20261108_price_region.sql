@@ -4,6 +4,7 @@
 -- 已有的文本：与字典名称相同的换成对应的键值，其余的不同取值按租户写入字典（名称为原文本，键值为 R + 文本 MD5 的前 12 位），
 -- 再把各表的值换成键值。可重复执行（已经是键值的不再处理）
 -- ====================================================
+SET NAMES utf8mb4;
 
 -- 1. 字典类型
 INSERT INTO sys_dict_type (id, name, type, kind, status, remark, create_time, update_time)

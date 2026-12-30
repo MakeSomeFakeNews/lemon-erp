@@ -8,6 +8,7 @@
 -- 由后端启动后自动回填（SearchKeyBackfill，只处理 NULL 行、按主键分批、可重复执行，回填期间仍可按编码、名称检索）。
 -- 可重复执行：列已存在时跳过。只给早已存在的表加列，与其他 20261111_ 脚本没有依赖
 -- ====================================================
+SET NAMES utf8mb4;
 
 SET @c = (SELECT COUNT(*) FROM information_schema.COLUMNS
           WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'wms_material' AND COLUMN_NAME = 'search_key');

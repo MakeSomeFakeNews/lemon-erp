@@ -4,6 +4,7 @@
 -- 由 VARCHAR(255) 加长到 VARCHAR(1000)，已有数据不变。
 -- 该列由 20261111_purchase_discount_freight.sql 新增（按文件名顺序在本脚本之前执行）；可重复执行，已加长时跳过
 -- ====================================================
+SET NAMES utf8mb4;
 
 SET @len = (SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS
             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'scm_supplier' AND COLUMN_NAME = 'routes');

@@ -11,6 +11,7 @@
 --    供应链 → 采购 → 采购返利（scm:purchaseRebate:list/add/settle），普通用户查看、采购员维护、总经理和会计结算。
 --    包含出纳管理 / 采购订单的套餐及其租户管理员随套餐加入；内置角色按编码授权，平台以外的租户只授权套餐中包含的菜单
 -- ====================================================
+SET NAMES utf8mb4;
 
 DROP PROCEDURE IF EXISTS lemon_add_column;
 DELIMITER //

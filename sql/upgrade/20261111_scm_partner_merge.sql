@@ -10,6 +10,7 @@
 -- 4. 系统字典「凭证来源」增加「应收应付对冲」NETTING
 -- 升级后在「缓存监控」中清空「用户权限」「字典数据」缓存
 -- ====================================================
+SET NAMES utf8mb4;
 
 DROP PROCEDURE IF EXISTS lemon_add_column;
 DELIMITER //

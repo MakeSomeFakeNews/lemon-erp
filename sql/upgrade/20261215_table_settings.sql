@@ -3,5 +3,6 @@
 -- 每个列表页面的隐藏列、列宽、列顺序和自定义视图按用户保存在 sys_user_setting（设置项标识 table:页面标识），
 -- 设置项标识加长到 64 个字符。只修改列定义，与其他脚本没有依赖；可重复执行
 -- ====================================================
+SET NAMES utf8mb4;
 
 ALTER TABLE sys_user_setting MODIFY COLUMN setting_key VARCHAR(64) NOT NULL COMMENT '设置项标识：ui 界面设置（主题、主题色、布局、多标签页、紧凑模式等），table:页面标识 为列表设置（隐藏列、列宽、列顺序、自定义视图）';

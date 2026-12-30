@@ -4,6 +4,7 @@
 -- 包含「积压分析」（376）的套餐加入；内置角色普通用户、总经理、会计、采购员、仓库管理员授权（与积压分析相同的角色），
 -- 其他租户有积压分析的管理员也加入
 -- ====================================================
+SET NAMES utf8mb4;
 
 INSERT INTO sys_menu (id, parent_id, name, type, path, component, perms, icon, sort, visible, status, create_time, update_time)
 SELECT g.id, 966, g.name, 'C', g.path, g.component, g.perms, g.icon, g.sort, 1, 1, NOW(), NOW()

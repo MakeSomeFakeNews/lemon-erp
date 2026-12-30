@@ -6,6 +6,7 @@
 --    已有新增权限的角色（各租户的采购员、仓库管理员、管理员及自定义角色）同时授权，开启草稿前后操作不受影响；能查看这些页面的会计角色也授权（审核记账）
 -- 是否启用由业务参数「进销存单据先存草稿」（scm.tradeDoc.draft，默认关闭）控制，不需要改库
 -- ====================================================
+SET NAMES utf8mb4;
 
 CREATE TABLE IF NOT EXISTS scm_trade_draft (
     id           BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',

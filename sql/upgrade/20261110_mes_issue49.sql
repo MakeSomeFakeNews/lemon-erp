@@ -10,6 +10,7 @@
 --    人事专员人员计件，质量工程师工序产量、工单完成情况；平台以外的租户只授权套餐中包含的菜单
 -- 3. 业务参数「完工入库领料校验」mes.finish.kitCheck 不需要改库（未修改时为默认值「提示」）
 -- ====================================================
+SET NAMES utf8mb4;
 
 DROP PROCEDURE IF EXISTS lemon_add_column;
 DELIMITER //

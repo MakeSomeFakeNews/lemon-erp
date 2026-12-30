@@ -62,6 +62,7 @@
 | `20261226_sku_inherit.sql` | 已生成的多规格 SKU 补上款式的品牌、产品类型、单位重量和体积，只填空值（#206）。[PostgreSQL 脚本](postgresql/20261226_sku_inherit.sql) |
 | `20261228_production_quality.sql` | 生产与质量，一个脚本包含以下全部变更，新功能默认不启用。**生产**：工序委外（新表 `mes_op_outsource*`，工艺路线和工单工序的委外设置，加工费计入工单、完工入库和标准成本，内置审批流程未发布）、派工（`mes_dispatch`）、班次（`mes_shift`）、倒冲领料、MRP 分时段、设备点检（`mes_check_item`、`mes_equipment_check*`）。**质量**：不合格品处置明细（`qms_ncr_line`，已有处理单按原处置补一条）、检验单不良明细（`qms_inspection_defect`）、待检任务、报工与成品检验的数量对应（`mes_report_inspection`）、出货检验（`mes_oqc_lot`）、服务工单转质量处理。完工入库单按已有退料回填已冲减的材料成本（`mes_wo_doc.returned_cost`）。**菜单**：工序委外、派工、我的任务、设备点检、批次追溯和「撤销报工」按钮，按职责授权给内置角色，套餐中有相应原有页面的自动加入；工人使用的自定义角色须勾选「我的任务」「点检录入」。升级时正在审批的返工处置没有保存入库仓库，须拒绝或撤回后重新评审。升级后清空用户权限、字典数据缓存。[PostgreSQL 脚本](postgresql/20261228_production_quality.sql) |
 | `20261228_business_consistency.sql` | 历史退款优惠[核对与回填](#历史退款优惠核对)、关单本位币尾差、原币行折扣、检验单旧版录入标记、工单计划数量历史、项目领料暂估及结转金额、订单行重新计价基准、退货优惠余额、订单币成交金额和优惠、草稿行优惠、交易草稿版本、行报价与本位币优惠、检验单及方案编辑与规则版本、账套结账互斥及成本版本、工资月份锁与考勤变动标记（旧版生成的草稿、审批中的工资表标记为[需要重新生成](#旧工资草稿)）、自动报告期间唯一键、在途调拨退回和损耗的实际成本（`wms_transfer_diff.back_cost`）。请在生产与质量脚本后执行。已执行过早期开发版的库请重跑本脚本，并处理输出的[返工、拆分和检验方案清单](#返工拆分和检验方案核对)。历史改价行保留升级时的履约数量和金额（只改过交期的、变更时新增后没有再改过价的不算改价，首次出入库之前改价的基准为 0），先进先出批次的来源工单与采购订单、冻结记录的序列号、补收补发的待补回余额（按原退货单还原，退货之后已重新计价的不再恢复，早期版本误填的一并更正）、工单各物料的领料成本结转表、来料待报废冻结状态及对应的报废出库单、检验实测值的保存长度，旧草稿按订单汇率读取原优惠。已有自动报告保留，新生成的自动报告按租户和期间认领。[PostgreSQL 脚本](postgresql/20261228_business_consistency.sql) |
+| `20261229_charset_repair.sql` | 修复升级后新增的菜单、字典、审批流程名称显示为乱码，并补上因此漏掉的报废出库草稿与处理单的关联。以前的脚本没有声明连接字符集，在 Docker 容器内按旧命令执行时会出现。只还原乱码，没有乱码的库执行后没有变化。只用于 MySQL，PostgreSQL 不受影响。执行后清空字典数据缓存并重新登录 |
 
 之后的变更按 `YYYYMMDD_名称.sql`（变更当天的日期）新增，并在上表中登记。
 
@@ -72,10 +73,10 @@
 mysqldump -uroot -p lemon_erp > lemon_erp_backup.sql
 
 # 2. 按上表顺序逐个执行新增的升级脚本，出错时停止并核对前置脚本
-mysql -uroot -p lemon_erp < sql/upgrade/20261106_v1.0.0.sql
+mysql --default-character-set=utf8mb4 -uroot -p lemon_erp < sql/upgrade/20261106_v1.0.0.sql
 
 # Docker 部署时
-docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" lemon_erp' < ../sql/upgrade/20261106_v1.0.0.sql
+docker compose exec -T mysql sh -c 'mysql --default-character-set=utf8mb4 -uroot -p"$MYSQL_ROOT_PASSWORD" lemon_erp' < ../sql/upgrade/20261106_v1.0.0.sql
 ```
 
 3. 部署新版本的后端和前端并重启；
@@ -143,6 +144,7 @@ ORDER BY i.tenant_id, i.order_id, i.id;
 ## 编写约定
 
 - 一个 PR 只新增一个升级脚本（MySQL、PostgreSQL 各一份同名文件），直接从上个版本升级到最终结构；开发过程中的中间结构不保留，合并前整理好
+- MySQL 脚本在开头的注释之后写 `SET NAMES utf8mb4;`，避免客户端默认字符集不同时写入乱码
 - 可重复执行：建表用 `CREATE TABLE IF NOT EXISTS`；加列、加索引前查询 `information_schema` 判断是否已存在；插入数据用 `INSERT ... SELECT ... WHERE NOT EXISTS`；数据换算要能判断是否已经换算过
 - 不依赖自增 ID：按编码、路由地址、权限标识、角色编码关联
 - 多租户：业务字典等租户数据写平台租户（`tenant_id` = 1），并给已有租户各复制一份

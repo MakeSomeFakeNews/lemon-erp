@@ -2,6 +2,7 @@
 -- 整单优惠 / 抹零（issue #29）：销售 / 采购订单（含直接开单生成的隐式订单）、销售报价单增加整单优惠金额。
 -- 优惠在促销、返利抵扣之后按行金额比例分摊到各行金额，已有数据为 0，不需要换算。可重复执行
 -- ====================================================
+SET NAMES utf8mb4;
 
 SET @c = (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'scm_order' AND COLUMN_NAME = 'whole_discount');
 SET @s = IF(@c = 0, 'ALTER TABLE scm_order ADD COLUMN whole_discount DECIMAL(18, 2) NOT NULL DEFAULT 0 COMMENT ''整单优惠（含税，含抹零）：促销、返利之后按行金额分摊到各行金额，已从金额中扣除'' AFTER rebate_amount', 'SELECT 1');

@@ -7,6 +7,7 @@
 -- 内置角色：普通用户、总经理、出纳查看，会计全部，经销商门户账号查看和确认；其他租户的管理员按套餐加入。
 -- 字典 fin_statement_status 的说明改为「供应商 / 客户对账单的状态」。升级后清空「用户权限」缓存（login:perms:*）
 -- ====================================================
+SET NAMES utf8mb4;
 
 CREATE TABLE IF NOT EXISTS fin_customer_statement (
     id              BIGINT         NOT NULL AUTO_INCREMENT COMMENT '主键',
