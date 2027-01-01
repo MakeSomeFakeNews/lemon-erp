@@ -136,6 +136,7 @@ function confirm() {
   overflow-x: auto;
 }
 .matrix {
+  background: var(--app-card);
   border-collapse: collapse;
   min-width: 100%;
 }
@@ -147,14 +148,14 @@ function confirm() {
   white-space: nowrap;
 }
 .matrix th {
-  background: var(--app-bg-2, #fafafa);
+  background: var(--app-hover);
   font-weight: 500;
 }
 .cell {
   width: 90px;
 }
 .total {
-  background: var(--app-bg-2, #fafafa);
+  background: var(--app-hover);
   font-variant-numeric: tabular-nums;
 }
 .summary {

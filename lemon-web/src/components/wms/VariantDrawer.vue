@@ -219,6 +219,7 @@ async function generate() {
   overflow-x: auto;
 }
 .matrix {
+  background: var(--app-card);
   border-collapse: collapse;
   min-width: 100%;
 }
@@ -230,7 +231,7 @@ async function generate() {
   white-space: nowrap;
 }
 .matrix th {
-  background: var(--app-bg-2, #fafafa);
+  background: var(--app-hover);
   font-weight: 500;
 }
 .code {
@@ -242,7 +243,7 @@ async function generate() {
   font-weight: 500;
 }
 .total {
-  background: var(--app-bg-2, #fafafa);
+  background: var(--app-hover);
 }
 .full {
   width: 100%;
